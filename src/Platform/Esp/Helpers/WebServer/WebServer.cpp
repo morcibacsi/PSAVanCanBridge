@@ -733,11 +733,13 @@ esp_err_t WebServer::post_ota_update_handler(httpd_req_t *req)
     {
         int recv_len = httpd_req_recv(req, buf, MIN(remaining, 1024));
         if (recv_len <= 0) {
-            if (recv_len == HTTPD_SOCK_ERR_TIMEOUT)
-                continue;
             if (ota_begun)
                 esp_ota_abort(update_handle);
             free(buf);
+            // URI handlers share one HTTP task. An interrupted upload must
+            // release it instead of retrying socket timeouts indefinitely.
+            if (recv_len == HTTPD_SOCK_ERR_TIMEOUT)
+                httpd_resp_send_408(req);
             return ESP_FAIL;
         }
 

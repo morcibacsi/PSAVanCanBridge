@@ -2,6 +2,7 @@
 #include <cstring>
 #include <cctype>
 #include <cstdio>
+#include "lwip/sockets.h"
 
 WebSocketSerial::WebSocketSerial(CarState* carState)
 {
@@ -156,9 +157,19 @@ int WebSocketSerial::write(const uint8_t* data, size_t length)
     frame.fragmented = false;
 
     esp_err_t ret = httpd_ws_send_data_async(_server, _clientFd, &frame,
-        [](esp_err_t error, int, void* arg)
+        [](esp_err_t error, int sockfd, void* arg)
         {
             auto* buffer = static_cast<TxBuffer*>(arg);
+            auto* owner = buffer->owner;
+            if (error != ESP_OK && owner->_clientFd == sockfd && owner->_server != nullptr)
+            {
+                // Async sends still run on the HTTP task. Stop logging to a
+                // failed client and make queued sends fail immediately rather
+                // than repeatedly holding up page requests for the send timeout.
+                owner->OnClientDisconnected(sockfd);
+                shutdown(sockfd, SHUT_RDWR);
+                httpd_sess_trigger_close(owner->_server, sockfd);
+            }
             buffer->inUse.store(false);
         }, txBuffer);
     if (ret != ESP_OK)
