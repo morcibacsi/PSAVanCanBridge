@@ -235,8 +235,9 @@ void VANTransportLayer::TxTask()
         if (xQueueReceive(_txQueue, &message, queueWait) == pdTRUE)
         {
             if (!IsBusAvailable()) {
-                // Optional delay to avoid busy-looping
-                vTaskDelay(pdMS_TO_TICKS(2));
+                // A 2 ms delay rounds to zero at 100 Hz. Block for at least
+                // one tick so this priority-10 task lets HTTP and bridge tasks run.
+                vTaskDelay(std::max<TickType_t>(1, pdMS_TO_TICKS(2)));
 
                 message.retryCount++;
 
