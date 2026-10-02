@@ -47,6 +47,7 @@ namespace
 
     constexpr size_t ENDPOINT_COUNT = sizeof(ENDPOINTS) / sizeof(ENDPOINTS[0]);
     constexpr size_t MAX_SMALL_JSON_BODY_LENGTH = 100;
+    constexpr size_t MAX_WIFI_POWER = 52;
 
     char* ReceiveRequestBody(httpd_req_t* req, size_t maxContentLength)
     {
@@ -244,7 +245,7 @@ void WebServer::CreateWebServer()
         {
             StartStationMode();
             ESP_ERROR_CHECK(esp_wifi_start());
-            ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(8));
+            ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(MAX_WIFI_POWER));
 
             const bool ssidFound = ScanForConfiguredStaNetwork();
             const bool connected = ssidFound && ConnectToStationWithTimeout(STA_CONNECT_TIMEOUT_MS);
@@ -265,7 +266,7 @@ void WebServer::CreateWebServer()
     {
         StartApMode();
         ESP_ERROR_CHECK(esp_wifi_start());
-        ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(8));
+        ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(MAX_WIFI_POWER));
         StartWebServer();
     }
 }
