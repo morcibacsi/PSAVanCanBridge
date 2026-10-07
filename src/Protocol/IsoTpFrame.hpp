@@ -4,6 +4,7 @@
     #define _IsoTpFrame_h
 
 #include <inttypes.h>
+#include <cstddef>
 #include "ITransportLayer.hpp"
 #include "Platform/IDelayProvider.hpp"
 
@@ -40,7 +41,8 @@ typedef enum {
 #define TIMEOUT_CF       250 /* Timeout between CFs                          */
 #define MAX_FCWAIT_FRAME  10
 
-#define MAX_MSGBUF 128
+// Bounded diagnostic payload capacity; includes the 303-byte NAC zone write.
+#define MAX_MSGBUF 512
 
 struct IsoTpMessage_t
 {
@@ -57,8 +59,8 @@ struct IsoTpMessage_t
 
 class IsoTpFrame
 {
-    unsigned long currentTime;
-    unsigned long _previousInternalProcessTime;
+    unsigned long currentTime = 0;
+    unsigned long _previousInternalProcessTime = 0;
 
     uint16_t _internalProcessInterval;
 
@@ -103,7 +105,7 @@ class IsoTpFrame
         uint16_t internalProcessInterval,
         IDelayProvider& delayProvider);
 
-    uint8_t Send(uint8_t *byteArray, uint8_t sizeOfByteArray);
+    uint8_t Send(uint8_t *byteArray, size_t sizeOfByteArray);
     virtual uint8_t Receive(unsigned long millis, uint16_t canId, uint8_t len, const uint8_t buf[]);
     uint8_t Process(unsigned long millis);
     void SetIds(uint16_t txId, uint16_t rxId);

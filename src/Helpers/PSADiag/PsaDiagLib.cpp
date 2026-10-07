@@ -15,7 +15,12 @@ int hexCharToValue(char c) {
     return -1;  // Invalid character
 }
 
-bool hexBytesToByteArray(const uint8_t hexBytes[], uint8_t converted[], uint8_t length, uint8_t startIndex) {
+bool hexBytesToByteArray(const uint8_t hexBytes[], uint8_t converted[], size_t length, uint8_t startIndex)
+{
+    if (startIndex > length || (length - startIndex) % 2 != 0)
+    {
+        return false;
+    }
     size_t outputIndex = 0;
 
     for (size_t inputIndex = startIndex; inputIndex < length; inputIndex += 2) {
@@ -75,8 +80,13 @@ uint32_t compute_response(uint16_t pin, uint32_t chg)
     return (res_msb << 16) | res_lsb;
 }
 
-void PsaDiagLib::ParseCommand(unsigned long currentTime, uint8_t data[], uint8_t length)
+void PsaDiagLib::ParseCommand(unsigned long currentTime, uint8_t data[], size_t length)
 {
+    if (data == nullptr || length == 0 || length > 2 * MAX_MSGBUF)
+    {
+        PrintError();
+        return;
+    }
     uint8_t command = data[0];
 
     switch (command)
@@ -236,7 +246,7 @@ void PsaDiagLib::SendKeepAlive()
     }
 }
 
-void PsaDiagLib::ChangeId(unsigned long currentTime, uint8_t data[], uint8_t length)
+void PsaDiagLib::ChangeId(unsigned long currentTime, uint8_t data[], size_t length)
 {
     std::string input(reinterpret_cast<char*>(data), length);
 
@@ -296,7 +306,7 @@ void PsaDiagLib::ChangeFrameDelay(uint8_t data[])
     }
 }
 
-void PsaDiagLib::Unlock(uint8_t data[], uint8_t length)
+void PsaDiagLib::Unlock(uint8_t data[], size_t length)
 {
     // example: :D91C:03:03
 
@@ -416,7 +426,7 @@ void PsaDiagLib::PrintCurrentCANId()
     */
 }
 
-void PsaDiagLib::SendRawFrames(unsigned long currentTime, uint8_t data[], uint8_t length)
+void PsaDiagLib::SendRawFrames(unsigned long currentTime, uint8_t data[], size_t length)
 {
     //example: #00010203040506070809
     //16+1 because of the #
@@ -438,7 +448,7 @@ void PsaDiagLib::SendRawFrames(unsigned long currentTime, uint8_t data[], uint8_
     }
 }
 
-void PsaDiagLib::LargeFrameSpliting(uint8_t data[], uint8_t length)
+void PsaDiagLib::LargeFrameSpliting(uint8_t data[], size_t length)
 {
     /*
     sendingAdditionalDiagFramesPos = 1;
@@ -449,10 +459,16 @@ void PsaDiagLib::LargeFrameSpliting(uint8_t data[], uint8_t length)
     */
 }
 
-void PsaDiagLib::SendFrames(unsigned long currentTime, uint8_t data[], uint8_t length)
+void PsaDiagLib::SendFrames(unsigned long currentTime, uint8_t data[], size_t length)
 {
-    uint8_t messageLength = (length) / 2;
-    uint8_t converted[messageLength];
+    const size_t messageLength = length / 2;
+    if (messageLength == 0 || messageLength > MAX_MSGBUF || length % 2 != 0)
+    {
+        PrintError();
+        return;
+    }
+    uint8_t* converted = commandBuffer;
+
     bool success = hexBytesToByteArray(data, converted, length, 0);
     if (!success)
     {
@@ -460,12 +476,12 @@ void PsaDiagLib::SendFrames(unsigned long currentTime, uint8_t data[], uint8_t l
         return;
     }
 
-    if (converted[0] == 0x27 && converted[1] == 0x03)
+    if (messageLength >= 2 && converted[0] == 0x27 && converted[1] == 0x03)
     {
         // This is an unlock command, stop sending keep-alives
         swUnlock = true;
     }
-    if (converted[0] == 0x27 && converted[1] == 0x04)
+    if (messageLength >= 2 && converted[0] == 0x27 && converted[1] == 0x04)
     {
         // We unlocked successfully, we can start sending keep-alives again if needed
         swUnlock = false;
@@ -473,7 +489,11 @@ void PsaDiagLib::SendFrames(unsigned long currentTime, uint8_t data[], uint8_t l
 
     if (customFrameSize)
     {
-        Send(converted, messageLength);
+        if (!Send(converted, messageLength))
+        {
+            PrintError();
+            return;
+        }
 
         receiveDiagFrameSize = 0;
         customFrameSize = false;
@@ -488,7 +508,11 @@ void PsaDiagLib::SendFrames(unsigned long currentTime, uint8_t data[], uint8_t l
         }
         _serial->println();
         //*/
-        Send(converted, messageLength);
+        if (!Send(converted, messageLength))
+        {
+            PrintError();
+            return;
+        }
     }
 
     waitingReplySerialCMD = true;
@@ -561,7 +585,7 @@ void PsaDiagLib::ProcessIncomingMessage(unsigned long currentTime, uint16_t canI
     }
 }
 
-void PsaDiagLib::ProcessUnwrappedMessage(unsigned long currentTime, uint16_t canId, uint8_t length, uint8_t data[])
+void PsaDiagLib::ProcessUnwrappedMessage(unsigned long currentTime, uint16_t canId, size_t length, uint8_t data[])
 {
     if (length == 2 && data[0] == 0x01 && data[1] == 0x3E)
     {
@@ -603,7 +627,7 @@ void PsaDiagLib::ProcessUnwrappedMessage(unsigned long currentTime, uint16_t can
 
 void PsaDiagLib::PrintArrayToSerial(uint16_t sizeOfByteArray, uint8_t *byteArray, uint8_t startIndex)
 {
-    char buffer[1024];
+    char buffer[2 * MAX_MSGBUF + 3];
     size_t pos = 0;
 
     for (uint16_t i = startIndex; i < sizeOfByteArray; i++)

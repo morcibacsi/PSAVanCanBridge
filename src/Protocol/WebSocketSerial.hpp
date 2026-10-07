@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ISerial.hpp"
+#include "IsoTpFrame.hpp"
 #include "../Helpers/CarState.hpp"
 #include "esp_http_server.h"
 #include "freertos/ringbuf.h"
@@ -16,7 +17,7 @@ private:
     {
         std::atomic_bool inUse{false};
         WebSocketSerial* owner = nullptr;
-        uint8_t data[1024];
+        uint8_t data[2 * MAX_MSGBUF + 2];
     };
     // Async sends retain their payload until the HTTP server completes them.
     TxBuffer _txBuffers[8];

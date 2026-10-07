@@ -1,5 +1,6 @@
 #include "Protocol/IsoTpFrame.hpp"
 #include <cstring>
+#include <cstdlib>
 
 //#define ISO_TP_DEBUG
 
@@ -144,8 +145,14 @@ void IsoTpFrame::fc_delay(uint8_t sep_time)
     }
 }
 
-uint8_t IsoTpFrame::Send(uint8_t *byteArray, uint8_t sizeOfByteArray)
+uint8_t IsoTpFrame::Send(uint8_t *byteArray, size_t sizeOfByteArray)
 {
+    if (byteArray == nullptr || sizeOfByteArray == 0 || sizeOfByteArray > MAX_MSGBUF ||
+        _txBufferBase == nullptr || _rxBufferBase == nullptr)
+        {
+            return 0;
+        }
+
     if (_txMsg.tp_state == ISOTP_IDLE || _txMsg.tp_state == ISOTP_ERROR)
     {
         _txMsg.Buffer = _txBufferBase;
@@ -225,6 +232,7 @@ uint8_t IsoTpFrame::rcv_fc()
 // Receive Single Frame (SF) frame
 uint8_t IsoTpFrame::rcv_sf()
 {
+    _rxMsg.Buffer = _rxBufferBase;
     /* get the SF_DL from the N_PCI byte */
     _rxMsg.len = rxBuffer[0] & 0x0F;
 
@@ -238,6 +246,7 @@ uint8_t IsoTpFrame::rcv_sf()
 // Receive First Frame (FF) frame
 uint8_t IsoTpFrame::rcv_ff()
 {
+    _rxMsg.Buffer = _rxBufferBase;
     _rxMsg.seq_id = 1;
 
     /* get the FF_DL */
@@ -338,6 +347,37 @@ uint8_t IsoTpFrame::Receive(unsigned long millis, uint16_t canId, uint8_t len, c
 
     if(canId == _rxMsg.rx_id)
     {
+        if (buf == nullptr || len == 0 || len > sizeof(rxBuffer) || _rxBufferBase == nullptr)
+        {
+            return 0;
+        }
+        const uint8_t type = buf[0] & 0xF0;
+        if (type == N_PCI_SF && ((buf[0] & 0x0F) == 0 || (buf[0] & 0x0F) > 7 || (buf[0] & 0x0F) + 1 > len))
+        {
+            return 0;
+        }
+        if (type == N_PCI_FF)
+        {
+            if (len != 8)
+            {
+                return 0;
+            }
+            const uint16_t total = ((buf[0] & 0x0F) << 8) | buf[1];
+            if (total <= 7 || total > MAX_MSGBUF)
+            {
+                _rxMsg.tp_state = ISOTP_IDLE;
+                return 0;
+            }
+        }
+        if (type == N_PCI_CF && _rxMsg.tp_state == ISOTP_WAIT_DATA && len < 1 + (rest < 7 ? rest : 7))
+        {
+            return 0;
+        }
+        if (type == N_PCI_FC && len < 3)
+        {
+            return 0;
+        }
+
         memcpy(&rxBuffer, buf, len);
 
         #ifdef ISO_TP_DEBUG

@@ -2,6 +2,7 @@
     #define PsaDiagLib_h
 
 #include <inttypes.h>
+#include <cstddef>
 #include <stdio.h>
 #include "../../Protocol/ISerial.hpp"
 #include "../../Protocol/ITransportLayer.hpp"
@@ -46,6 +47,7 @@ class PsaDiagLib : public IsoTpFrame
     unsigned long lastKeepAliveSent = 0;
     unsigned long lastKeepAliveReceived = 0;
 
+    uint8_t commandBuffer[MAX_MSGBUF];
     uint8_t receivedCanTpPacket[4096];
     uint16_t receivedCanTpPacketLength;
 
@@ -55,19 +57,19 @@ class PsaDiagLib : public IsoTpFrame
     void PrintOk();
     void PrintError();
     void SendKeepAlive();
-    void ChangeId(unsigned long currentTime, uint8_t data[], uint8_t length);
+    void ChangeId(unsigned long currentTime, uint8_t data[], size_t length);
     void ChangeFrameDelay(uint8_t data[]);
-    void Unlock(uint8_t data[], uint8_t length);
+    void Unlock(uint8_t data[], size_t length);
     void ChangeLIN(uint8_t data[]);
     void ChangeFrameSize(uint8_t data[]);
     void ChangeKeepAlive(uint8_t data[]);
     void ResetCAN();
     void PrintCurrentCANId();
-    void SendRawFrames(unsigned long currentTime, uint8_t data[], uint8_t length);
-    void SendFrames(unsigned long currentTime, uint8_t data[], uint8_t length);
-    void LargeFrameSpliting(uint8_t data[], uint8_t length);
+    void SendRawFrames(unsigned long currentTime, uint8_t data[], size_t length);
+    void SendFrames(unsigned long currentTime, uint8_t data[], size_t length);
+    void LargeFrameSpliting(uint8_t data[], size_t length);
     void PrintArrayToSerial(uint16_t sizeOfByteArray, uint8_t *byteArray, uint8_t startIndex = 0);
-    void ProcessUnwrappedMessage(unsigned long currentTime, uint16_t canId, uint8_t length, uint8_t data[]);
+    void ProcessUnwrappedMessage(unsigned long currentTime, uint16_t canId, size_t length, uint8_t data[]);
 
     void InternalProcess() override {};
     void ReceiveFinished(unsigned long currentTime) override;
@@ -78,7 +80,7 @@ class PsaDiagLib : public IsoTpFrame
         _canSender = canSender;
         _serial = serial;
     };
-    void ParseCommand(unsigned long currentTime, uint8_t data[], uint8_t length);
+    void ParseCommand(unsigned long currentTime, uint8_t data[], size_t length);
     bool Loop(unsigned long currentTime);
     void ProcessIncomingMessage(unsigned long currentTime, uint16_t canId, uint8_t canMessageLength, uint8_t data[]);
     virtual ~PsaDiagLib(){ }
