@@ -1,0 +1,5 @@
+description: "TSS463C VAN controller with a native ESP-IDF SPI backend"
+version: "2.0.3"
+url: "https://github.com/morcibacsi/arduino_tss463_van"
+dependencies:
+  idf: ">=5.2"

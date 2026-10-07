@@ -6,9 +6,11 @@ idf_component_register(
     # than from IDF's ulp component. Mirror the IDF 6.x ULP runtime dependencies
     # so its generated LP project receives every required HAL include path.
     PRIV_REQUIRES
+        arduino_tss463_van
         lp_core_van
         esp_adc
         esp_driver_gpio
+        esp_driver_spi
         esp_driver_i2s
         esp_driver_uart
         esp_hal_clock
@@ -19,6 +21,18 @@ idf_component_register(
         esp_hal_touch_sens
     #REQUIRES bt
 )
+
+# Application-side compatibility shim: the TSS463 component tests IDF_VERSION,
+# but ESP-IDF exposes IDF_VERSION_MAJOR/MINOR/PATCH as CMake variables. Its
+# empty version test selects legacy `driver` even on IDF 6, which no longer
+# exports GPIO/SPI headers. Keep this outside the updateable library.
+# Upstream/backport fix: test IDF_VERSION_MAJOR/MINOR in the library CMakeLists.
+if(NOT CMAKE_BUILD_EARLY_EXPANSION AND
+   (IDF_VERSION_MAJOR GREATER 5 OR
+    (IDF_VERSION_MAJOR EQUAL 5 AND IDF_VERSION_MINOR GREATER_EQUAL 3)))
+    idf_component_get_property(tss463_component_lib arduino_tss463_van COMPONENT_LIB)
+    target_link_libraries(${tss463_component_lib} PUBLIC idf::esp_driver_gpio idf::esp_driver_spi)
+endif()
 
 littlefs_create_partition_image(littlefs flash_data FLASH_IN_PROJECT)
 

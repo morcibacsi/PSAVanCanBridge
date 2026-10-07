@@ -1,0 +1,7 @@
+.pio/
+sdkconfig
+sdkconfig.old
+sdkconfig.*
+!sdkconfig.defaults
+dependencies.lock
+managed_components/

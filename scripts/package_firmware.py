@@ -18,6 +18,7 @@ import zipfile
 RELEASE_ENVIRONMENTS = (
     "esp32_v13_can",
     "esp32_v14_can",
+    "esp32_v14_van",
     "esp32_v15_can",
     "esp32_v15_van_ulp",
     "esp32c6_v16",

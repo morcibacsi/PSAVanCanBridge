@@ -1,0 +1,2 @@
+# ESP32 Dev Module used by this example's optional PlatformIO environment.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

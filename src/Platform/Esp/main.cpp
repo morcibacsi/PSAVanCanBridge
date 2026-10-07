@@ -18,6 +18,9 @@
 
 #include "lib/IVanMessageSender.h"
 #include "lib/esp32_hulp_van_tx/HulpVanTx.hpp"
+#if BOARD_SECOND_CAN_TYPE == 4
+#include "Platform/Esp/lib/Tss463VanAdapter.hpp"
+#endif
 #ifdef CONFIG_IDF_TARGET_ESP32C6
 #include "Platform/Esp/lib/LpCoreVanAdapter.hpp"
 #endif
@@ -316,7 +319,32 @@ extern "C" void app_main(void)
             {0xADC}
         };
 
-        #if CONFIG_IDF_TARGET_ESP32
+        #if BOARD_SECOND_CAN_TYPE == 4
+            using VanChannelMode = Tss463VanAdapter::ChannelMode;
+            // Fixed TSS463 mailbox layout: capacity + one status byte per channel.
+            // Unlisted normal/query identifiers share channel 13. ACK/reply slots
+            // are separate bridge indices and can be assigned any free channel.
+            const Tss463VanAdapter::ChannelConfig vanChannels[] = {
+                { 13, VanChannelMode::SharedTx, 0,     28 },
+                { 10, VanChannelMode::Transmit, 0x5E4, 2 },
+                { 10, VanChannelMode::Query,    0x564, 28 }, // Reuse 5E4 mailbox after disabling it.
+                {  0, VanChannelMode::Ack,      0x8C4, 6, 0 },
+                {  1, VanChannelMode::Ack,      0x9C4, 2,  1 },
+                {  2, VanChannelMode::Ack,      0x744, 12, 2 },
+                {  5, VanChannelMode::Reply,    0x4EC, 12, 0 },
+            }; // 94 of 128 RAM bytes; channel 10 reserves max(2, 28) + 1 once.
+            sourceVanMessageSender = new Tss463VanAdapter(
+                BOARD_SPI_INSTANCE,
+                static_cast<gpio_num_t>(BOARD_MISO_PIN),
+                static_cast<gpio_num_t>(BOARD_MOSI_PIN),
+                static_cast<gpio_num_t>(BOARD_SCK_PIN),
+                static_cast<gpio_num_t>(BOARD_CS_PIN),
+                VAN_125KBPS, vanChannels, sizeof(vanChannels) / sizeof(vanChannels[0]));
+            auto* rmtReceiver = new ESP32_RMT_VAN_RX(VAN_RX_PIN, VAN_DATA_RX_LED_INDICATOR_PIN, VAN_LINE_LEVEL_HIGH, VAN_NETWORK_TYPE_COMFORT);
+            rmtReceiver->Start();
+            sourceTransportLayer = new VANTransportLayer(
+                sourceVanMessageSender, rmtReceiver, new NullLpCoreVanDiagnostics());
+        #elif CONFIG_IDF_TARGET_ESP32
             NullLpCoreVanDiagnostics* nullLpCoreVanDiagnostics = new NullLpCoreVanDiagnostics();
 
             sourceVanMessageSender = new HulpVanTx(VAN_RX_PIN, VAN_TX_PIN);
