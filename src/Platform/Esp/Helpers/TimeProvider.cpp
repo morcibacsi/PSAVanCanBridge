@@ -76,7 +76,7 @@ bool TimeProvider::Process(unsigned long currentTime)
         _carState->Minute = timeinfo.tm_min;
         _carState->Second = timeinfo.tm_sec;
         _carState->MDay = timeinfo.tm_mday;
-        _carState->Month = timeinfo.tm_mon + 1;
+        _carState->Month = timeinfo.tm_mon;
         _carState->Year = timeinfo.tm_year + 1900;
 
         //_rtc.getDateTime(&_dataBroker->Hour, &_dataBroker->Minute, &_dataBroker->Second, &_dataBroker->MDay, &_dataBroker->Month, &_dataBroker->Year, &wday);
