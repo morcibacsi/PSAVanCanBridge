@@ -1,0 +1,8 @@
+{
+    "initialPage": "home",
+    "pages": {
+        "home": { "script": "page-home" },
+        "example": { "script": "page-example", "template": "template-example" },
+        "diagnostics": { "script": "page-diagnostics" }
+    }
+}

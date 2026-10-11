@@ -1,0 +1,88 @@
+# PC-only transport checks; no URL reservation changes are made.
+param([int]$Port = 18765, [string]$HostName = 'localhost')
+
+$ErrorActionPreference = 'Stop'
+$prefix = "http://${HostName}:$Port/a/"
+$reportPath = Join-Path ([IO.Path]::GetTempPath()) ('nac-framework-check-' + [Guid]::NewGuid().ToString('N'))
+$job = Start-Job -ScriptBlock {
+    param($Script, $Prefix, $Reports)
+    & $Script -Prefix $Prefix -ReportDirectory $Reports
+} -ArgumentList (Join-Path $PSScriptRoot 'http-sys-websocket-app-server.ps1'), $prefix, $reportPath
+
+function Invoke-CheckTransfer {
+    param([string]$Query, [string]$Report)
+    $socket = [Net.WebSockets.ClientWebSocket]::new()
+    $timeout = [Threading.CancellationTokenSource]::new(10000)
+    $stream = [IO.MemoryStream]::new()
+    try {
+        $socket.ConnectAsync([Uri]("ws://${HostName}:$Port/a" + $Query), $timeout.Token).GetAwaiter().GetResult() | Out-Null
+        if ($Report) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($Report)
+            $socket.SendAsync([ArraySegment[byte]]::new($bytes),
+                [Net.WebSockets.WebSocketMessageType]::Text, $true, $timeout.Token).GetAwaiter().GetResult() | Out-Null
+        }
+        $buffer = [byte[]]::new(1024)
+        do {
+            $received = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $timeout.Token).GetAwaiter().GetResult()
+            if ($received.MessageType -ne [Net.WebSockets.WebSocketMessageType]::Text) {
+                throw 'Expected text response.'
+            }
+            $stream.Write($buffer, 0, $received.Count)
+        } while (-not $received.EndOfMessage)
+        $text = [Text.Encoding]::UTF8.GetString($stream.ToArray())
+        $socket.CloseAsync([Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
+            'Check complete', $timeout.Token).GetAwaiter().GetResult() | Out-Null
+        return $text
+    } finally {
+        $stream.Dispose()
+        $timeout.Dispose()
+        $socket.Dispose()
+    }
+}
+
+try {
+    $ready = $false
+    for ($attempt = 0; $attempt -lt 50; $attempt += 1) {
+        if ($job.State -in @('Failed', 'Completed')) {
+            Receive-Job $job
+            throw 'Check server could not start. The local HTTP.sys prefix may require elevation.'
+        }
+        try {
+            $page = Invoke-WebRequest -Uri $prefix -UseBasicParsing -TimeoutSec 1
+            if ($page.Content -match 'Connecting to the application') { $ready = $true; break }
+        } catch { Start-Sleep -Milliseconds 100 }
+    }
+    if (-not $ready) { throw 'Check server did not become ready.' }
+    $source = Invoke-CheckTransfer
+    if ($source -cne [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'bootloader.js'))) {
+        throw 'Bootloader response differs from the source file.'
+    }
+    $mapping = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'resources.json') -Raw | ConvertFrom-Json
+    foreach ($property in $mapping.PSObject.Properties) {
+        $reply = Invoke-CheckTransfer -Query ('?resource=' + $property.Name) | ConvertFrom-Json
+        if ($reply.ok -ne $true -or $reply.id -cne $property.Name -or $reply.type -cne $property.Value.type -or
+            $reply.content -cne [IO.File]::ReadAllText((Join-Path $PSScriptRoot $property.Value.file))) {
+            throw "Resource mismatch: $($property.Name)"
+        }
+    }
+    foreach ($id in @('missing', '../AGENTS.md', 'PAGE-HOME', '')) {
+        $reply = Invoke-CheckTransfer -Query ('?resource=' + [Uri]::EscapeDataString($id)) | ConvertFrom-Json
+        if ($reply.ok -ne $false) { throw "Invalid resource was accepted: $id" }
+    }
+    $report = @{kind = 'bridge-inspection'; text = 'Synthetic PC check; no native bridges called.'} | ConvertTo-Json -Compress
+    $ack = Invoke-CheckTransfer -Query '?report=1' -Report $report | ConvertFrom-Json
+    if ($ack.ok -ne $true -or -not (Test-Path -LiteralPath (Join-Path $reportPath 'latest.txt'))) {
+        throw 'Report acknowledgement or latest.txt missing.'
+    }
+    Write-Output 'Server checks passed: HTTP smoke page, bootloader, all resources, invalid IDs, report acknowledgement and latest.txt.'
+} finally {
+    Stop-Job $job
+    $log = Receive-Job $job -ErrorAction Continue
+    Remove-Job $job
+    if ($log -match 'REPORT SAVED') { Write-Output 'REPORT SAVED confirmed in server log.' }
+    # Only known synthetic report files in this unique temporary directory are removed.
+    if (Test-Path -LiteralPath $reportPath) {
+        Get-ChildItem -LiteralPath $reportPath -File | Remove-Item -Force
+        Remove-Item -LiteralPath $reportPath
+    }
+}
