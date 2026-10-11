@@ -3,7 +3,7 @@ param(
     [string]$Action = 'Serve',
     [string]$Prefix = 'http://0xc0a86403:80/a/',
     [string]$AppScript = (Join-Path $PSScriptRoot 'bootloader.js'),
-    [string]$ReportDirectory = (Join-Path $PSScriptRoot '..\browser-evidence\live-reports')
+    [string]$ReportDirectory = (Join-Path $PSScriptRoot 'browser-evidence\live-reports')
 )
 
 $ErrorActionPreference = 'Stop'

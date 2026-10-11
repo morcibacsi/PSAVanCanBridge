@@ -2,12 +2,14 @@
 
 Plain ES5 JavaScript and optional HTML templates, served directly from disk. No build step or runtime dependency is required. This implementation uses conservative browser APIs and block/inline-block layouts; actual NAC compatibility still needs device validation.
 
+An additional [Preact proof of concept](preact-poc/README.md) is available through Home's **Preact POC** button. Its included bundle runs immediately; only editing its React-style JSX requires a build. The bootloader and original pages remain plain ES5. All new browser network traffic must use WebSocket because XHR is unavailable on the NAC.
+
 ## Start the application
 
 The PC must use `192.168.100.3`. Start the listener from an elevated Windows PowerShell window:
 
 ```powershell
-.\sample\http-sys-websocket-app-server.ps1 -Prefix http://0xc0a86403:80/a/
+.\http-sys-websocket-app-server.ps1 -Prefix http://0xc0a86403:80/a/
 ```
 
 Open `http://0xc0a86403/a/` or `http://192.168.100.3/a/` for the PC smoke page. PC browsers normalize the hexadecimal host to its dotted form in the HTTP Host header. When serving a hexadecimal prefix, the listener registers the corresponding dotted prefix as well, including the same port and path. The console prints `PC ALIAS`. This preserves the NAC's hexadecimal Host header while accepting PC requests. Other prefixes are used as supplied.
@@ -25,7 +27,7 @@ The original socket receives only `bootloader.js` as executable text and closes.
 If the legacy diagnostics app is already loaded, its existing **Reload app** button can fetch the framework. The first installation still requires the existing calibration/fresh-page procedure. The original standalone application is preserved and can be served explicitly:
 
 ```powershell
-.\sample\http-sys-websocket-app-server.ps1 -AppScript .\sample\websocket-app.js -Prefix http://0xc0a86403:80/a/
+.\http-sys-websocket-app-server.ps1 -AppScript .\websocket-app.js -Prefix http://0xc0a86403:80/a/
 ```
 
 Stop and restart the listener only when changing server code or startup parameters. Normal bootloader, configuration, module, and template edits need no restart: use **Reload app** to clear the client cache.
@@ -42,7 +44,7 @@ Stop and restart the listener only when changing server code or startup paramete
 | `pages/diagnostics.js` | Existing diagnostics adapted to a page container and cleanup scope |
 | `websocket-app.js` | Preserved original standalone diagnostics |
 
-The server reads the resource allowlist on each request. Resource IDs are lowercase, start with a letter, and contain letters, digits, or hyphens, up to 64 characters. Paths must resolve inside `sample/` and may not traverse links. Only `js`, `html`, and `json` resource types are accepted.
+The server reads the resource allowlist on each request. Resource IDs are lowercase, start with a letter, and contain letters, digits, or hyphens, up to 64 characters. Paths must resolve inside the repository directory and may not traverse links. Only `js`, `html`, and `json` resource types are accepted.
 
 ## Page contract
 
@@ -83,20 +85,20 @@ Mount is synchronous and runs in a detached container. Use it to construct the U
 | `onCleanup(fn)` | Register cleanup; callbacks run in reverse order |
 | `services.openSocket(query)` | Open a socket on the framework endpoint and close/detach its handlers on page cleanup |
 
-Page code sets its socket's handlers and any timeout it needs. The shared socket service manages lifetime, not an arbitrary application protocol. Native report upload logic stays in the diagnostics page. Register timer cancellation, DOM handler removal, and XHR aborts using `onCleanup`. Cleanup callbacks still run if optional `unmount` throws; the shell reports cleanup warnings during normal navigation.
+Page code sets its socket's handlers and any timeout it needs. The shared socket service manages lifetime, not an arbitrary application protocol. Native report upload logic stays in the diagnostics page. Register timer cancellation and DOM handler removal using `onCleanup`. Do not introduce XHR or fetch; the legacy factory-source export's XHR attempts are unsupported on the NAC. Cleanup callbacks still run if optional `unmount` throws; the shell reports cleanup warnings during normal navigation.
 
 Templates are trusted application markup. Assign `context.template` to the supplied container's `innerHTML`, then find elements with simple scoped selectors and attach behavior in JavaScript. Templates must contain no scripts or inline event handlers. They are not sanitized by the runtime. Use `textContent` for parameters, report content, and other dynamic text. Avoid global element IDs and document-wide selectors.
 
 ## Add a page
 
-1. Create `sample/pages/hello.js` using the registration example above.
+1. Create `pages/hello.js` using the registration example above.
 2. Add `"page-hello": {"file": "pages/hello.js", "type": "js"}` to `resources.json`.
 3. Add `"hello": {"script": "page-hello"}` under `pages` in `app-config.json`.
 4. For a template, create `pages/hello.html`, allowlist it as `template-hello` with type `html`, and add `"template": "template-hello"` to the page configuration.
 5. Add a button calling `context.navigate('hello', {name: 'NAC'})` to an existing page.
 6. Tap **Reload app**, navigate to the new page, and verify Back and cleanup.
 
-There is no automatic discovery or dependency graph. Use simple standalone modules; place genuinely shared behavior in the runtime/context rather than duplicating it across pages. Read the repository's [Codex guidance](../AGENTS.md) before changing the contract.
+There is no automatic discovery or dependency graph. Use simple standalone modules; place genuinely shared behavior in the runtime/context rather than duplicating it across pages. Read the repository's [Codex guidance](AGENTS.md) before changing the contract.
 
 ## Navigation and recovery
 
@@ -135,7 +137,7 @@ The client checks ID, type, and content before parsing configuration or evaluati
 - Framework transfer timeout: 15 seconds. Server transfer/close timeout: 5 seconds.
 - Reports retain the existing 128 KiB ordinary-report limit, 4 MiB export-transfer limit, and export filename allowlist.
 
-Report uploads continue through `?report=1` using the existing client JSON message and acknowledgement. Diagnostics still show **Saved on PC**, the listener logs `REPORT SAVED`, and `browser-evidence/live-reports/latest.txt` is updated. No new native bridge methods were introduced.
+Report uploads continue through `?report=1` using the existing client JSON message and acknowledgement. Diagnostics still show **Saved on PC**, the listener logs `REPORT SAVED`, and `../browser-evidence/live-reports/latest.txt` relative to the server script is updated by default. No new native bridge methods were introduced.
 
 Use this unencrypted loader only on the existing trusted local network. The resource allowlist restricts files, not who can connect; this first version adds no authentication.
 
@@ -144,8 +146,8 @@ Use this unencrypted loader only on the existing trusted local network. The reso
 Run the dependency-free PC checks:
 
 ```powershell
-node .\sample\check-framework.js
-powershell -NoProfile -ExecutionPolicy Bypass -File .\sample\check-server.ps1
+node .\check-framework.js
+powershell -NoProfile -ExecutionPolicy Bypass -File .\check-server.ps1
 ```
 
 The server check uses `localhost:18765` by default, changes no reservations, and deletes its synthetic reports from a unique temporary directory. Run it elevated if HTTP.sys denies the local prefix. To verify the hexadecimal/dotted alias on a PC configured as `192.168.100.3`, run it with `-HostName 0xc0a86403`; this uses port 18765 and does not interrupt the port-80 application. Its HTTP page is inspected as markup, not executed by a browser.

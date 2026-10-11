@@ -3,5 +3,6 @@
     "page-home": { "file": "pages/home.js", "type": "js" },
     "page-example": { "file": "pages/example.js", "type": "js" },
     "template-example": { "file": "pages/example.html", "type": "html" },
-    "page-diagnostics": { "file": "pages/diagnostics.js", "type": "js" }
+    "page-diagnostics": { "file": "pages/diagnostics.js", "type": "js" },
+    "page-preact-poc": { "file": "preact-poc/dist/preact-poc.js", "type": "js" }
 }

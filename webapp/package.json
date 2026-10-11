@@ -1,0 +1,25 @@
+{
+    "name": "nac-preact-poc",
+    "version": "0.1.0",
+    "private": true,
+    "description": "React-style Preact POC loaded entirely through the NAC WebSocket loader",
+    "scripts": {
+        "build": "webpack --config preact-poc/webpack.config.js && node preact-poc/check-bundle.cjs",
+        "watch": "webpack --config preact-poc/webpack.config.js --watch",
+        "test": "npm run build && node check-framework.js && node --test preact-poc/poc.test.cjs"
+    },
+    "dependencies": {
+        "preact": "10.29.8"
+    },
+    "devDependencies": {
+        "@babel/core": "^7.28.0",
+        "@babel/preset-env": "^7.28.0",
+        "@babel/preset-react": "^7.27.0",
+        "acorn": "^8.15.0",
+        "babel-loader": "^10.0.0",
+        "jsdom": "^26.1.0",
+        "terser-webpack-plugin": "^5.3.14",
+        "webpack": "^5.101.0",
+        "webpack-cli": "^6.0.1"
+    }
+}
