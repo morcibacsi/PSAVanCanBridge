@@ -36,33 +36,41 @@ export default function DiagnosticsPage({platform}) {
     return (
         <section aria-label="Diagnostics page">
             <h1>Diagnostics</h1>
-            <div className="app-panel">
-                <label>
-                    Native bridge
-                    <select aria-label="Native bridge" value={selected} disabled={sending}
-                        onChange={event => { setSelected(event.target.value); inspect(event.target.value); }}>
-                        {bridgeNames.map(name => <option key={name} value={name}>{name}</option>)}
-                    </select>
-                </label>
-                <div>
-                    <button type="button" onClick={() => inspect(selected)} disabled={sending}>Inspect</button>
-                    <button type="button" onClick={() => upload({kind: 'device-info', text: collectDeviceInfo()})}
-                        disabled={sending}>Device info</button>
-                    <button type="button" onClick={() => upload({kind: 'bridge-snapshot', text: collectBridgeSnapshot()})}
-                        disabled={sending}>Send bridges</button>
-                    <button type="button" onClick={() => upload({kind: 'bridge-inspection', text: collectCapabilities()})}
-                        disabled={sending}>Capabilities</button>
-                    <button type="button" onClick={() => upload(collectWrapperExport())} disabled={sending}>Export JS</button>
+            <div className="diagnostics-columns">
+                <div className="diagnostics-tools">
+                    <div className="app-panel">
+                        <label>
+                            Native bridge
+                            <select aria-label="Native bridge" value={selected} disabled={sending}
+                                onChange={event => { setSelected(event.target.value); inspect(event.target.value); }}>
+                                {bridgeNames.map(name => <option key={name} value={name}>{name}</option>)}
+                            </select>
+                        </label>
+                        <div>
+                            <button type="button" onClick={() => inspect(selected)} disabled={sending}>Inspect</button>
+                            <button type="button" onClick={() => upload({kind: 'device-info', text: collectDeviceInfo()})}
+                                disabled={sending}>Device info</button>
+                            <button type="button" onClick={() => upload({kind: 'bridge-snapshot', text: collectBridgeSnapshot()})}
+                                disabled={sending}>Send bridges</button>
+                            <button type="button" onClick={() => upload({kind: 'bridge-inspection', text: collectCapabilities()})}
+                                disabled={sending}>Capabilities</button>
+                            <button type="button" onClick={() => upload(collectWrapperExport())} disabled={sending}>Export JS</button>
+                        </div>
+                        <p className="app-muted">Export JS saves accessible bridge wrappers. Factory files are unavailable.</p>
+                        <div className="report-status" role="status" aria-live="polite">
+                            <p data-testid="report-status">{status}</p>
+                            {failed && <button type="button" onClick={() => upload(lastReport.current)} disabled={sending}>Retry report</button>}
+                        </div>
+                        <pre data-testid="diagnostics-output">{output}</pre>
+                    </div>
                 </div>
-                <p className="app-muted">Export JS saves accessible bridge wrappers. Factory files are unavailable.</p>
-                <pre data-testid="diagnostics-output">{output}</pre>
-                <div className="report-status" role="status" aria-live="polite">
-                    <p data-testid="report-status">{status}</p>
-                    {failed && <button type="button" onClick={() => upload(lastReport.current)} disabled={sending}>Retry report</button>}
+                <div className="diagnostics-details">
+                    <div className="app-panel">
+                        <h2>Browser details</h2>
+                        <pre data-testid="browser-details">{details}</pre>
+                    </div>
                 </div>
             </div>
-            <h2>Browser details</h2>
-            <pre data-testid="browser-details">{details}</pre>
         </section>
     );
 }

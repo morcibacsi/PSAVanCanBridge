@@ -28,6 +28,8 @@ npm.cmd test
 
 The app is in `app/src/App.jsx`, with pages under `app/src/pages/`. Navigation is component state. Styles are embedded. `app/src/platform.js` handles reports; `app/src/diagnostics.js` collects diagnostics.
 
+The layout adapts to the NAC app viewports (800 × 363, 1280 × 582 and 1280 × 620) through percentage-width inline-block columns, wrapping controls and a bounded scrolling content area. Navigation stays above the scrolling area. Columns wrap when their minimum readable widths no longer fit. There are no JavaScript resolution checks, flex/grid layouts or media-query dependencies. Report status appears before potentially long output so it stays easy to find. Verify touch scrolling on NAC as well as the PC layout.
+
 ## Loading and reports
 
 `resources.json` allowlists only `app-bundle`, mapped to `app/dist/app.js`. Startup receives executable `bootloader.js`. A short-lived socket to `?resource=app-bundle` receives `{ok, id, type, content}`. The loader evaluates the bundle and calls `NacApplication.mount(container, boot)`, returning cleanup. It renders off-document before disposing the active app. Ordinary transfer/evaluation/mount failures preserve the app and offer retry; arbitrary script side effects cannot be rolled back. Transfers time out after 15 seconds.
