@@ -10,6 +10,7 @@ This repository contains a Preact NAC diagnostics app and an ES5 WebSocket bootl
 - `resources.json`: server resource allowlist.
 - `http-sys-websocket-app-server.ps1`: Windows HTTP.sys listener and report saving.
 - `README.md` and `PORT80_HEX_APP.md`: development and device setup.
+- `NAC_DEVELOPMENT_NOTES.md`: self-contained system reference and device experiment guidance.
 
 Read `app/AGENTS.md` before editing the app. Install dependencies with `npm.cmd ci`; run `npm.cmd run build` after JSX edits. `npm.cmd run watch` rebuilds without a development server. Keep the generated bundle in sync with source. The committed build can be served without Node or package installation.
 
@@ -24,6 +25,8 @@ The PC must use `192.168.100.3`. The hexadecimal prefix also registers the dotte
 ## Compatibility and transport
 
 Target `Qt5WebKit.so.5.5.0`. Use strict-mode ES5, `var`, semicolons, single quotes and four-space indentation in the bootloader. App source may use JSX and modern syntax because it is compiled; emitted code and dependencies must parse as ES5. Modern capability probes must stay inside strings and be parsed without execution.
+
+Read `NAC_DEVELOPMENT_NOTES.md` when changing layout, text input or device-facing behavior. Check the documented app viewports (800 × 363, 1280 × 582, 1280 × 620), account for virtual keyboard event interruptions and firmware-dependent input behavior, and distinguish documentation-based expectations from device observations.
 
 XHR does not work on NAC. Every browser network request must use WebSocket. Do not add fetch/XHR, CDNs, external scripts/styles/fonts/images, dynamic imports, HTTP code splitting or HMR. Embed CSS/assets in the bundle. Development-PC package installation is separate from device traffic.
 

@@ -1,0 +1,69 @@
+# NAC development notes
+
+This repository is a starting point for experimenting with browser apps on NAC (NAvigation Connectée), the Stellantis/PSA infotainment platform used by Peugeot, Citroën, DS, Opel and Vauxhall. Apps are accessed through Connected Apps.
+
+The hardware, screen and keyboard facts below summarize the NAC/WebPortal v1 portions of the Stellantis WebPortal infotainment-system documentation supplied for this project. They are documentation-based expectations, not measurements from every vehicle. The practical recommendations explain how to apply them here. This guide is self-contained and requires no external checkout or images.
+
+## Browser generations
+
+The documentation describes NAC as a Safari 6-era browser platform with an ES5/CSS2 baseline:
+
+| NAC generation | Documented QtWebKit version |
+|---|---|
+| Wave 2.1 | 5.2.1 |
+| Wave 3 | 5.5.0 |
+| Wave 4 | 5.5.0 |
+
+This repository targets the built-in `Qt5WebKit.so.5.5.0` browser. A QtWebKit version does not establish support for every API or CSS feature. Keep the bootloader ES5, compile JSX and dependencies to ES5, and use conservative block/inline-block CSS. ES5 syntax checks do not supply missing runtime APIs: avoid assuming Promise, Map, Set, Symbol or modern browser services are available.
+
+IVI/WebPortal v2 is a different platform. Its documented Chromium 67 browser and larger viewport must not be used as NAC compatibility assumptions.
+
+Use Diagnostics to record browser details, exposed bridge names and capability results on the actual device. Record hardware/software release values with results so that observations can be tied to a particular unit. A successful modern PC browser check alone does not establish NAC support.
+
+## App viewport and touch layout
+
+The documented NAC dimensions are the area available to the app, not the entire physical display. Other display regions belong to the vehicle UI.
+
+| App area | Width × height in pixels |
+|---|---|
+| SD | 800 × 363 |
+| HD | 1280 × 582 |
+| WHD | 1280 × 620 |
+
+Use all three as layout test sizes, especially the shallow 363-pixel SD viewport. Do not assume an 800 × 480 app area or require fullscreen access. Inspect the actual viewport on the device rather than selecting a fixed size based only on the vehicle brand.
+
+Keep the Home/back controls reachable, let action rows wrap, and allow long diagnostics to scroll. Use large touch targets and readable labels. Test with touch, including scrolling and select controls; hover-dependent interactions are a poor fit for the capacitive touchscreen. These are layout recommendations, not additional documented browser guarantees.
+
+## Virtual keyboard and firmware differences
+
+Focusing an HTML text input opens the system virtual keyboard, which occupies the full touchscreen. The NAC documentation states that app events cannot be received while the keyboard is displayed. It does not define the treatment of each event type or whether delayed events are replayed.
+
+For experiments involving text input, test keyboard opening, dismissal and subsequent app interaction on the device. Do not assume timers, bridge notifications or WebSocket callbacks remain responsive while it is open. Keep important controls available after dismissal, and verify report/reload timeout recovery if input and transfers can overlap. Avoid unnecessary autofocus that immediately opens the keyboard.
+
+Older firmware cleared pre-filled input text when the field received focus. The documented versions that introduced retention of pre-filled text are:
+
+| NAC generation | Firmware threshold |
+|---|---|
+| Wave 2 | `21.08.63.40` |
+| Wave 4 | `42.03.06.50` |
+
+The supplied documentation gives no Wave 3 threshold. Test preservation of existing input values on the target firmware; do not infer it from the QtWebKit version alone. For editable settings, retaining a separate committed value until the user confirms an edit can help avoid accidental loss.
+
+## Vehicle themes and native bridges
+
+Theme IDs are brand-dependent. For example, the documentation associates ID `0` with blue for Peugeot, orange for Citroën, gold for DS, and red/grey for Opel/Vauxhall. Do not interpret a numeric theme ID without its brand context or rely on color alone to convey state.
+
+The documentation names `Device.GetHMITheme()` as the theme lookup API. Its mention here is reference information: the current app does not call it, and documentation does not prove it is exposed in this calibration page. Follow the repository's native-call restrictions when extending diagnostics. The current app invokes only `GetCarBrand`, `GetHardwareRelease` and `GetSoftwareRelease`; enumeration and wrapper-source inspection do not authorize invoking other methods.
+
+## Transport and a repeatable experiment
+
+XHR is unavailable in this project's NAC environment. This is a project observation, not a claim about every WebPortal deployment. All browser network traffic here goes through short-lived WebSockets. Keep Preact, styles and assets inside the single bundle; do not add external script tags, fetch/XHR or HTTP-loaded chunks.
+
+For a useful development cycle:
+
+1. Follow [device setup](PORT80_HEX_APP.md) and keep the exact calibration URL.
+2. Capture browser capabilities, bridge inventories and hardware/software versions through Diagnostics before relying on them.
+3. Edit JSX, build the ES5 bundle and run the PC checks described in [README](README.md).
+4. Check layout at the three documented app sizes, then verify touch behavior on NAC.
+5. Use Reload app for bundle changes; restart the browser page for bootloader changes.
+6. Verify report save acknowledgement, failure/retry behavior, and keyboard recovery when input is involved. Record the unit, firmware, viewport and observed outcome alongside each experiment.

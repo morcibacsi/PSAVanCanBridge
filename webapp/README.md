@@ -2,6 +2,8 @@
 
 Home, Reload app and Diagnostics are Preact components written in JSX with familiar React imports. The calibration page receives an ES5 bootloader over WebSocket, then downloads one bundled app over WebSocket. All device traffic uses WebSocket, including reports; no XHR or external HTTP assets are needed.
 
+Read [NAC development notes](NAC_DEVELOPMENT_NOTES.md) for browser generations, app viewport sizes, virtual keyboard behavior, firmware differences and vehicle themes before starting device experiments.
+
 ## Run
 
 The built app is included. Set the PC address to `192.168.100.3` and start the listener in an elevated PowerShell window from this directory:
