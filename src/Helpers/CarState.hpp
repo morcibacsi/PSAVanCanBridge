@@ -286,6 +286,7 @@ struct CarState
     // 3: RD45 (CAN2010)
     // 4: RD3
     // 5: RTx
+    // 6: NAC
     uint8_t RADIO_TYPE = 1;
     uint8_t SPEED_SIGN_SPEED_TOLERANCE_PERCENT = 0;
     uint64_t REVERSE_CAMERA_ON_TIMEOUT_MS = 3000;

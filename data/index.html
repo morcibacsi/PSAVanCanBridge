@@ -1654,6 +1654,7 @@ Continue?
                             { value: 2, label: 'RD45' },
                             { value: 3, label: 'RD45 (AEE2010)' },
                             { value: 4, label: 'RTx' },
+                            { value: 5, label: 'NAC' },
                         ]);
                         return;
                     }
@@ -1981,14 +1982,14 @@ Continue?
                 const formGroupHTML = template
                     .replace(/replace-id/g, path)
                     .replace(/Label Text/g, translatedLabel)
-                    .replace(/Tip Text/g, tip)
-                    .replace(/Enter placeholder text/g, value);
+                    .replace(/Tip Text/g, tip);
                 appendFieldHtml(formGroupHTML);
                 markLatestField(path);
                 let inputElement = document.getElementById(path);
                 inputElement.value = value;
                 if (path.indexOf('PASSWORD') !== -1) {
                     inputElement.type = 'password';
+                    inputElement.autocomplete = 'new-password';
                 } else if (path.indexOf('FUEL_TANK_CAPACITY_IN_LITERS') !== -1) {
                     inputElement.type = 'number';
                 }
@@ -2114,7 +2115,7 @@ Continue?
                 <label class="form-label" for="replace-id">Label Text</label>
                 <span class="setup-tip">Tip Text</span>
             </div>
-            <input class="form-control" type="text" id="replace-id" placeholder="Enter placeholder text">
+            <input class="form-control" type="text" id="replace-id">
         </div>
     </template>
 
@@ -2201,7 +2202,7 @@ Continue?
             </div>
         </section>
 
-        <form id="setupForm">
+        <form id="setupForm" autocomplete="off">
             <div id="form-elements" class="elements">
 
             </div>

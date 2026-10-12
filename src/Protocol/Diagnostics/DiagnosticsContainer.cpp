@@ -102,15 +102,7 @@ void DiagnosticsContainer::ProcessImmediateSignal(ImmediateSignal signal)
 
 bool DiagnosticsContainer::CanParseMessage(const BusMessage& message)
 {
-    switch (message.id)
-    {
-        // Reply from diagnostic handler 0x760 - for reading VIN from radio
-        case 0x660:
-            return true;
-
-        default:
-            return false;
-    }
+    return _tpHandler760->CanReceiveMessage(message.id);
 }
 
 void DiagnosticsContainer::SendImmediateMessage(uint32_t id)
