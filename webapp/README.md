@@ -4,6 +4,8 @@ Home, Reload app and Diagnostics are Preact components written in JSX with famil
 
 Read [NAC development notes](NAC_DEVELOPMENT_NOTES.md) for browser generations, app viewport sizes, virtual keyboard behavior, firmware differences and vehicle themes before starting device experiments.
 
+The [local JavaScript API reference](_webportal-nac-reference/README.md) indexes native methods, events and WebPortal messages. Check each entry's signature, firmware support and remarks before implementing a device feature.
+
 ## Run
 
 The built app is included. Set the PC address to `192.168.100.3` and start the listener in an elevated PowerShell window from this directory:

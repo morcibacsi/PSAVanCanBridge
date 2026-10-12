@@ -11,6 +11,7 @@ This repository contains a Preact NAC diagnostics app and an ES5 WebSocket bootl
 - `http-sys-websocket-app-server.ps1`: Windows HTTP.sys listener and report saving.
 - `README.md` and `PORT80_HEX_APP.md`: development and device setup.
 - `NAC_DEVELOPMENT_NOTES.md`: self-contained system reference and device experiment guidance.
+- `_webportal-nac-reference/`: local WebPortal v1 native API documentation; start with its `README.md` domain index.
 
 Read `app/AGENTS.md` before editing the app. Install dependencies with `npm.cmd ci`; run `npm.cmd run build` after JSX edits. `npm.cmd run watch` rebuilds without a development server. Keep the generated bundle in sync with source. The committed build can be served without Node or package installation.
 
@@ -45,5 +46,7 @@ Manually verify startup, navigation, report ACKs, reload success, failures, time
 The loader executes JavaScript over unencrypted WebSocket; use a trusted local network. Preserve resource/export allowlists, report limits, timeouts and cleanup. The listener is serial, so sockets must close after each transfer. PowerShell uses PascalCase parameters and Verb-Noun functions.
 
 Native diagnostics may enumerate bridges and inspect wrapper sources. Invoke only the existing getters `GetCarBrand`, `GetHardwareRelease`, `GetSoftwareRelease`; do not add native calls without explicit scope and documentation. Export JS saves accessible wrappers without factory-file XHR attempts. Display report text as text, not HTML. Review reports/exported sources before committing; reports are ignored by Git.
+
+Before implementing a native feature, read its entry in `_webportal-nac-reference/` for signatures, supported generations, firmware versions, privacy requirements and side effects. Check actual bridge availability and handle exceptions; reference examples may contain errors and are not production code. `GetHardwareRelease` has no entry in the supplied reference. Preserve the native-call restrictions above until a task explicitly expands the scope.
 
 Use concise imperative commit subjects. PRs should describe behavior, setup assumptions and validation, with screenshots for UI changes. Separate PC results from device-verified facts.

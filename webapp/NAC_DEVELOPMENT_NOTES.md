@@ -51,6 +51,8 @@ The supplied documentation gives no Wave 3 threshold. Test preservation of exist
 
 ## Vehicle themes and native bridges
 
+The [local API reference](_webportal-nac-reference/README.md) provides a domain index for native methods, events and WebPortal messages. Read the individual entry's contract and firmware/privacy notes, then verify availability in the actual calibration page. It is reference documentation, not an automatically enabled set of app features.
+
 Theme IDs are brand-dependent. For example, the documentation associates ID `0` with blue for Peugeot, orange for Citroën, gold for DS, and red/grey for Opel/Vauxhall. Do not interpret a numeric theme ID without its brand context or rely on color alone to convey state.
 
 The documentation names `Device.GetHMITheme()` as the theme lookup API. Its mention here is reference information: the current app does not call it, and documentation does not prove it is exposed in this calibration page. Follow the repository's native-call restrictions when extending diagnostics. The current app invokes only `GetCarBrand`, `GetHardwareRelease` and `GetSoftwareRelease`; enumeration and wrapper-source inspection do not authorize invoking other methods.
