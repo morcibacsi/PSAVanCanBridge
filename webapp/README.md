@@ -1,0 +1,39 @@
+# NAC Preact app
+
+Home, Reload app and Diagnostics are Preact components written in JSX with familiar React imports. The calibration page receives an ES5 bootloader over WebSocket, then downloads one bundled app over WebSocket. All device traffic uses WebSocket, including reports; no XHR or external HTTP assets are needed.
+
+## Run
+
+The built app is included. Set the PC address to `192.168.100.3` and start the listener in an elevated PowerShell window from this directory:
+
+```powershell
+.\http-sys-websocket-app-server.ps1 -Prefix http://0xc0a86403:80/a/
+```
+
+Open `http://192.168.100.3/a/` on the PC. Follow [device setup](PORT80_HEX_APP.md) for the exact calibration URL. **Reload app → Load latest app** fetches the current bundle and returns to Home. Bootloader edits require a fresh browser-page start.
+
+## Develop
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+npm.cmd test
+```
+
+`npm.cmd run watch` rebuilds on source edits. After a successful build, use Reload app; the listener reads the bundle from disk without restarting. Keep `app/dist/app.js` committed alongside source. The build checks for one ES5 script below the 128 KiB resource limit.
+
+The app is in `app/src/App.jsx`, with pages under `app/src/pages/`. Navigation is component state. Styles are embedded. `app/src/platform.js` handles reports; `app/src/diagnostics.js` collects diagnostics.
+
+## Loading and reports
+
+`resources.json` allowlists only `app-bundle`, mapped to `app/dist/app.js`. Startup receives executable `bootloader.js`. A short-lived socket to `?resource=app-bundle` receives `{ok, id, type, content}`. The loader evaluates the bundle and calls `NacApplication.mount(container, boot)`, returning cleanup. It renders off-document before disposing the active app. Ordinary transfer/evaluation/mount failures preserve the app and offer retry; arbitrary script side effects cannot be rolled back. Transfers time out after 15 seconds.
+
+Diagnostics includes Inspect, Device info, Send bridges, Capabilities and Export JS. Device info invokes only `GetCarBrand`, `GetHardwareRelease` and `GetSoftwareRelease`. Export JS collects accessible bridge/helper function source without executing it or reading factory files, saving `navigation-wrappers.txt` through the server allowlist.
+
+Reports use `?report=1` with `{kind, text, files}`. **Saved on PC** appears only after a valid server ACK. **Retry report** resends the captured snapshot. Leaving Diagnostics cancels pending requests. A lost ACK followed by retry can create duplicates. Reports default to `browser-evidence/live-reports/`; check `latest.txt` and `REPORT SAVED` in the log.
+
+## Checks
+
+`npm.cmd test` checks navigation, native-call restrictions, report ACKs/retries, cleanup, reload failures/recovery and startup retry. Tests simulate missing Promise/Map/Set/Symbol/rAF support and forbid XHR/fetch. `check-server.ps1` checks actual HTTP.sys/WebSocket transfers, resource rejection and synthetic report saving without changing URL reservations.
+
+NAC checks remain necessary: startup, Home/back navigation, layout, diagnostics, saved reports, reload and failure/timeout recovery. ES5 parsing and PC tests cannot establish Qt5WebKit compatibility.

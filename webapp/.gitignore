@@ -1,4 +1,4 @@
 node_modules/
 .npm-cache/
-preact-poc/.test-output/
+app/.test-output/
 browser-evidence/

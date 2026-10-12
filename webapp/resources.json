@@ -1,8 +1,3 @@
 {
-    "app-config": { "file": "app-config.json", "type": "json" },
-    "page-home": { "file": "pages/home.js", "type": "js" },
-    "page-example": { "file": "pages/example.js", "type": "js" },
-    "template-example": { "file": "pages/example.html", "type": "html" },
-    "page-diagnostics": { "file": "pages/diagnostics.js", "type": "js" },
-    "page-preact-poc": { "file": "preact-poc/dist/preact-poc.js", "type": "js" }
+    "app-bundle": { "file": "app/dist/app.js", "type": "js" }
 }

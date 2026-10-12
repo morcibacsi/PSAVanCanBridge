@@ -3,7 +3,7 @@ param([int]$Port = 18765, [string]$HostName = 'localhost')
 
 $ErrorActionPreference = 'Stop'
 $prefix = "http://${HostName}:$Port/a/"
-$reportPath = Join-Path ([IO.Path]::GetTempPath()) ('nac-framework-check-' + [Guid]::NewGuid().ToString('N'))
+$reportPath = Join-Path ([IO.Path]::GetTempPath()) ('nac-app-check-' + [Guid]::NewGuid().ToString('N'))
 $job = Start-Job -ScriptBlock {
     param($Script, $Prefix, $Reports)
     & $Script -Prefix $Prefix -ReportDirectory $Reports

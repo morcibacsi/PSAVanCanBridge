@@ -73,7 +73,7 @@ function Get-NacResource {
         $rootPath = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') + '\'
         $resourcePath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $entry.file))
         if (-not $resourcePath.StartsWith($rootPath, [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Resource must stay inside the sample directory.'
+            throw 'Resource must stay inside the repository directory.'
         }
         $relativePath = $resourcePath.Substring($rootPath.Length)
         $checkedPath = $PSScriptRoot

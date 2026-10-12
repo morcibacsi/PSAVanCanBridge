@@ -1,12 +1,12 @@
 {
-    "name": "nac-preact-poc",
+    "name": "nac-preact-app",
     "version": "0.1.0",
     "private": true,
-    "description": "React-style Preact POC loaded entirely through the NAC WebSocket loader",
+    "description": "Preact Home, Reload and Diagnostics loaded entirely through the NAC WebSocket bootloader",
     "scripts": {
-        "build": "webpack --config preact-poc/webpack.config.js && node preact-poc/check-bundle.cjs",
-        "watch": "webpack --config preact-poc/webpack.config.js --watch",
-        "test": "npm run build && node check-framework.js && node --test preact-poc/poc.test.cjs"
+        "build": "webpack --config app/webpack.config.js && node app/check-bundle.cjs",
+        "watch": "webpack --config app/webpack.config.js --watch",
+        "test": "npm run build && node --test app/app.test.cjs"
     },
     "dependencies": {
         "preact": "10.29.8"

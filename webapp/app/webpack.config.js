@@ -10,7 +10,8 @@ module.exports = {
     devtool: false,
     output: {
         path: path.join(__dirname, 'dist'),
-        filename: 'preact-poc.js',
+        filename: 'app.js',
+        library: {name: 'NacApplication', type: 'var'},
         iife: true,
         environment: {
             arrowFunction: false,

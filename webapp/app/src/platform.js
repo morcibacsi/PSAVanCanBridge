@@ -1,16 +1,17 @@
-// Browser transport is WebSocket only. No promises, fetch, XHR or HTTP assets.
-export function createPlatform(context) {
+// App-owned WebSocket transport. There is no page registry or loader context.
+export function createPlatform(boot) {
     let pending = null;
+    let disposed = false;
 
-    function sendReport(text, callback) {
+    function sendReport(kind, text, files, callback) {
+        if (disposed) { return function () {}; }
         if (pending) {
             callback(new Error('A report is already being sent.'));
-            return;
+            return function () {};
         }
         let socket;
         let timer;
         let finished = false;
-
         function finish(error, file, notify) {
             if (finished) { return; }
             finished = true;
@@ -20,17 +21,16 @@ export function createPlatform(context) {
                 socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
                 if (socket.readyState < 2) { socket.close(); }
             }
-            if (notify !== false) { callback(error, file); }
+            if (!disposed && notify !== false) { callback(error, file); }
         }
-
-        pending = function () { finish(null, null, false); };
+        const cancel = function () { finish(null, null, false); };
+        pending = cancel;
         timer = setTimeout(function () { finish(new Error('Report timed out. Check the PC and retry.')); }, 15000);
         try {
-            socket = context.services.openSocket('?report=1');
+            socket = new WebSocket(boot.endpoint + '?report=1');
             socket.onopen = function () {
-                try {
-                    socket.send(JSON.stringify({kind: 'bridge-inspection', text: text}));
-                } catch (error) { finish(error); }
+                try { socket.send(JSON.stringify({kind: kind, text: text, files: files})); }
+                catch (error) { finish(error); }
             };
             socket.onmessage = function (event) {
                 let ack;
@@ -48,12 +48,17 @@ export function createPlatform(context) {
             socket.onerror = function () { finish(new Error('Cannot connect to the PC. Check the server and retry.')); };
             socket.onclose = function () { finish(new Error('Connection closed before save confirmation.')); };
         } catch (error) { finish(error); }
+        return cancel;
     }
 
-    function dispose() {
-        if (pending) { pending(); }
-    }
-
-    context.onCleanup(dispose);
-    return {sendReport: sendReport, dispose: dispose};
+    return {
+        sendReport: sendReport,
+        reload: function (callback) {
+            boot.reload(function (error) { if (!disposed) { callback(error); } });
+        },
+        dispose: function () {
+            disposed = true;
+            if (pending) { pending(); }
+        }
+    };
 }
