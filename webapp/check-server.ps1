@@ -57,15 +57,12 @@ try {
     if ($source -cne [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'bootloader.js'))) {
         throw 'Bootloader response differs from the source file.'
     }
-    $mapping = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'resources.json') -Raw | ConvertFrom-Json
-    foreach ($property in $mapping.PSObject.Properties) {
-        $reply = Invoke-CheckTransfer -Query ('?resource=' + $property.Name) | ConvertFrom-Json
-        if ($reply.ok -ne $true -or $reply.id -cne $property.Name -or $reply.type -cne $property.Value.type -or
-            $reply.content -cne [IO.File]::ReadAllText((Join-Path $PSScriptRoot $property.Value.file))) {
-            throw "Resource mismatch: $($property.Name)"
-        }
+    $reply = Invoke-CheckTransfer -Query '?resource=app-bundle' | ConvertFrom-Json
+    if ($reply.ok -ne $true -or $reply.id -cne 'app-bundle' -or $reply.type -cne 'js' -or
+        $reply.content -cne [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'app/dist/app.js'))) {
+        throw 'App bundle response differs from the build output.'
     }
-    foreach ($id in @('missing', '../AGENTS.md', 'PAGE-HOME', '')) {
+    foreach ($id in @('missing', '../AGENTS.md', 'APP-BUNDLE', 'app/dist/app.js', '')) {
         $reply = Invoke-CheckTransfer -Query ('?resource=' + [Uri]::EscapeDataString($id)) | ConvertFrom-Json
         if ($reply.ok -ne $false) { throw "Invalid resource was accepted: $id" }
     }
@@ -74,7 +71,7 @@ try {
     if ($ack.ok -ne $true -or -not (Test-Path -LiteralPath (Join-Path $reportPath 'latest.txt'))) {
         throw 'Report acknowledgement or latest.txt missing.'
     }
-    Write-Output 'Server checks passed: HTTP smoke page, bootloader, all resources, invalid IDs, report acknowledgement and latest.txt.'
+    Write-Output 'Server checks passed: HTTP smoke page, bootloader, fixed app bundle, invalid IDs, report acknowledgement and latest.txt.'
 } finally {
     Stop-Job $job
     $log = Receive-Job $job -ErrorAction Continue

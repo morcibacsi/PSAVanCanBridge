@@ -50,40 +50,21 @@ if (-not (Test-Path -LiteralPath $AppScript -PathType Leaf)) {
     throw "Application script does not exist: $AppScript"
 }
 
-function Get-NacResource {
+function Get-NacAppBundle {
     param([string]$Id)
 
     try {
-        if ($Id -cnotmatch '^[a-z][a-z0-9-]{0,63}$') {
-            throw 'Invalid resource identifier.'
-        }
-        # Read the explicit mapping on every request so edits need no restart.
-        $manifestPath = Join-Path $PSScriptRoot 'resources.json'
-        if ((Get-Item -LiteralPath $manifestPath).Length -gt 65536) {
-            throw 'Resource mapping exceeds 64 KiB.'
-        }
-        $manifest = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
-        $property = $manifest.PSObject.Properties | Where-Object { $_.Name -ceq $Id }
-        if ($null -eq $property) { throw 'Unknown resource.' }
-        $entry = $property.Value
-        if ($entry.file -isnot [string] -or $entry.type -cnotin @('js', 'html', 'json') -or
-            [IO.Path]::IsPathRooted($entry.file) -or $entry.file.Contains(':')) {
-            throw 'Invalid resource mapping.'
-        }
-        $rootPath = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') + '\'
-        $resourcePath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $entry.file))
-        if (-not $resourcePath.StartsWith($rootPath, [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Resource must stay inside the repository directory.'
-        }
-        $relativePath = $resourcePath.Substring($rootPath.Length)
+        if ($Id -cne 'app-bundle') { throw 'Unknown app resource.' }
+        # One fixed build output, read on every request so edits need no restart.
         $checkedPath = $PSScriptRoot
-        foreach ($part in ($relativePath -split '\\')) {
+        foreach ($part in @('app', 'dist', 'app.js')) {
             $checkedPath = Join-Path $checkedPath $part
             $item = Get-Item -LiteralPath $checkedPath -Force
             if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
                 throw 'Resource links are not allowed.'
             }
         }
+        $resourcePath = $checkedPath
         if (-not (Test-Path -LiteralPath $resourcePath -PathType Leaf)) {
             throw 'Resource file is missing.'
         }
@@ -93,7 +74,7 @@ function Get-NacResource {
         $utf8 = [Text.UTF8Encoding]::new($false, $true)
         $content = [IO.File]::ReadAllText($resourcePath, $utf8)
         if ($utf8.GetByteCount($content) -gt 131072) { throw 'Resource exceeds 128 KiB.' }
-        $reply = @{ok = $true; id = $Id; type = $entry.type; content = $content} |
+        $reply = @{ok = $true; id = 'app-bundle'; type = 'js'; content = $content} |
             ConvertTo-Json -Compress -Depth 4
         if ($utf8.GetByteCount($reply) -gt 524288) {
             throw 'Encoded resource response exceeds 512 KiB.'
@@ -101,7 +82,7 @@ function Get-NacResource {
         return $reply
     } catch {
         Write-Warning "Resource failed id=$Id reason=$($_.Exception.Message)"
-        return (@{ok = $false; id = $Id; error = 'Resource unavailable. Check the PC server log and resource mapping.'} |
+        return (@{ok = $false; id = $Id; error = 'App bundle unavailable. Check the PC server log and rebuild the app.'} |
             ConvertTo-Json -Compress)
     }
 }
@@ -236,7 +217,7 @@ socket.onerror = function () { document.body.textContent = 'WebSocket failed'; }
                 $source = Receive-NacReport -ReportSocket $socket -CancellationToken $timeout.Token `
                     -Peer $context.Request.RemoteEndPoint.ToString()
             } elseif ($isResource) {
-                $source = Get-NacResource -Id $context.Request.QueryString['resource']
+                $source = Get-NacAppBundle -Id $context.Request.QueryString['resource']
             } else {
                 $source = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $AppScript).Path)
             }
