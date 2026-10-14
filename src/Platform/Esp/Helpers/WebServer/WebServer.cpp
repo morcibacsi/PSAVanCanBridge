@@ -2,6 +2,8 @@
 #include "esp_ota_ops.h"
 #include "esp_image_format.h"
 #include "mdns.h"
+#include "esp_timer.h"
+#include "esp_wifi_default.h"
 #include <atomic>
 #include <cstring>
 #include <cstdio>
@@ -9,9 +11,105 @@
 static std::atomic_bool webServerCanBeStarted{false};
 static std::atomic_bool stationIpAcquired{false};
 static std::atomic_bool stationConnectionFailed{false};
+static std::atomic_bool stationModeActive{false};
+static std::atomic_bool stationApFallbackPending{false};
+
+ESP_EVENT_DEFINE_BASE(STA_RECONNECT_EVENT);
 
 namespace
 {
+    constexpr unsigned MAX_STA_RECONNECT_ATTEMPTS = 3;
+    constexpr int64_t STA_RECONNECT_INTERVAL_US = 30LL * 1000 * 1000;
+    constexpr size_t MAX_WIFI_POWER = 52;
+    WebServer* stationWebServer = nullptr;
+    esp_timer_handle_t stationReconnectTimer = nullptr;
+    // Retry state is accessed only by handlers on the default event loop.
+    bool stationReconnectEnabled = false;
+    unsigned stationReconnectAttempts = 0;
+    int64_t stationLastReconnectTime = 0;
+
+    void ScheduleStationReconnect();
+
+    void StartStationApFallback(void* arg)
+    {
+        if (stationApFallbackPending.exchange(false))
+        {
+            auto* instance = static_cast<WebServer*>(arg);
+            printf("STA reconnect attempts exhausted, switching to AP mode\n");
+            instance->StopWifi();
+            instance->StartApMode();
+            ESP_ERROR_CHECK(esp_wifi_start());
+            ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(MAX_WIFI_POWER));
+            // The HTTP server already listens on all interfaces.
+        }
+        vTaskDelete(nullptr);
+    }
+
+    void AttemptStationReconnect()
+    {
+        if (!stationModeActive.load() || !stationReconnectEnabled ||
+            stationReconnectAttempts >= MAX_STA_RECONNECT_ATTEMPTS)
+        {
+            return;
+        }
+
+        ++stationReconnectAttempts;
+        stationLastReconnectTime = esp_timer_get_time();
+        printf("STA reconnect attempt %u/%u\n", stationReconnectAttempts, MAX_STA_RECONNECT_ATTEMPTS);
+        const esp_err_t result = esp_wifi_connect();
+        if (result != ESP_OK)
+        {
+            printf("STA reconnect failed: %s\n", esp_err_to_name(result));
+            ScheduleStationReconnect();
+        }
+    }
+
+    void ScheduleStationReconnect()
+    {
+        if (!stationModeActive.load() || !stationReconnectEnabled)
+        {
+            return;
+        }
+        if (stationReconnectAttempts >= MAX_STA_RECONNECT_ATTEMPTS)
+        {
+            // Disable STA events before handing the mode switch to a separate
+            // task; Wi-Fi teardown must not block the event loop or bus tasks.
+            stationReconnectEnabled = false;
+            stationModeActive = false;
+            stationApFallbackPending = true;
+            esp_timer_stop(stationReconnectTimer);
+            if (xTaskCreate(&StartStationApFallback, "wifi_ap_fallback", 4096,
+                            stationWebServer, 1, nullptr) != pdPASS)
+            {
+                printf("Could not create Wi-Fi AP fallback task, retrying\n");
+                stationApFallbackPending = false;
+                stationModeActive = true;
+                stationReconnectEnabled = true;
+                ESP_ERROR_CHECK(esp_timer_start_once(stationReconnectTimer, 1000000));
+            }
+            return;
+        }
+        if (esp_timer_is_active(stationReconnectTimer))
+        {
+            return;
+        }
+
+        // Enforce 30 seconds between attempts, including time spent connecting.
+        const int64_t remainingUs = stationLastReconnectTime + STA_RECONNECT_INTERVAL_US - esp_timer_get_time();
+        ESP_ERROR_CHECK(esp_timer_start_once(stationReconnectTimer, remainingUs > 0 ? remainingUs : 1));
+    }
+
+    void StationReconnectTimerCallback(void*)
+    {
+        // Keep connection calls and retry state on the Wi-Fi event loop.
+        const esp_err_t result = esp_event_post(STA_RECONNECT_EVENT, 0, nullptr, 0, 0);
+        if (result != ESP_OK)
+        {
+            // A full event queue must not block the shared timer task.
+            esp_timer_start_once(stationReconnectTimer, 1000);
+        }
+    }
+
     struct Endpoint
     {
         const char* uri;
@@ -47,7 +145,6 @@ namespace
 
     constexpr size_t ENDPOINT_COUNT = sizeof(ENDPOINTS) / sizeof(ENDPOINTS[0]);
     constexpr size_t MAX_SMALL_JSON_BODY_LENGTH = 100;
-    constexpr size_t MAX_WIFI_POWER = 52;
 
     char* ReceiveRequestBody(httpd_req_t* req, size_t maxContentLength)
     {
@@ -205,6 +302,7 @@ bool WebServer::ConnectToStationWithTimeout(int timeoutMs)
 // Initialize NVS and Wi-Fi
 void WebServer::CreateWebServer()
 {
+    stationWebServer = this;
     // Initialize NVS
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND)
@@ -217,6 +315,18 @@ void WebServer::CreateWebServer()
     // Initialize the Wi-Fi driver
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+
+    const esp_timer_create_args_t reconnectTimerArgs = {
+        .callback = &StationReconnectTimerCallback,
+        .name = "sta_reconnect"
+    };
+    ESP_ERROR_CHECK(esp_timer_create(&reconnectTimerArgs, &stationReconnectTimer));
+    ESP_ERROR_CHECK(esp_event_handler_instance_register(
+                        STA_RECONNECT_EVENT,
+                        ESP_EVENT_ANY_ID,
+                        &wifi_event_handler,
+                        NULL,
+                        NULL));
 
     ESP_ERROR_CHECK(esp_event_handler_instance_register(
                         WIFI_EVENT,
@@ -295,7 +405,7 @@ void WebServer::StartApMode()
     cfg.nvs_enable = true;
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
 
-    // Set Wi-Fi to station mode
+    // Set Wi-Fi to access point mode
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
 
     // Configure the Wi-Fi connection
@@ -307,7 +417,10 @@ void WebServer::StartApMode()
             .ssid_len = static_cast<uint8_t>(strlen("PSA VAN-CAN Bridge")),
             .channel = 1,
             .authmode = WIFI_AUTH_WPA_PSK,
+            // Use WPA2/AES for compatibility with modern phones and tablets.
+            //.authmode = WIFI_AUTH_WPA2_PSK,
             .max_connection = 4,
+            //.pairwise_cipher = WIFI_CIPHER_TYPE_CCMP,
         }
     };
 
@@ -341,6 +454,7 @@ void WebServer::StartStationMode()
 
     // Set Wi-Fi configuration and start Wi-Fi
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
+    stationModeActive = true;
 }
 
 void WebServer::RegisterHandler(const char* uri, httpd_method_t method, my_httpd_handler_t handler, bool isWebSocket)
@@ -436,6 +550,14 @@ void WebServer::StopWebServer()
 // Stop Wi-Fi
 void WebServer::StopWifi()
 {
+    stationApFallbackPending = false;
+    stationModeActive = false;
+    if (stationReconnectTimer != nullptr)
+    {
+        esp_timer_stop(stationReconnectTimer);
+    }
+    stationIpAcquired = false;
+    webServerCanBeStarted = false;
     const esp_err_t stopResult = esp_wifi_stop();
     if (stopResult != ESP_OK && stopResult != ESP_ERR_WIFI_NOT_INIT && stopResult != ESP_ERR_WIFI_NOT_STARTED)
     {
@@ -446,6 +568,19 @@ void WebServer::StopWifi()
     if (deinitResult != ESP_OK && deinitResult != ESP_ERR_WIFI_NOT_INIT)
     {
         ESP_LOGW(TAG, "esp_wifi_deinit failed: %s", esp_err_to_name(deinitResult));
+    }
+
+    // Remove the old default interface and its Wi-Fi handlers before creating
+    // the interface for the new mode.
+    esp_netif_t* staNetif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (staNetif != nullptr)
+    {
+        esp_netif_destroy_default_wifi(staNetif);
+    }
+    esp_netif_t* apNetif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+    if (apNetif != nullptr)
+    {
+        esp_netif_destroy_default_wifi(apNetif);
     }
 
     ESP_LOGI(TAG, "Wi-Fi stopped");
@@ -463,7 +598,7 @@ void WebServer::SetPsaDiagLib(PsaDiagLib* psaDiag)
 
 void WebServer::Process()
 {
-    if (webServerCanBeStarted.exchange(false))
+    if (webServerCanBeStarted.exchange(false) && !_isRunning)
     {
         StartWebServer();
     }
@@ -1091,8 +1226,36 @@ esp_err_t WebServer::delete_fuel_tracker_handler(httpd_req_t *req)
 
 void WebServer::wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data)
 {
+    if (event_base == STA_RECONNECT_EVENT)
+    {
+        // Ignore a timer event queued just before a successful reconnection.
+        if (!stationIpAcquired.load())
+        {
+            if (stationReconnectAttempts >= MAX_STA_RECONNECT_ATTEMPTS)
+            {
+                ScheduleStationReconnect();
+            }
+            else if (esp_timer_get_time() - stationLastReconnectTime >= STA_RECONNECT_INTERVAL_US)
+            {
+                AttemptStationReconnect();
+            }
+            else
+            {
+                ScheduleStationReconnect();
+            }
+        }
+        return;
+    }
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_STOP)
+    {
+        stationReconnectEnabled = false;
+        stationReconnectAttempts = 0;
+        esp_timer_stop(stationReconnectTimer);
+        return;
+    }
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED)
     {
+        stationIpAcquired = false;
         stationConnectionFailed = true;
 
         auto *event = static_cast<wifi_event_sta_disconnected_t*>(event_data);
@@ -1100,16 +1263,28 @@ void WebServer::wifi_event_handler(void* arg, esp_event_base_t event_base, int32
         {
             printf("STA disconnected, reason=%d\n", event->reason);
         }
+        if (stationReconnectAttempts == 0)
+        {
+            AttemptStationReconnect();
+        }
+        else
+        {
+            ScheduleStationReconnect();
+        }
     }
 }
 
 void WebServer::ip_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data)
 {
-    if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+    if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP && stationModeActive.load()) {
         ip_event_got_ip_t* event = (ip_event_got_ip_t*) event_data;
 
         printf("Got IP: " IPSTR "\n", IP2STR(&event->ip_info.ip));
         stationIpAcquired = true;
+        stationConnectionFailed = false;
+        stationReconnectEnabled = true;
+        stationReconnectAttempts = 0;
+        esp_timer_stop(stationReconnectTimer);
         webServerCanBeStarted = true;
     }
 }
