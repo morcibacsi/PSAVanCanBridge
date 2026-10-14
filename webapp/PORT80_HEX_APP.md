@@ -1,6 +1,6 @@
 # Port-80 loader with hexadecimal host
 
-The hexadecimal host (`0xc0a86403`, also `192.168.100.3`) and calibration loader are confirmed to work on NAC. Verify the Home, Reload app and Diagnostics pages on the device after changes.
+The hexadecimal host (`0xc0a86403`, also `192.168.100.3`) and calibration loader are confirmed to work on NAC. Verify the Home, Car status, Reload app and Diagnostics pages on the device after changes.
 
 ## Start the listener
 
@@ -29,6 +29,8 @@ Returning to Connected Apps retains the current page. Bootloader edits require a
 Reload renders the replacement before removing the current app, returning to Home on success. Connection errors, early disconnects, a 15-second timeout and ordinary script/mount failures preserve the current app with **Retry reload**. Keep the PC at the configured address with the server running.
 
 ## Diagnostics
+
+For a read-only API example, open **Car status** from Home and tap **Refresh status**. It displays fuel/battery level and range, mileage, VIN and display distance unit when their APIs are exposed. These readings remain on the device and are not included in PC reports. Missing, failed or invalid readings are labelled explicitly. Range and mileage are always shown in km, as specified by their API contracts.
 
 Home opens Diagnostics. **Back to Home** cancels pending page reports. Actions:
 

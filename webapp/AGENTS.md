@@ -5,7 +5,7 @@
 This repository contains a Preact NAC diagnostics app and an ES5 WebSocket bootloader.
 
 - `bootloader.js`: loads one app bundle and owns app replacement and reload recovery.
-- `app/src/`: JSX Home, Reload app and Diagnostics pages, embedded CSS and report transport.
+- `app/src/`: JSX Home, Car status, Reload app and Diagnostics pages, embedded CSS and report transport.
 - `app/dist/app.js`: checked-in ES5 build served through `app-bundle`.
 - `resources.json`: server resource allowlist.
 - `http-sys-websocket-app-server.ps1`: Windows HTTP.sys listener and report saving.
@@ -45,7 +45,7 @@ Manually verify startup, navigation, report ACKs, reload success, failures, time
 
 The loader executes JavaScript over unencrypted WebSocket; use a trusted local network. Preserve resource/export allowlists, report limits, timeouts and cleanup. The listener is serial, so sockets must close after each transfer. PowerShell uses PascalCase parameters and Verb-Noun functions.
 
-Native diagnostics may enumerate bridges and inspect wrapper sources. Invoke only the existing getters `GetCarBrand`, `GetHardwareRelease`, `GetSoftwareRelease`; do not add native calls without explicit scope and documentation. Export JS saves accessible wrappers without factory-file XHR attempts. Display report text as text, not HTML. Review reports/exported sources before committing; reports are ignored by Git.
+Native diagnostics may enumerate bridges and inspect wrapper sources. Diagnostics invokes only `GetCarBrand`, `GetHardwareRelease`, `GetSoftwareRelease`. The user-authorized Car status example additionally invokes `Car.GetFuelLevel`, `Car.GetBatteryLevel`, `Car.GetFuelAutonomy`, `Car.GetBatteryAutonomy`, `Car.GetMileage`, `Car.GetVINCode` and `Device.GetDistanceUnit`, only on manual refresh; these readings stay on the device. Do not add further native calls without explicit scope and documentation. Export JS saves accessible wrappers without factory-file XHR attempts. Display report text as text, not HTML. Review reports/exported sources before committing; reports are ignored by Git.
 
 Before implementing a native feature, read its entry in `_webportal-nac-reference/` for signatures, supported generations, firmware versions, privacy requirements and side effects. Check actual bridge availability and handle exceptions; reference examples may contain errors and are not production code. `GetHardwareRelease` has no entry in the supplied reference. Preserve the native-call restrictions above until a task explicitly expands the scope.
 

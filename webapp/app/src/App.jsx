@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import HomePage from './pages/HomePage';
 import ReloadPage from './pages/ReloadPage';
 import DiagnosticsPage from './pages/DiagnosticsPage';
+import CarStatusPage from './pages/CarStatusPage';
 
 export default function App({platform}) {
     const [page, setPage] = useState('home');
@@ -17,6 +18,7 @@ export default function App({platform}) {
                 {page === 'home' && <HomePage open={setPage} />}
                 {page === 'reload' && <ReloadPage platform={platform} onBusy={setReloading} />}
                 {page === 'diagnostics' && <DiagnosticsPage platform={platform} />}
+                {page === 'carStatus' && <CarStatusPage />}
             </main>
         </div>
     );

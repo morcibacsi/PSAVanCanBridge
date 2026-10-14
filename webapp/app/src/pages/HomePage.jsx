@@ -15,6 +15,13 @@ export default function HomePage({open}) {
                 </div>
                 <div className="home-tool">
                     <div className="app-panel">
+                        <h2>Car status</h2>
+                        <p>Read fuel, battery, range and mileage from your vehicle.</p>
+                        <button type="button" onClick={() => open('carStatus')}>Car status</button>
+                    </div>
+                </div>
+                <div className="home-tool">
+                    <div className="app-panel">
                         <h2>Diagnostics</h2>
                         <p>Inspect bridges, check device information and save test reports on your PC.</p>
                         <button type="button" onClick={() => open('diagnostics')}>Diagnostics</button>

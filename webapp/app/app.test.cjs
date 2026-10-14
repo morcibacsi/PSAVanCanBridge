@@ -143,6 +143,80 @@ test('Device info falls back to System and reports getter exceptions', async () 
     } finally { b.close(); }
 });
 
+test('Car status reads only the selected APIs on refresh and keeps values on the device', async () => {
+    const b = browser();
+    const calls = [];
+    const values = {GetFuelLevel: 0, GetBatteryLevel: 70, GetFuelAutonomy: 420,
+        GetBatteryAutonomy: 55, GetMileage: 12345, GetVINCode: 'VF7AAAAAA00000001'};
+    b.w.Car = {};
+    Object.keys(values).forEach(method => {
+        b.w.Car[method] = function () {
+            assert.equal(this, b.w.Car);
+            calls.push(method);
+            return values[method];
+        };
+    });
+    b.w.Car.GetSpeed = b.w.Car.LaunchGuidance = () => {
+        throw new Error('Unrequested native call');
+    };
+    b.w.Device = {GetDistanceUnit: function () {
+        assert.equal(this, b.w.Device);
+        calls.push('GetDistanceUnit');
+        return 'miles';
+    }};
+    try {
+        await b.start(); await b.click('Car status');
+        assert.equal(calls.length, 0);
+        assert.equal(b.text('car-fuelLevel'), 'Not read yet');
+        const socketCount = b.sockets.length;
+        await b.click('Refresh status');
+        assert.deepEqual(calls, Object.keys(values).concat('GetDistanceUnit'));
+        assert.equal(b.text('car-fuelLevel'), '0 %');
+        assert.equal(b.text('car-batteryLevel'), '70 %');
+        assert.equal(b.text('car-fuelRange'), '420 km');
+        assert.equal(b.text('car-batteryRange'), '55 km');
+        assert.equal(b.text('car-mileage'), '12345 km');
+        assert.equal(b.text('car-vin'), 'VF7AAAAAA00000001');
+        assert.equal(b.text('car-distanceUnit'), 'miles');
+        assert.match(b.text('status-updated'), /Last read:/);
+        values.GetFuelLevel = 25;
+        await b.click('Refresh status');
+        assert.equal(b.text('car-fuelLevel'), '25 %');
+        assert.equal(calls.length, 14);
+        assert.equal(b.sockets.length, socketCount);
+        assert.equal(b.reports.length, 0);
+        await b.click('Back to Home'); await b.click('Car status');
+        assert.equal(b.text('car-fuelLevel'), 'Not read yet');
+        assert.equal(calls.length, 14);
+    } finally { b.close(); }
+});
+
+test('Car status isolates absent, failing and invalid APIs without displaying misleading zeros', async () => {
+    const b = browser();
+    b.w.Car = {GetFuelLevel: () => null, GetBatteryLevel: () => 101,
+        GetFuelAutonomy: () => { throw new Error('Native read error'); }, GetMileage: () => -1,
+        GetVINCode: () => 'short'};
+    Object.defineProperty(b.w, 'Device', {get: () => { throw new Error('Bridge unavailable'); }});
+    try {
+        await b.start(); await b.click('Car status'); await b.click('Refresh status');
+        assert.equal(b.text('car-fuelLevel'), 'Invalid response');
+        assert.equal(b.text('car-batteryLevel'), 'Invalid response');
+        assert.equal(b.text('car-fuelRange'), 'Read failed');
+        assert.equal(b.text('car-batteryRange'), 'Not exposed');
+        assert.equal(b.text('car-mileage'), 'Invalid response');
+        assert.equal(b.text('car-vin'), 'Invalid response');
+        assert.equal(b.text('car-distanceUnit'), 'Read failed');
+        b.w.Car.GetVINCode = () => { throw new Error('VIN unavailable'); };
+        await b.click('Refresh status');
+        assert.equal(b.text('car-vin'), 'Read failed');
+        delete b.w.Car;
+        await b.click('Refresh status');
+        assert.equal(b.text('car-fuelLevel'), 'Not exposed');
+        assert.equal(b.text('car-vin'), 'Not exposed');
+        assert.equal(b.reports.length, 0);
+    } finally { b.close(); }
+});
+
 for (const mode of ['error', 'close', 'timeout', 'bad-json', 'bad-ack']) {
     test('Report ' + mode + ' permits retry of the same snapshot', async () => {
         const b = browser();

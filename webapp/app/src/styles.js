@@ -14,10 +14,14 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     '.nac-app p{line-height:1.35;margin:8px 0;}' +
     '.nac-app .app-panel{background:#223241;border:1px solid #536a80;padding:10px;margin:0 0 8px;' +
     'box-sizing:border-box;}' +
-    '.nac-app .home-tools,.nac-app .diagnostics-columns{font-size:0;}' +
-    '.nac-app .home-tool,.nac-app .diagnostics-tools,.nac-app .diagnostics-details{' +
+    '.nac-app .home-tools,.nac-app .diagnostics-columns,.nac-app .status-cards{font-size:0;}' +
+    '.nac-app .home-tool,.nac-app .diagnostics-tools,.nac-app .diagnostics-details,.nac-app .status-card{' +
     'display:inline-block;vertical-align:top;font-size:18px;box-sizing:border-box;max-width:100%;}' +
-    '.nac-app .home-tool{width:50%;min-width:280px;padding-right:8px;}' +
+    '.nac-app .home-tool,.nac-app .status-card{width:33.33%;min-width:240px;padding-right:8px;}' +
+    '.nac-app .status-toolbar span{display:inline-block;vertical-align:middle;margin:4px 8px;}' +
+    '.nac-app .status-value{font-size:24px;font-weight:bold;margin:6px 0;}' +
+    '.nac-app .status-unavailable,.nac-app .status-unread{color:#c4d1dc;}' +
+    '.nac-app .status-error,.nac-app .status-invalid{color:#ffd29e;}' +
     '.nac-app .diagnostics-tools{width:66%;min-width:500px;padding-right:8px;}' +
     '.nac-app .diagnostics-details{width:34%;min-width:260px;}' +
     '.nac-app button,.nac-app select{display:inline-block;vertical-align:middle;font:18px sans-serif;' +

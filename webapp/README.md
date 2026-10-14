@@ -1,6 +1,6 @@
 # NAC Preact app
 
-Home, Reload app and Diagnostics are Preact components written in JSX with familiar React imports. The calibration page receives an ES5 bootloader over WebSocket, then downloads one bundled app over WebSocket. All device traffic uses WebSocket, including reports; no XHR or external HTTP assets are needed.
+Home, Car status, Reload app and Diagnostics are Preact components written in JSX with familiar React imports. The calibration page receives an ES5 bootloader over WebSocket, then downloads one bundled app over WebSocket. All device traffic uses WebSocket, including reports; no XHR or external HTTP assets are needed.
 
 Read [NAC development notes](NAC_DEVELOPMENT_NOTES.md) for browser generations, app viewport sizes, virtual keyboard behavior, firmware differences and vehicle themes before starting device experiments.
 
@@ -31,6 +31,12 @@ The app is in `app/src/App.jsx`, with pages under `app/src/pages/`. Navigation i
 The layout adapts to the NAC app viewports (800 × 363, 1280 × 582 and 1280 × 620) through percentage-width inline-block columns, wrapping controls and a bounded scrolling content area. Navigation stays above the scrolling area. Columns wrap when their minimum readable widths no longer fit. There are no JavaScript resolution checks, flex/grid layouts or media-query dependencies. Report status appears before potentially long output so it stays easy to find. Verify touch scrolling on NAC as well as the PC layout.
 
 ## Loading and reports
+
+**Car status** is a read-only native API example. Tap **Refresh status** to read fuel/battery percentages, fuel/battery range, mileage, VIN and the preferred display distance unit. Readings remain on the device; there is no polling or report upload. Missing APIs show **Not exposed**, exceptions show **Read failed**, and values outside their expected contract show **Invalid response**. Zero is displayed only when returned as a valid reading. Range and mileage remain labelled km even when the preferred display unit is miles.
+
+VIN uses `Car.GetVINCode()` and must be a 17-character string. Its reference lists the `Geoloc` privacy category; availability can depend on the device/privacy context. The VIN stays on the device with the other status readings.
+
+The implementation is in `app/src/carStatus.js` and `app/src/pages/CarStatusPage.jsx`. Contracts come from the corresponding `Car.GetFuelLevel`, `Car.GetBatteryLevel`, `Car.GetFuelAutonomy`, `Car.GetBatteryAutonomy`, `Car.GetMileage`, `Car.GetVINCode` and `Device.GetDistanceUnit` entries in the local API reference. Battery APIs are documented for Wave 4; range APIs were introduced in `40.03.51.50`, fuel level in `30.04.48.50`, and mileage/VIN/distance unit in `5.14.11.30`. Availability and applicability must be checked on the actual vehicle; the page does not infer hardware capabilities from a zero reading.
 
 `resources.json` allowlists only `app-bundle`, mapped to `app/dist/app.js`. Startup receives executable `bootloader.js`. A short-lived socket to `?resource=app-bundle` receives `{ok, id, type, content}`. The loader evaluates the bundle and calls `NacApplication.mount(container, boot)`, returning cleanup. It renders off-document before disposing the active app. Ordinary transfer/evaluation/mount failures preserve the app and offer retry; arbitrary script side effects cannot be rolled back. Transfers time out after 15 seconds.
 
