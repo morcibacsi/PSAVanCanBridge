@@ -1,5 +1,7 @@
 // Percentage columns, conservative media queries and measured whole-card paging.
 // Absolute positioning keeps navigation visible without flexbox or sticky support.
+import setup from './setup/styles';
+
 export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     'background:#17212b;color:white;font:18px sans-serif;padding:8px;box-sizing:border-box;' +
     'word-wrap:break-word;}' +
@@ -40,50 +42,6 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     '.nac-app .setup-shell>.app-header{height:40px;}' +
     '.nac-app .setup-shell>.app-header button{min-height:36px;height:36px;font-size:16px;padding:4px 10px;margin:0;}' +
     '.nac-app .setup-shell>main{top:46px;}' +
-    '.nac-app .setup-page{position:relative;height:100%;}' +
-    '.nac-app .setup-heading h1{display:inline-block;font-size:22px;vertical-align:middle;margin:0 12px 0 0;}' +
-    '.nac-app .setup-heading span{display:inline-block;font-size:14px;margin-right:10px;}' +
-    '.nac-app .setup-sample{color:#ffd29e;border:1px solid #a38b68;padding:4px;}' +
-    '.nac-app .setup-screen{position:absolute;top:32px;bottom:68px;left:0;right:0;padding:6px;overflow:hidden;' +
-    'box-sizing:border-box;background:#223241;border:1px solid #536a80;}' +
-    '.nac-app .setup-menu{font-size:0;}' +
-    '.nac-app .setup-menu button{width:49%;height:54px;vertical-align:top;margin:0 1% 4px 0;padding:4px;}' +
-    '.nac-app .setup-page button,.nac-app .setup-page select{min-height:36px;height:36px;font-size:16px;padding:4px 6px;}' +
-    '.nac-app .setup-step-controls{position:absolute;left:0;right:0;bottom:30px;height:36px;font-size:0;text-align:center;}' +
-    '.nac-app .setup-step-controls button{width:20%;height:36px;margin:0;font-size:14px;padding:4px;}' +
-    '.nac-app .setup-step-controls span{display:inline-block;width:20%;font-size:16px;vertical-align:middle;}' +
-    '.nac-app .setup-feedback{position:absolute;left:0;right:0;bottom:0;height:28px;border-top:1px solid #536a80;}' +
-    '.nac-app .setup-feedback p{position:absolute;left:0;right:88px;top:0;margin:0;line-height:28px;' +
-    'font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
-    '.nac-app .setup-feedback button{position:absolute;right:0;top:0;width:80px;height:28px;min-height:28px;margin:0;font-size:14px;}' +
-    '.nac-app .setup-explanation{white-space:pre-wrap;font-size:18px;line-height:22px;margin:0;}' +
-    '.nac-app .setup-fields{font-size:0;}' +
-    '.nac-app .setup-field-cell{display:inline-block;vertical-align:top;height:88px;padding:0 8px 4px 0;box-sizing:border-box;font-size:16px;}' +
-    '.nac-app .setup-field{position:relative;margin:0;padding:0;}' +
-    '.nac-app .setup-label{display:block;font-size:16px;font-weight:bold;height:36px;line-height:18px;margin:0 34px 2px 0;}' +
-    '.nac-app .setup-page .setup-field-help{position:absolute;right:0;top:0;width:30px;min-height:30px;height:30px;margin:0;padding:0;}' +
-    '.nac-app .setup-screen input,.nac-app .setup-screen textarea{font:16px sans-serif;padding:4px;' +
-    'width:100%;height:36px;box-sizing:border-box;}' +
-    '.nac-app .setup-screen .app-muted{margin:4px 0;font-size:14px;}' +
-    '.nac-app .setup-screen h2{font-size:20px;margin:0 0 4px;}' +
-    '.nac-app .setup-toggle{display:block;line-height:36px;}' +
-    '.nac-app .setup-toggle input{width:28px;height:28px;vertical-align:middle;margin:0 12px 0 0;}' +
-    '.nac-app .setup-array{font-size:0;}' +
-    '.nac-app .setup-array label{display:inline-block;width:25%;padding-right:6px;font-size:12px;box-sizing:border-box;}' +
-    '.nac-app .setup-array input{height:30px;}' +
-    '.nac-app .setup-json-editor{position:relative;height:100%;padding-bottom:40px;box-sizing:border-box;}' +
-    '.nac-app .setup-json-editor textarea{height:100%;min-height:36px;padding:4px;font:14px monospace;overflow:hidden;}' +
-    '.nac-app .setup-json-actions{position:absolute;bottom:0;left:0;right:0;font-size:0;}' +
-    '.nac-app .setup-json-actions button{width:25%;height:36px;margin:2px 0 0;font-size:14px;padding:4px;}' +
-    '.nac-app .setup-sidebar{display:none;}' +
-    '@media screen and (min-width:1000px) and (min-height:540px){' +
-    '.nac-app .setup-sidebar{display:block;position:absolute;top:32px;bottom:30px;left:0;width:180px;}' +
-    '.nac-app .setup-sidebar button{display:block;width:100%;margin:0 0 3px;text-align:left;font-size:14px;}' +
-    '.nac-app .setup-sidebar button[aria-current=page]{background:#517f9f;border-color:white;}' +
-    '.nac-app .setup-screen,.nac-app .setup-step-controls{left:188px;}' +
-    '.nac-app .setup-selecting .setup-sidebar{display:none;}' +
-    '.nac-app .setup-selecting .setup-screen,.nac-app .setup-selecting .setup-step-controls{left:0;}' +
-    '}' +
     '.nac-app .dashboard-page{position:relative;height:100%;}' +
     '.nac-app .dashboard-heading h1{display:inline-block;font-size:22px;margin:0 12px 0 0;vertical-align:middle;}' +
     '.nac-app .dashboard-heading span{display:inline-block;font-size:14px;margin-right:10px;}' +
@@ -154,4 +112,4 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     '.nac-app .tap-compact>.tap-controls{left:auto;top:0;width:104px;}' +
     '.nac-app .tap-choice{display:inline-block;width:100%;vertical-align:middle;}' +
     '.nac-app .tap-choice>button{width:15%;padding:4px;margin:0;}' +
-    '.nac-app .tap-choice>select{width:70%;margin:0;}';
+    '.nac-app .tap-choice>select{width:70%;margin:0;}' + setup;

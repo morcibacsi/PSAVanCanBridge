@@ -9,6 +9,14 @@ const loader = fs.readFileSync(path.join(__dirname, '../bootloader.js'), 'utf8')
 const bundle = fs.readFileSync(path.join(__dirname, 'dist/app.js'), 'utf8');
 // Allow Preact's timer-based rendering when Promise/rAF are unavailable.
 const tick = () => new Promise(resolve => setTimeout(resolve, 60));
+// The demo bridge answers after a short delay, like a device would.
+async function until(check, label) {
+    for (let step = 0; step < 100; step += 1) {
+        if (check()) { return; }
+        await tick();
+    }
+    assert.fail('Timed out waiting for ' + label);
+}
 
 test('index.html opens the full PC preview with navigation and no network or native mocks', async () => {
     const htmlPath = path.join(__dirname, '../index.html');
@@ -34,8 +42,10 @@ test('index.html opens the full PC preview with navigation and no network or nat
         assert.equal(w.NacBoot, undefined);
         assert.equal(w.Car, undefined);
         await click('Setup');
-        assert.match(w.document.querySelector('[data-testid="setup-status"]').textContent, /Sample settings/);
-        await click('Back to Home'); await click('Car status'); await click('Refresh status');
+        await until(() => w.document.querySelector('.st-row'), 'demo settings');
+        assert.match(w.document.querySelector('[data-testid="setup-status"]').textContent, /Demo bridge/);
+        w.document.querySelector('.st-back').click(); await tick();
+        await click('Car status'); await click('Refresh status');
         assert.equal(w.document.querySelector('[data-testid="car-vin"]').textContent, 'Not exposed');
         await click('Back to Home'); await click('Diagnostics'); await click('Inspect');
         assert.match(w.document.querySelector('[data-testid="diagnostics-output"]').textContent, /Device member names/);
@@ -234,20 +244,6 @@ test('Device info falls back to System and reports getter exceptions', async () 
         assert.match(b.text('diagnostics-output'), /GetSoftwareRelease: not exposed/);
     } finally { b.close(); }
 });
-
-async function setupGroup(b, name) {
-    const has = label => Array.from(b.w.document.querySelectorAll('button')).some(e => e.textContent === label);
-    if (!b.w.document.querySelector('.setup-menu')) {
-        if (!has('Sections') && has('Back')) { await b.click('Back'); }
-        await b.click('Sections');
-    }
-    while (!b.button('Previous sections').disabled) { await b.click('Previous sections'); }
-    assert.ok(b.w.document.querySelectorAll('.setup-menu>button').length <= 4);
-    for (let page = 0; page < 5 && !has(name) && !b.button('Next sections').disabled; page += 1) {
-        await b.click('Next sections');
-    }
-    await b.click(name);
-}
 
 test('Telecoding imports local JSON, edits drafts, handles replacement and never contacts an ECU', async () => {
     const b = browser();
@@ -454,97 +450,317 @@ test('Dashboard decodes exact 64-bit decimal strings and distinguishes missing r
     assert.equal(overview.find(item => item.key === 'maintenance').value, 'Unavailable');
     assert.equal(m.dashboard({}).sections[2].cards[0].value, 'Unavailable');
 });
-async function setupField(b, path) {
-    while (!b.button('Previous page').disabled) { await b.click('Previous page'); }
-    for (let step = 0; step < 30; step += 1) {
-        const input = b.w.document.getElementById('setup-' + path);
-        if (input) { return input; }
-        if (b.button('Next page').disabled) { break; }
-        await b.click('Next page');
-    }
-    assert.fail('Missing setting: ' + path);
+// Setup helpers. Width comes from the window in jsdom (elements have no layout).
+function setup(b, width) {
+    const doc = () => b.w.document;
+    const all = selector => Array.from(doc().querySelectorAll(selector));
+    const q = selector => doc().querySelector(selector);
+    const resize = async value => {
+        Object.defineProperty(b.w, 'innerWidth', {value, configurable: true, writable: true});
+        b.w.dispatchEvent(new b.w.Event('resize')); await tick();
+    };
+    const h = {
+        q, all, resize,
+        title: () => q('.st-title').textContent,
+        status: () => b.text('setup-status'),
+        row: path => q('[data-path="' + path + '"]'),
+        item: name => all('.st-item').find(e => e.querySelector('.st-ititle').firstChild.textContent === name),
+        press: async element => { assert.ok(element, 'Missing element'); element.click(); await tick(); },
+        buttonIn: (element, text) => Array.from(element.querySelectorAll('button')).find(e => e.textContent === text),
+        type: async (element, value) => {
+            element.value = value; element.dispatchEvent(new b.w.Event('input', {bubbles: true})); await tick();
+        },
+        start: async () => {
+            await resize(width || 1024);
+            await b.start(); await b.click('Setup');
+            await until(() => q('.st-item') && !/Loading/.test(b.text('setup-status')), 'settings');
+        },
+        open: async name => {
+            if (!h.item(name)) { await h.back(); }
+            await h.press(h.item(name));
+            assert.equal(h.title(), name);
+        },
+        back: () => h.press(q('.st-back')),
+        choose: async (path, text) => h.press(h.buttonIn(h.row(path), text)),
+        idle: () => until(() => !/\.\.\.$/.test(b.text('setup-status')), 'bridge reply')
+    };
+    return h;
 }
 
-test('Setup edits a sample draft with protocol-dependent fields and no device traffic', async () => {
+test('Setup loads from the bridge, applies firmware visibility rules and saves through the bridge', async () => {
     const b = browser();
-    const choose = async (path, value) => {
-        const input = await setupField(b, path);
-        input.value = String(value);
-        input.dispatchEvent(new b.w.Event('change', {bubbles: true}));
-        await tick();
-    };
+    const s = setup(b);
     try {
-        await b.start();
-        const socketCount = b.sockets.length;
+        await s.start();
+        const sockets = b.sockets.length;
+        // Wide screens show the section sidebar and open the first section.
+        assert.ok(s.q('.st-side'));
+        assert.equal(s.title(), 'Protocol');
+        assert.match(s.status(), /Demo bridge/);
+        assert.equal(s.item('AEE2010 display'), undefined);
+        assert.equal(s.row('SOURCE_PROTOCOL').querySelector('[aria-pressed="true"]').textContent, 'AEE2001');
+        await s.choose('DESTINATION_PROTOCOL', 'AEE2010');
+        assert.ok(s.row('DESTINATION_PROTOCOL').classList.contains('st-changed'));
+        assert.equal(s.q('.st-chip').textContent, '1 unsaved');
+        assert.equal(s.item('Protocol').querySelector('.st-dot').textContent, '1');
+        await s.open('Bridge behavior');
+        assert.ok(s.row('GENERATE_POPUP_FOR_DOOR_STATUS'));
+        assert.equal(s.row('SEND_AC_CHANGES_TO_DISPLAY'), null);
+        // The whole row toggles a switch; the switch itself toggles exactly once.
+        const toggle = () => s.row('ENABLE_REVERSE_CAMERA_ON_RTX').querySelector('[role="switch"]');
+        assert.equal(toggle().getAttribute('aria-checked'), 'false');
+        await s.press(s.row('ENABLE_REVERSE_CAMERA_ON_RTX'));
+        assert.equal(toggle().getAttribute('aria-checked'), 'true');
+        await s.press(toggle());
+        assert.equal(toggle().getAttribute('aria-checked'), 'false');
+        await s.open('AEE2010 display');
+        // Long option lists open a picker with every option as a tap target.
+        await s.press(s.row('AEE2010.LANGUAGE').querySelector('.st-pick'));
+        assert.equal(s.title(), 'Language in the vehicle');
+        assert.equal(s.all('.st-opt').length, 32);
+        assert.equal(s.q('.st-opt.on').textContent, 'English');
+        await s.press(s.all('.st-opt').find(e => e.textContent === 'Hungarian'));
+        assert.equal(s.title(), 'AEE2010 display');
+        assert.equal(s.row('AEE2010.LANGUAGE').querySelector('.st-pick').textContent, 'Hungarian');
+        assert.equal(s.q('.st-chip').textContent, '2 unsaved');
+        await s.press(s.buttonIn(s.q('.st-acts'), 'Save'));
+        assert.match(s.status(), /Saving/);
+        await s.idle();
+        assert.match(s.status(), /Saved/);
+        assert.equal(s.q('.st-chip'), null);
+        assert.equal(s.q('.st-changed'), null);
+        // Saved values come back from the bridge after a reload and after reopening Setup.
+        await s.open('Device');
+        await s.press(s.buttonIn(s.row('@reload'), 'Reload'));
+        await s.idle();
+        await s.back();
         await b.click('Setup');
-        assert.match(b.text('setup-status'), /Sample settings only/);
-        assert.equal(b.w.document.querySelector('.setup-sidebar button[aria-current=page]').textContent, 'Protocol setup');
-        await setupGroup(b, 'Protocol setup');
-        assert.ok(b.w.document.querySelectorAll('.setup-field').length > 1);
-        assert.equal(b.w.document.querySelector('.setup-page .tap-panel'), null);
-        await choose('SOURCE_PROTOCOL', 2);
-        await b.click('Help');
-        assert.equal(b.w.document.querySelector('.setup-field'), null);
-        await b.click('Message');
-        await b.click('Back');
-        assert.equal(b.w.document.getElementById('setup-SOURCE_PROTOCOL').value, '2');
-        await choose('DESTINATION_PROTOCOL', 3);
-        await setupGroup(b, 'AEE2010');
-        assert.ok(b.w.document.getElementById('setup-AEE2010.LANGUAGE'));
-        await setupGroup(b, 'Bridge behavior');
-        assert.ok(await setupField(b, 'GENERATE_POPUP_FOR_DOOR_STATUS'));
-        assert.ok(b.w.document.querySelectorAll('.setup-field').length > 1);
-        assert.equal(b.w.document.getElementById('setup-SEND_AC_CHANGES_TO_DISPLAY'), null);
-        await setupGroup(b, 'Review draft'); await b.click('Validate draft');
-        assert.match(b.text('setup-status'), /Draft is valid/);
-        await b.click('Back');
-        assert.equal(b.button('Save to device').disabled, true);
-        await setupGroup(b, 'Device & clock');
-        for (const name of ['Sync RTC now', 'Set manual time', 'Read VIN from radio', 'Reboot bridge', 'Update firmware']) {
-            await b.click('Next page');
-            assert.equal(b.button(name).disabled, true);
-        }
-        assert.equal(b.sockets.length, socketCount);
+        await until(() => s.q('.st-row'), 'settings');
+        await s.open('AEE2010 display');
+        assert.equal(s.row('AEE2010.LANGUAGE').querySelector('.st-pick').textContent, 'Hungarian');
+        assert.equal(b.sockets.length, sockets);
         assert.equal(b.reports.length, 0);
-        await b.click('Back to Home'); await b.click('Setup');
-        await setupGroup(b, 'Protocol setup');
-        assert.equal(b.w.document.getElementById('setup-SOURCE_PROTOCOL').value, '1');
     } finally { b.close(); }
 });
 
-test('Setup repaginates complete fields on resize and retains edits across sections', async () => {
+test('Setup uses list-detail on narrow screens, a sidebar on wide ones, and guards unsaved changes', async () => {
     const b = browser();
+    const s = setup(b, 800);
     try {
-        await b.start(); await b.click('Setup');
-        const screen = b.w.document.querySelector('.setup-screen');
-        let width = 784;
+        await s.start();
+        assert.equal(s.q('.st-side'), null);
+        assert.equal(s.title(), 'Bridge setup');
+        assert.ok(s.q('.st-nav.st-grid'));
+        assert.match(s.item('Protocol').textContent, /AEE2001 → AEE2004/);
+        await s.open('Protocol');
+        await s.choose('PARKING_AID_TYPE', 'PSA VAN');
+        await s.back();
+        assert.equal(s.title(), 'Bridge setup');
+        assert.equal(s.item('Protocol').querySelector('.st-dot').textContent, '1');
+        await s.open('Parking distances');
+        const threshold = s.row('AAS_REAR_DISTANCES.0');
+        assert.equal(threshold.querySelector('input').value, '145');
+        await s.press(threshold.querySelector('[aria-label="Increase Rear distances 1"]'));
+        assert.equal(s.row('AAS_REAR_DISTANCES.0').querySelector('input').value, '146');
+        // Widening keeps the draft and shows the sidebar; narrowing returns to the list.
+        await s.resize(1280);
+        assert.ok(s.q('.st-side'));
+        assert.equal(s.title(), 'Parking distances');
+        await s.resize(800);
+        assert.equal(s.q('.st-side'), null);
+        await s.back();
+        assert.equal(s.q('.st-chip').textContent, '2 unsaved');
+        await s.back();
+        assert.equal(s.title(), 'Unsaved changes');
+        await s.press(s.buttonIn(s.q('.st-main'), 'Keep editing'));
+        assert.equal(s.title(), 'Bridge setup');
+        await s.back();
+        await s.press(s.buttonIn(s.q('.st-main'), 'Discard and leave'));
+        b.button('Car status');
+        await b.click('Setup');
+        await until(() => s.item('Protocol'), 'settings');
+        assert.equal(s.item('Parking distances'), undefined);
+        assert.equal(s.q('.st-chip'), null);
+    } finally { b.close(); }
+});
+
+test('Setup validates inline, reviews changes and restores backups without losing unknown settings', async () => {
+    const b = browser();
+    const s = setup(b);
+    try {
+        await s.start();
+        await s.open('Vehicle');
+        await s.type(s.row('VIN').querySelector('input'), 'short');
+        assert.equal(s.row('VIN').querySelector('input').value, 'SHORT');
+        assert.match(s.row('VIN').querySelector('.st-tip').textContent, /17 letters/);
+        assert.equal(s.q('.st-chip').textContent, '1 to fix');
+        const tank = () => s.row('FUEL_TANK_CAPACITY_IN_LITERS');
+        await s.type(tank().querySelector('input'), '126');
+        await s.press(tank().querySelector('[aria-label^="Increase"]'));
+        assert.equal(tank().querySelector('input').value, '127');
+        assert.equal(tank().querySelector('[aria-label^="Increase"]').disabled, true);
+        await s.type(tank().querySelector('input'), '');
+        assert.match(tank().querySelector('.st-tip').textContent, /needs a value/);
+        // Saving with problems opens the review instead of contacting the bridge.
+        await s.press(s.buttonIn(s.q('.st-acts'), 'Save'));
+        assert.equal(s.title(), 'Review changes');
+        assert.equal(s.all('.st-main .st-bad').length, 3);
+        await s.press(s.row('issue0'));
+        assert.equal(s.title(), 'Vehicle');
+        await s.type(s.row('VIN').querySelector('input'), 'VF7BBBBBB00000002');
+        await s.type(tank().querySelector('input'), '55');
+        assert.equal(s.q('.st-chip').textContent, '2 unsaved');
+        await s.press(s.q('.st-chip'));
+        assert.match(s.row('VIN').textContent, /VF7AAAAAA00000001 → VF7BBBBBB00000002/);
+        assert.match(s.row('FUEL_TANK_CAPACITY_IN_LITERS').textContent, /60 l → 55 l/);
+        // Backup text keeps byte arrays compact and round-trips unknown settings.
+        await s.open('Device');
+        await s.press(s.buttonIn(s.row('@backup'), 'Open'));
+        const text = () => s.q('textarea');
+        assert.match(text().value, /"VIN": \[86, 70, 55, 66/);
+        const backup = JSON.parse(text().value);
+        backup.FUTURE_FLAG = true;
+        backup.SUPPORTED_SOURCE_PROTOCOLS = [99];
+        await s.type(text(), '{');
+        await s.press(s.buttonIn(s.q('.st-main'), 'Apply'));
+        assert.match(s.q('[role="alert"]').textContent, /Not applied/);
+        await s.type(text(), JSON.stringify({...backup, SOURCE_PROTOCOL: 'wrong'}));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Apply'));
+        assert.match(s.q('[role="alert"]').textContent, /Invalid type/);
+        await s.type(text(), JSON.stringify(backup));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Apply'));
+        assert.match(s.status(), /Backup applied/);
+        await s.open('Other settings');
+        assert.equal(s.row('FUTURE_FLAG').querySelector('[role="switch"]').getAttribute('aria-checked'), 'true');
+        await s.open('Device');
+        await s.press(s.buttonIn(s.row('@backup'), 'Open'));
+        assert.deepEqual(JSON.parse(text().value).SUPPORTED_SOURCE_PROTOCOLS, [1, 2]);
+        await s.open('Wi-Fi');
+        assert.equal(s.row('STA_WIFI_PASSWORD').querySelector('input').type, 'password');
+        // Discard asks first and returns to the review on cancel.
+        await s.press(s.q('.st-chip'));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Discard changes'));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Cancel'));
+        assert.equal(s.title(), 'Review changes');
+        await s.press(s.buttonIn(s.q('.st-main'), 'Discard changes'));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Discard'));
+        assert.equal(s.q('.st-chip'), null);
+        assert.equal(s.item('Other settings'), undefined);
+    } finally { b.close(); }
+});
+
+test('Setup clock, VIN and restart actions confirm first and use the bridge commands', async () => {
+    const b = browser();
+    const s = setup(b);
+    try {
+        await s.start();
+        await s.open('Clock');
+        assert.match(s.row('@rtc').querySelector('.st-val').textContent, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+        await s.press(s.buttonIn(s.row('@syncTime'), 'Sync now'));
+        await s.idle();
+        assert.match(s.status(), /Bridge clock set to/);
+        await s.type(s.row('@manualTime').querySelector('input'), '2026-02-30 08:30');
+        await s.press(s.buttonIn(s.row('@manualTime'), 'Set'));
+        assert.match(s.status(), /YYYY-MM-DD/);
+        await s.type(s.row('@manualTime').querySelector('input'), '2026-01-31 08:30');
+        await s.press(s.buttonIn(s.row('@manualTime'), 'Set'));
+        await s.idle();
+        assert.match(s.status(), /2026-01-31 08:30:00/);
+        await until(() => /^2026-01-31 08:3/.test(s.row('@rtc').querySelector('.st-val').textContent), 'new RTC time');
+        // Reading the VIN saves pending changes first, like the firmware page.
+        await s.open('Vehicle');
+        await s.press(s.row('FUEL_TANK_CAPACITY_IN_LITERS').querySelector('[aria-label^="Increase"]'));
+        await s.press(s.buttonIn(s.row('@readVin'), 'Read VIN'));
+        assert.equal(s.title(), 'Read VIN');
+        assert.match(s.q('.st-main .st-msg').textContent, /saved first/);
+        await s.press(s.buttonIn(s.q('.st-main'), 'Cancel'));
+        assert.equal(s.title(), 'Vehicle');
+        await s.press(s.buttonIn(s.row('@readVin'), 'Read VIN'));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Read VIN'));
+        await until(() => /VIN read/.test(s.status()), 'VIN read');
+        assert.equal(s.row('VIN').querySelector('input').value, 'VF3DEMVNX00000042');
+        assert.equal(s.row('FUEL_TANK_CAPACITY_IN_LITERS').querySelector('input').value, '61');
+        assert.equal(s.q('.st-chip'), null);
+        await s.open('Device');
+        await s.press(s.buttonIn(s.row('@restart'), 'Restart'));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Restart'));
+        await s.idle();
+        assert.match(s.status(), /Restart requested/);
+        assert.equal(s.buttonIn(s.row('@update'), 'Update').disabled, true);
+    } finally { b.close(); }
+});
+
+test('Setup model keeps firmware-owned values, hidden settings and option indexes', () => {
+    const filename = path.join(__dirname, 'src/setup/model.js');
+    const transformed = require('@babel/core').transformSync(fs.readFileSync(filename, 'utf8'), {
+        presets: [['@babel/preset-env', {targets: {ie: '9'}, modules: 'commonjs'}]], filename
+    }).code;
+    const model = {exports: {}};
+    const schema = JSON.parse(fs.readFileSync(path.join(__dirname, 'src/setup/schema.json'), 'utf8'));
+    require('node:vm').runInNewContext(transformed, {exports: model.exports, require: name => {
+        assert.equal(name, './schema.json');
+        return schema;
+    }});
+    const m = model.exports;
+    // Values created inside the VM context have different Array prototypes.
+    const plain = value => JSON.parse(JSON.stringify(value));
+    const base = m.initialConfig();
+    const keys = config => m.sections(config).map(section => section.key);
+    // Clock and Device always exist (device actions); protocol rules hide the rest.
+    assert.deepEqual(plain(keys(base)), ['protocol', 'vehicle', 'behavior', 'clock', 'wifi', 'device']);
+    assert.deepEqual(plain(m.sections(base).filter(section => section.key === 'clock')[0].fields),
+        ['@rtc', '@syncTime', '@manualTime']);
+    const nac = m.setValue(m.setValue(base, 'DESTINATION_PROTOCOL', 3), 'PARKING_AID_TYPE', 1);
+    assert.deepEqual(plain(keys(nac)), ['protocol', 'vehicle', 'behavior', 'parking-distances', 'aee2010-display', 'clock', 'wifi', 'device']);
+    assert.ok(m.sections(nac).filter(section => section.key === 'clock')[0].fields.indexOf('HAS_RTC') !== -1);
+    const unknown = Object.assign(m.initialConfig(), {FUTURE_FLAG: true});
+    assert.deepEqual(plain(keys(unknown).slice(-2)), ['additional', 'device']);
+    assert.deepEqual(plain(m.options(base, 'AEE2010.DISTANCE_UNIT').map(o => [o.value, o.label])), [[0, 'km'], [1, 'miles']]);
+    assert.deepEqual(plain(m.options(base, 'SOURCE_PROTOCOL').map(o => o.label)), ['AEE2001', 'AEE2004']);
+    assert.equal(m.display(base, 'FUEL_TANK_CAPACITY_IN_LITERS'), '60 l');
+    assert.equal(m.display(base, 'STA_WIFI_PASSWORD'), 'Not set');
+    assert.equal(m.display(m.setValue(base, 'STA_WIFI_PASSWORD', 'secret'), 'STA_WIFI_PASSWORD'), '********');
+    assert.deepEqual(plain(m.changes(base, m.setValue(base, 'AAS_REAR_DISTANCES.1', 99))), ['AAS_REAR_DISTANCES']);
+    assert.deepEqual(plain(m.validate(base)), []);
+    const broken = m.setValue(m.setValue(m.setValue(base, 'FUEL_TANK_CAPACITY_IN_LITERS', 128), 'AAS_REAR_DISTANCES.0', -1),
+        'VIN', [65]);
+    assert.deepEqual(plain(m.validate(broken).map(issue => issue.path).sort()),
+        ['AAS_REAR_DISTANCES', 'FUEL_TANK_CAPACITY_IN_LITERS', 'VIN']);
+    // Imports keep firmware capabilities and fill omitted read-only values.
+    const text = JSON.stringify(Object.assign(m.initialConfig(), {SUPPORTED_SOURCE_PROTOCOLS: [9], DATETIME: undefined}));
+    const parsed = m.parseDraft(text, base);
+    assert.deepEqual(plain(parsed.SUPPORTED_SOURCE_PROTOCOLS), [1, 2]);
+    assert.equal(parsed.DATETIME, base.DATETIME);
+    assert.throws(() => m.parseDraft('{"__proto__": {"x": 1}}', base), /Unsupported setting name|Missing setting/);
+    assert.throws(() => m.parseDraft('[]', base), /configuration object/);
+});
+
+test('Scroller rail reaches both ends and disappears when content fits', async () => {
+    const b = browser();
+    const s = setup(b, 800);
+    try {
+        await s.start();
+        await s.open('Bridge behavior');
+        const body = s.q('.st-main .sc-body');
         let height = 200;
-        Object.defineProperty(screen, 'clientWidth', {get: () => width});
-        Object.defineProperty(screen, 'clientHeight', {get: () => height});
-        const resize = async (w, h) => {
-            width = w; height = h;
-            b.w.dispatchEvent(new b.w.Event('resize')); await tick();
-        };
-        await resize(784, 200);
-        assert.equal(b.w.document.querySelectorAll('.setup-field').length, 4);
-        const destination = b.w.document.getElementById('setup-DESTINATION_PROTOCOL');
-        destination.value = '3'; destination.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
-        await setupGroup(b, 'AEE2010');
-        assert.equal(b.w.document.querySelectorAll('.setup-field').length, 4);
-        await b.click('Next page');
-        assert.ok(b.w.document.getElementById('setup-AEE2010.TEMPERATURE_UNIT'));
-        await resize(1000, 420);
-        // A resized final page is clamped to its available range, never empty.
-        assert.ok(b.w.document.querySelectorAll('.setup-field').length > 0);
-        await b.click('Previous page');
-        assert.equal(b.w.document.querySelectorAll('.setup-field').length, 8);
-        await resize(400, 110);
-        assert.equal(b.w.document.querySelectorAll('.setup-field').length, 1);
-        await setupGroup(b, 'Protocol setup');
-        assert.equal((await setupField(b, 'DESTINATION_PROTOCOL')).value, '3');
-        await b.click('Back to Home');
-        await resize(784, 200);
-        assert.equal(b.w.document.querySelector('.setup-page'), null);
+        Object.defineProperty(body, 'clientHeight', {get: () => height});
+        Object.defineProperty(body, 'scrollHeight', {get: () => Math.max(560, height)});
+        await s.resize(800);
+        const up = () => s.q('[aria-label="Scroll settings up"]');
+        const down = () => s.q('[aria-label="Scroll settings down"]');
+        assert.equal(up().disabled, true);
+        for (let step = 0; step < 12 && !down().disabled; step += 1) { await s.press(down()); }
+        assert.equal(down().disabled, true);
+        assert.equal(body.scrollTop + body.clientHeight, body.scrollHeight);
+        for (let step = 0; step < 12 && !up().disabled; step += 1) { await s.press(up()); }
+        assert.equal(body.scrollTop, 0);
+        // A new view starts at the top.
+        await s.press(down());
+        await s.back(); await s.open('Vehicle');
+        assert.equal(s.q('.st-main .sc-body').scrollTop, 0);
+        height = 800;
+        await s.resize(800);
+        assert.equal(s.q('.sc-rail'), null);
     } finally { b.close(); }
 });
 
@@ -570,74 +786,6 @@ test('Tap paging reaches both boundaries and disappears when content fits after 
         height = 500;
         b.w.dispatchEvent(new b.w.Event('resize')); await tick();
         assert.equal(root.querySelector('.tap-controls'), null);
-    } finally { b.close(); }
-});
-
-test('Every vehicle language is reachable using tap buttons without opening the dropdown', async () => {
-    const b = browser();
-    try {
-        await b.start(); await b.click('Setup');
-        await setupGroup(b, 'Protocol setup');
-        const destination = await setupField(b, 'DESTINATION_PROTOCOL');
-        destination.value = '3'; destination.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
-        await setupGroup(b, 'AEE2010');
-        const seen = new Set();
-        for (let step = 0; step < 32; step += 1) {
-            seen.add(b.w.document.getElementById('setup-AEE2010.LANGUAGE').value);
-            b.w.document.querySelector('[aria-label="Next Language in the vehicle"]').click(); await tick();
-        }
-        assert.equal(seen.size, 32);
-        assert.equal(b.w.document.getElementById('setup-AEE2010.LANGUAGE').value, '1');
-        b.w.document.querySelector('[aria-label="Previous Language in the vehicle"]').click(); await tick();
-        assert.equal(b.w.document.getElementById('setup-AEE2010.LANGUAGE').value, '0');
-        assert.equal(b.reports.length, 0);
-    } finally { b.close(); }
-});
-
-test('Setup draft import/export retains hidden and unknown settings, rejects bad imports and encodes VIN bytes', async () => {
-    const b = browser();
-    const write = async (id, value) => {
-        const input = id === 'setup-json' ? b.w.document.getElementById(id) : await setupField(b, id.slice(6));
-        input.value = value;
-        input.dispatchEvent(new b.w.Event('input', {bubbles: true}));
-        await tick();
-    };
-    try {
-        await b.start(); await b.click('Setup'); await setupGroup(b, 'Vehicle identity');
-        await write('setup-VIN', 'VF7BBBBBB00000002');
-        await setupGroup(b, 'Import / export');
-        const config = JSON.parse(b.w.document.getElementById('setup-json').value);
-        assert.equal(String.fromCharCode.apply(null, config.VIN), 'VF7BBBBBB00000002');
-        assert.equal(config.EMULATE_DISPLAY_ON_DESTINATION, false);
-        assert.ok(config.DATETIME);
-        // A valid import must also recover an incomplete draft, including VIN length.
-        await setupGroup(b, 'Vehicle identity');
-        await write('setup-VIN', 'SHORT');
-        await write('setup-FUEL_TANK_CAPACITY_IN_LITERS', '');
-        await setupGroup(b, 'Import / export');
-        config.FUTURE_FLAG = true;
-        config.SUPPORTED_SOURCE_PROTOCOLS = [99];
-        await write('setup-json', JSON.stringify(config));
-        await b.click('Import draft JSON');
-        assert.match(b.text('setup-status'), /JSON loaded/);
-        await b.click('Show current draft');
-        const imported = JSON.parse(b.w.document.getElementById('setup-json').value);
-        assert.deepEqual(imported.SUPPORTED_SOURCE_PROTOCOLS, [1, 2]);
-        assert.equal(imported.FUTURE_FLAG, true);
-        assert.equal(imported.FUEL_TANK_CAPACITY_IN_LITERS, 60);
-        await setupGroup(b, 'Other settings');
-        assert.equal((await setupField(b, 'FUTURE_FLAG')).checked, true);
-        assert.equal((await setupField(b, 'STA_WIFI_PASSWORD')).type, 'password');
-        await setupGroup(b, 'Import / export');
-        await write('setup-json', '{'); await b.click('Import draft JSON');
-        assert.match(b.text('setup-status'), /Import failed/);
-        await write('setup-json', JSON.stringify({...config, SOURCE_PROTOCOL: 'wrong'}));
-        await b.click('Import draft JSON'); assert.match(b.text('setup-status'), /Invalid type/);
-        await b.click('Show current draft');
-        assert.equal(JSON.parse(b.w.document.getElementById('setup-json').value).SOURCE_PROTOCOL, 1);
-        await setupGroup(b, 'Review draft'); await b.click('Reset sample'); await b.click('Keep editing');
-        await b.click('Reset sample'); await b.click('Discard draft');
-        assert.match(b.text('setup-status'), /Sample settings restored/);
     } finally { b.close(); }
 });
 

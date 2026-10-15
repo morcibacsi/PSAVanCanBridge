@@ -12,7 +12,7 @@ This repository contains a Preact NAC diagnostics app and an ES5 WebSocket bootl
 - `http-sys-websocket-app-server.ps1`: Windows HTTP.sys listener and report saving.
 - `README.md` and `PORT80_HEX_APP.md`: development and device setup.
 - `NAC_DEVELOPMENT_NOTES.md`: self-contained system reference and device experiment guidance.
-- `SETUP_PAGE.md`: sample Setup editor behavior and firmware request inventory for later WebSocket integration.
+- `SETUP_PAGE.md`: responsive Setup layout, controls, save flow and the bridge command contract (firmware GET/POST paths).
 - `DASHBOARD_PAGE.md`: sample Dashboard behavior, ES5 bitfield decoding and deferred read/delete operations.
 - `TELECODING_PAGE.md`: offline definition/byte editor, PC JSON picker and deferred ECU transport.
 - `data/`: user-provided firmware reference pages and fixtures, exposed separately through IIS; do not load their scripts/styles directly on NAC.
@@ -20,7 +20,7 @@ This repository contains a Preact NAC diagnostics app and an ES5 WebSocket bootl
 
 Read `app/AGENTS.md` before editing the app. Install dependencies with `npm.cmd ci`; run `npm.cmd run build` after JSX edits. `npm.cmd run watch` rebuilds without a development server. Keep the generated bundle in sync with source. The committed build can be served without Node or package installation.
 
-Setup is currently a user-requested sample draft editor. Keep the sample label and disabled device actions explicit. Do not connect firmware GET/POST commands, add polling or proxy IIS requests until the command protocol is agreed. Its schema/sample is adapted under `app/src/setup/`, not fetched from `data/` at runtime. Preserve draft types, hidden/unknown values and protocol visibility rules; keep passwords out of logs and stored browser state.
+Setup is a responsive settings editor that talks to a bridge object (`request(method, path, data, done) -> cancel`) using the firmware's own GET/POST paths. Until the WebSocket protocol is agreed it runs on the in-memory demo bridge in `app/src/setup/bridge.js`; keep the **Demo bridge** status label visible while that bridge is used. Do not add polling, proxy IIS requests or automatic retries of side-effecting commands (reboot, VIN read). The schema/sample is adapted under `app/src/setup/`, not fetched from `data/` at runtime. Preserve draft types, hidden/unknown values and protocol visibility rules; keep passwords out of logs and stored browser state.
 
 Run the server from this directory in an elevated PowerShell window:
 
@@ -50,7 +50,7 @@ The server serves only the fixed `app/dist/app.js` build output for `?resource=a
 
 Use block/inline-block CSS, simple scoped selectors, wrapping text and touch-friendly buttons. Avoid flexbox, grid, CSS variables and modern selectors. PC tests do not prove NAC compatibility.
 
-The target touchscreen supports taps but not swipe scrolling. Design complete logical views for SD first: Setup groups settings into complete cards, measures available space for whole-card pagination and uses a section sidebar on larger screens. Compact screens use a section picker. Share field definitions and draft state across layouts; use conservative media queries and 36-pixel Setup controls, with separate help/message views. Avoid nested viewport paging for forms. Long diagnostic output can use `TapPanel`; long option lists use `TapChoice`. Do not add gesture-dependent scrolling, draggable scrollbars or hidden unreachable controls. Text editors need explicit line paging too. Verify all content is reachable with taps at 800 × 363, including final items.
+The target touchscreen supports taps but not swipe scrolling. Design for SD first and keep one layout for all sizes: Setup uses list → detail below 900 px and a sidebar above, rows with label/help left and control right, switches, segmented buttons for short option sets, a full-view picker for long ones and steppers for numbers. Its `Scroller` scrolls natively and shows a tall up/down tap rail whenever content overflows. Other pages use `TapPanel` and `TapChoice`. Do not add gesture-only scrolling, draggable scrollbars or hidden unreachable controls. Verify all content is reachable with taps at 800 × 363, including final items, and check phone and desktop widths for Setup.
 
 ## Validation
 

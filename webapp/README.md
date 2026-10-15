@@ -1,6 +1,6 @@
 # NAC Preact app
 
-**Setup** on Home opens the NAC adaptation of the firmware setup page. This first version edits clearly labelled sample settings; device commands are deferred. See [Setup implementation and command inventory](SETUP_PAGE.md).
+**Setup** on Home opens the bridge settings editor: one responsive layout for the NAC, phones and desktop browsers (list → detail on narrow screens, sidebar on wide ones). It talks to a bridge object using the firmware's GET/POST paths; until the WebSocket protocol is agreed it runs on a clearly labelled in-memory demo bridge. See [Setup layout, controls and bridge commands](SETUP_PAGE.md).
 
 **Dashboard** adapts the firmware dashboard with metrics, trips, doors/parking, lights, alerts and fuel history. It displays explicitly labelled synthetic sample data; live reads and history deletion remain deferred. See [Dashboard implementation and request inventory](DASHBOARD_PAGE.md).
 
@@ -36,11 +36,11 @@ npm.cmd run build
 npm.cmd test
 ```
 
-`npm.cmd run watch` rebuilds on source edits. After a successful build, use Reload app; the listener reads the bundle from disk without restarting. Keep `app/dist/app.js` committed alongside source. The build checks for one ES5 script below the 128 KiB resource limit.
+`npm.cmd run watch` rebuilds on source edits. The build compiles JSX to Preact `h()` and uses Babel loose mode (never spread Sets, strings or NodeLists) to stay well below the size limit. After a successful build, use Reload app; the listener reads the bundle from disk without restarting. Keep `app/dist/app.js` committed alongside source. The build checks for one ES5 script below the 128 KiB resource limit.
 
 The app is in `app/src/App.jsx`, with pages under `app/src/pages/`. Navigation is component state. Styles are embedded. `app/src/platform.js` handles reports; `app/src/diagnostics.js` collects diagnostics.
 
-The layout adapts to the NAC app viewports (800 × 363, 1280 × 582 and 1280 × 620) through percentage-width inline-block columns and wrapping controls. The target screen supports taps, not swipe scrolling: overflowing pages have fixed Page up/Page down buttons, Setup groups complete setting cards into pages sized from the available space, and dropdowns have Previous/Next option buttons. JSON text has explicit line-paging controls. Viewport pages overlap so controls remain reachable. Navigation stays visible; no draggable scrollbars or swipe gestures are required. Setup uses 36-pixel controls and a conservative media query for a section sidebar on larger screens, with a section picker on compact screens. Field definitions and state are shared, with no device-specific layout copies or flex/grid layouts. Verify every control and result using taps alone on NAC.
+The layout adapts to the NAC app viewports (800 × 363, 1280 × 582 and 1280 × 620) through percentage-width inline-block columns and wrapping controls. The target screen supports taps, not swipe scrolling: overflowing pages have fixed Page up/Page down buttons, Setup views scroll natively with a tall up/down tap rail when they overflow, and dropdowns have Previous/Next option buttons or a full-view option picker. JSON text has explicit line-paging controls. Viewport pages overlap so controls remain reachable. Navigation stays visible; no draggable scrollbars or swipe gestures are required. Setup uses 44-pixel controls, a section sidebar on screens at least 900 px wide and a section list on narrower ones. Field definitions and state are shared, with no device-specific layout copies or flex/grid layouts. Verify every control and result using taps alone on NAC.
 
 ## Loading and reports
 

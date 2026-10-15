@@ -1,6 +1,7 @@
 'use strict';
 
 var path = require('path');
+var webpack = require('webpack');
 var TerserPlugin = require('terser-webpack-plugin');
 
 module.exports = {
@@ -40,13 +41,17 @@ module.exports = {
                     babelrc: false,
                     configFile: false,
                     presets: [
-                        ['@babel/preset-env', {targets: {ie: '9'}, modules: false, useBuiltIns: false}],
-                        ['@babel/preset-react', {runtime: 'classic'}]
+                        // loose: array destructuring/spread assume real arrays (hook tuples, regex results), which
+                        // avoids Symbol.iterator helpers and saves ~12 KB. Do not spread Sets, strings or NodeLists.
+                        ['@babel/preset-env', {targets: {ie: '9'}, modules: false, useBuiltIns: false, loose: true}],
+                        // h() instead of React.createElement() keeps the bundle under the 128 KiB resource limit.
+                        ['@babel/preset-react', {runtime: 'classic', pragma: 'h', pragmaFrag: 'Fragment'}]
                     ]
                 }
             }
         }]
     },
+    plugins: [new webpack.ProvidePlugin({h: ['preact', 'h'], Fragment: ['preact', 'Fragment']})],
     optimization: {
         splitChunks: false,
         runtimeChunk: false,
