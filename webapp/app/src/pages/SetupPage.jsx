@@ -1,7 +1,8 @@
-import {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {copy, getValue, setValue, sections, options, label, range, vinText, validate, parseDraft, display,
     changes} from '../setup/model';
 import Scroller from '../components/Scroller';
+import useWide from '../components/useWide';
 
 const pad = n => (n < 10 ? '0' : '') + n;
 function stamp(ms) {
@@ -36,8 +37,8 @@ export default function SetupPage({bridge, onExit}) {
     const [clock, setClock] = useState(null);
     const [now, setNow] = useState(Date.now());
     const [manual, setManual] = useState('');
-    const [wide, setWide] = useState(false);
     const root = useRef(null);
+    const wide = useWide(root);
     const pending = useRef([]);
     const alive = useRef(true);
 
@@ -75,17 +76,6 @@ export default function SetupPage({bridge, onExit}) {
             pending.current.forEach(cancel => cancel());
         };
     }, []);
-    useLayoutEffect(() => {
-        function measure() {
-            const width = (root.current && root.current.clientWidth) || window.innerWidth || 0;
-            setWide(width >= 900);
-        }
-        measure();
-        const timer = setTimeout(measure, 0); // The loader mounts into a detached container.
-        window.addEventListener('resize', measure, false);
-        return () => { clearTimeout(timer); window.removeEventListener('resize', measure, false); };
-    }, []);
-
     const groups = draft ? sections(draft) : [];
     const active = groups.filter(group => group.key === (section || (wide && groups[0] ? groups[0].key : '')))[0];
     const changed = draft ? changes(saved, draft) : [];

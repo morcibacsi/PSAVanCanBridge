@@ -50,7 +50,7 @@ The server serves only the fixed `app/dist/app.js` build output for `?resource=a
 
 Use block/inline-block CSS, simple scoped selectors, wrapping text and touch-friendly buttons. Avoid flexbox, grid, CSS variables and modern selectors. PC tests do not prove NAC compatibility.
 
-The target touchscreen supports taps but not swipe scrolling. Design for SD first and keep one layout for all sizes: Setup uses list → detail below 900 px and a sidebar above, rows with label/help left and control right, switches, segmented buttons for short option sets, a full-view picker for long ones and steppers for numbers. Its `Scroller` scrolls natively and shows a tall up/down tap rail whenever content overflows. Other pages use `TapPanel` and `TapChoice`. Do not add gesture-only scrolling, draggable scrollbars or hidden unreachable controls. Verify all content is reachable with taps at 800 × 363, including final items, and check phone and desktop widths for Setup.
+The target touchscreen supports taps but not swipe scrolling. Design for SD first and keep one layout for all sizes: Setup and Dashboard use list → detail below 900 px and a sidebar above, rows with label/help left and control right, switches, segmented buttons for short option sets, a full-view picker for long ones and steppers for numbers. Dashboard reuses that frame with big-number tiles, meters, state chips and rows. Their `Scroller` scrolls natively and shows a tall up/down tap rail whenever content overflows. Other pages use `TapPanel` and `TapChoice`. Do not add gesture-only scrolling, draggable scrollbars or hidden unreachable controls. Verify all content is reachable with taps at 800 × 363, including final items, and check phone and desktop widths for Setup and Dashboard.
 
 ## Validation
 

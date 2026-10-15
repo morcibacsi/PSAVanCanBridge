@@ -116,8 +116,8 @@ export function alerts(data) {
     sources.forEach((source, index) => {
         if (!source) { result.push(card('alerts-unknown-' + index, 'Alert history ' + (index + 1), 'Unavailable')); return; }
         Object.keys(metadata.ALERT_DISPLAY).forEach(key => {
-            const definition = metadata.ALERT_DISPLAY[key];
-            if (source[key]) { result.push(card(key, definition.label, definition.severity === 'critical' ? 'Critical' : 'Warning', '', definition.severity)); }
+            const definition = metadata.ALERT_DISPLAY[key]; // [label, severity]
+            if (source[key]) { result.push(card(key, definition[0], definition[1] === 'critical' ? 'Critical' : 'Warning', '', definition[1])); }
         });
     });
     return result.length ? result : [card('no-alerts', 'Alert history', 'No active alerts', '', 'normal')];

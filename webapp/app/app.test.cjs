@@ -373,48 +373,76 @@ test('Telecoding validates definitions and preserves masks, offsets, tails and l
 test('Bridge dashboard navigates all sections using sample data without native or network activity', async () => {
     const b = browser();
     b.w.Car = b.w.Device = new Proxy({}, {get() { throw new Error('Unexpected native API'); }});
+    const q = selector => b.w.document.querySelector(selector);
+    const item = name => Array.from(b.w.document.querySelectorAll('.st-item'))
+        .find(e => e.querySelector('.st-ititle').firstChild.textContent === name);
+    const press = async element => { assert.ok(element, 'Missing element'); element.click(); await tick(); };
+    const resize = async value => {
+        Object.defineProperty(b.w, 'innerWidth', {value, configurable: true, writable: true});
+        b.w.dispatchEvent(new b.w.Event('resize')); await tick();
+    };
     try {
+        await resize(800);
         await b.start();
         const sockets = b.sockets.length;
         await b.click('Dashboard');
-        assert.match(b.w.document.querySelector('.dashboard-heading').textContent, /SAMPLE.*No device connection/);
+        // Narrow: the section list with live summaries comes first.
+        assert.equal(q('.st-title').textContent, 'Dashboard');
+        assert.match(b.text('dashboard-status'), /SAMPLE.*No device connection/);
+        assert.equal(q('.app-header'), null);
+        assert.equal(b.w.document.querySelectorAll('.st-item').length, 7);
+        assert.match(item('Overview').textContent, /0 km\/h · P · Fuel 64 %/);
+        assert.match(item('Doors & parking').textContent, /1 open/);
+        assert.equal(item('Alerts').querySelector('.st-dot').textContent, '1');
+        await press(item('Overview'));
+        assert.equal(q('.st-title').textContent, 'Overview');
         assert.match(b.text('dashboard-Speed'), /0.*km\/h/);
         assert.match(b.text('dashboard-Rpm'), /800/);
-        await b.click('Next page');
+        assert.match(b.text('dashboard-ignition'), /On/);
+        await press(q('.st-back'));
+        await press(item('Engine'));
         assert.match(b.text('dashboard-maintenance'), /6000/);
-        await b.click('Trips & cruise');
+        assert.match(b.text('dashboard-CoolantTemperature'), /88/);
+        await press(q('.st-back')); await press(item('Trips & cruise'));
         assert.match(b.text('dashboard-Trip1Consumption'), /6.5/);
-        await b.click('Doors & parking');
+        assert.match(b.text('dashboard-cruise-function'), /Off/);
+        await press(q('.st-back')); await press(item('Doors & parking'));
         assert.match(b.text('dashboard-front_left_door_open'), /Open/);
-        await b.click('Next page');
         assert.match(b.text('dashboard-parking-fl'), /Inactive/);
-        await b.click('Lights');
-        let lightPages = 1;
-        while (!b.button('Next page').disabled) { await b.click('Next page'); lightPages += 1; }
-        assert.ok(lightPages > 1);
-        await b.click('Alerts');
+        assert.equal(b.w.document.querySelectorAll('.db-open').length, 1);
+        await press(q('.st-back')); await press(item('Lights'));
+        assert.match(b.text('dashboard-light-low_beam_on'), /On/);
+        assert.match(b.text('dashboard-light-handbrake_signal'), /Off/);
+        await press(q('.st-back')); await press(item('Alerts'));
         assert.match(b.text('dashboard-washer_low'), /Warning/);
-        await b.click('Fuel tracker');
+        await press(q('.st-back')); await press(item('Fuel tracker'));
         assert.match(b.text('dashboard-refill-change'), /20% to 90%/);
-        assert.equal(b.button('Delete tracker data').disabled, true);
+        assert.equal(b.button('Delete').disabled, true);
+        // Cleared sample: missing data stays Unavailable rather than zero or "no alerts".
         await b.click('Clear sample');
         assert.match(b.text('dashboard-checkpoint-fuel'), /Unavailable/);
-        await b.click('Alerts');
+        assert.match(b.text('dashboard-status'), /SAMPLE.*cleared/);
+        await press(q('.st-back'));
+        assert.equal(item('Alerts').querySelector('.st-isum').textContent, 'Unavailable');
+        await press(item('Alerts'));
         assert.match(b.text('dashboard-alerts-unknown-0'), /Unavailable/);
-        assert.equal(b.w.document.querySelector('[data-testid="dashboard-no-alerts"]'), null);
-        await b.click('Overview');
+        assert.equal(q('[data-testid="dashboard-no-alerts"]'), null);
+        await press(q('.st-back')); await press(item('Overview'));
         assert.match(b.text('dashboard-Speed'), /Unavailable/);
         await b.click('Show sample');
         assert.match(b.text('dashboard-Speed'), /0/);
-        const screen = b.w.document.querySelector('.dashboard-screen');
-        Object.defineProperty(screen, 'clientWidth', {value: 1200});
-        Object.defineProperty(screen, 'clientHeight', {value: 420});
-        b.w.dispatchEvent(new b.w.Event('resize')); await tick();
-        assert.equal(b.w.document.querySelectorAll('.dashboard-card').length, 10);
-        assert.equal(b.button('Next page').disabled, true);
+        // Wide: sidebar plus detail, keeping the selected section.
+        await resize(1280);
+        assert.ok(q('.st-wide .st-side .st-nav'));
+        assert.equal(q('.st-title').textContent, 'Overview');
+        await press(item('Lights'));
+        assert.equal(q('.st-item.on').textContent.indexOf('Lights'), 0);
         assert.equal(b.sockets.length, sockets);
         assert.equal(b.reports.length, 0);
-        await b.click('Back to Home'); await b.click('Dashboard');
+        // Back from the wide view returns Home; reopening resets the page.
+        await press(q('.st-back'));
+        await b.click('Dashboard');
+        assert.equal(q('.st-title').textContent, 'Overview');
         assert.match(b.text('dashboard-Speed'), /0/);
     } finally { b.close(); }
 });

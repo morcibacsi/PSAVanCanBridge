@@ -1,6 +1,7 @@
 // Percentage columns, conservative media queries and measured whole-card paging.
 // Absolute positioning keeps navigation visible without flexbox or sticky support.
 import setup from './setup/styles';
+import dashboard from './dashboard/styles';
 
 export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     'background:#17212b;color:white;font:18px sans-serif;padding:8px;box-sizing:border-box;' +
@@ -42,32 +43,6 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     '.nac-app .setup-shell>.app-header{height:40px;}' +
     '.nac-app .setup-shell>.app-header button{min-height:36px;height:36px;font-size:16px;padding:4px 10px;margin:0;}' +
     '.nac-app .setup-shell>main{top:46px;}' +
-    '.nac-app .dashboard-page{position:relative;height:100%;}' +
-    '.nac-app .dashboard-heading h1{display:inline-block;font-size:22px;margin:0 12px 0 0;vertical-align:middle;}' +
-    '.nac-app .dashboard-heading span{display:inline-block;font-size:14px;margin-right:10px;}' +
-    '.nac-app .dashboard-sample{color:#ffd29e;border:1px solid #a38b68;padding:3px;}' +
-    '.nac-app .dashboard-tabs{position:absolute;top:30px;left:0;right:0;font-size:0;}' +
-    '.nac-app .dashboard-page button{height:36px;min-height:36px;margin:0;padding:4px;font-size:14px;}' +
-    '.nac-app .dashboard-tabs button{width:16.66%;}' +
-    '.nac-app .dashboard-tabs button[aria-current=page]{background:#517f9f;border-color:white;}' +
-    '.nac-app .dashboard-status{position:absolute;top:67px;left:0;right:0;font-size:0;}' +
-    '.nac-app .dashboard-status span{display:inline-block;width:25%;font-size:13px;line-height:22px;}' +
-    '.nac-app .dashboard-screen{position:absolute;top:92px;bottom:40px;left:0;right:0;font-size:0;overflow:hidden;}' +
-    '.nac-app .dashboard-cell{display:inline-block;vertical-align:top;height:84px;padding:0 6px 6px 0;box-sizing:border-box;}' +
-    '.nac-app .dashboard-card{height:100%;padding:4px;border:1px solid #536a80;background:#223241;box-sizing:border-box;}' +
-    '.nac-app .dashboard-label{font-size:14px;line-height:15px;height:30px;}' +
-    '.nac-app .dashboard-value{font-size:20px;line-height:24px;font-weight:bold;}' +
-    '.nac-app .dashboard-text-value{font-size:16px;}' +
-    '.nac-app .dashboard-unit{font-size:12px;line-height:14px;color:#c4d1dc;}' +
-    '.nac-app .dashboard-unavailable{font-size:16px;color:#c4d1dc;}' +
-    '.nac-app .dashboard-warning{background:#41361b;border-color:#d4af54;}' +
-    '.nac-app .dashboard-critical{background:#4b2426;border-color:#e68080;}' +
-    '.nac-app .dashboard-normal{border-color:#70c89a;}' +
-    '.nac-app .dashboard-cold{border-color:#77c8f2;}' +
-    '.nac-app .dashboard-controls{position:absolute;bottom:0;left:0;right:0;font-size:0;}' +
-    '.nac-app .dashboard-controls button{width:17%;}' +
-    '.nac-app .dashboard-controls span{display:inline-block;width:49%;font-size:14px;text-align:center;vertical-align:middle;}' +
-    '.nac-app .dashboard-with-delete span{width:32%;}' +
     '.nac-app .telecoding-page{position:relative;height:100%;}' +
     '.nac-app .telecoding-heading h1{display:inline-block;font-size:22px;margin:0 12px 0 0;}' +
     '.nac-app .telecoding-heading span{font-size:14px;color:#ffd29e;}' +
@@ -112,4 +87,4 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     '.nac-app .tap-compact>.tap-controls{left:auto;top:0;width:104px;}' +
     '.nac-app .tap-choice{display:inline-block;width:100%;vertical-align:middle;}' +
     '.nac-app .tap-choice>button{width:15%;padding:4px;margin:0;}' +
-    '.nac-app .tap-choice>select{width:70%;margin:0;}' + setup;
+    '.nac-app .tap-choice>select{width:70%;margin:0;}' + setup + dashboard;

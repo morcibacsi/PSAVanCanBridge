@@ -1271,369 +1271,96 @@
         }
     },
     "ALERT_DISPLAY": {
-        "top_up_coolant": {
-            "label": "Top up coolant level",
-            "severity": "warning"
-        },
-        "power_steering_stop": {
-            "label": "Power steering faulty — STOP",
-            "severity": "critical"
-        },
-        "braking_system_stop": {
-            "label": "Braking system faulty — STOP",
-            "severity": "critical"
-        },
-        "engine_temp_stop": {
-            "label": "Engine temperature fault — STOP",
-            "severity": "critical"
-        },
-        "oil_pressure_stop": {
-            "label": "Engine oil pressure fault — STOP",
-            "severity": "critical"
-        },
-        "fuel_too_low": {
-            "label": "Fuel level too low",
-            "severity": "warning"
-        },
-        "top_up_engine_oil": {
-            "label": "Top up engine oil level",
-            "severity": "warning"
-        },
-        "brake_pads_worn": {
-            "label": "Brake pads worn",
-            "severity": "warning"
-        },
-        "water_in_diesel": {
-            "label": "Water in diesel filter",
-            "severity": "warning"
-        },
-        "battery_fault": {
-            "label": "Battery / electrical supply fault",
-            "severity": "critical"
-        },
-        "esp_fault": {
-            "label": "ESP/ASR system faulty",
-            "severity": "critical"
-        },
-        "suspension_fault": {
-            "label": "Suspension faulty",
-            "severity": "warning"
-        },
-        "abs_fault": {
-            "label": "ABS braking system faulty",
-            "severity": "critical"
-        },
-        "engine_fault": {
-            "label": "Engine fault — repair needed",
-            "severity": "warning"
-        },
-        "dpf_additive_low": {
-            "label": "DPF additive level too low",
-            "severity": "warning"
-        },
-        "dpf_clogging_risk": {
-            "label": "Risk of DPF clogging",
-            "severity": "warning"
-        },
-        "fuel_flap_unlocked": {
-            "label": "Fuel tank access not locked",
-            "severity": "warning"
-        },
-        "anti_theft_fault": {
-            "label": "Electronic anti-theft faulty",
-            "severity": "warning"
-        },
-        "steering_lock_fault": {
-            "label": "Steering lock fault",
-            "severity": "critical"
-        },
-        "cruise_ctrl_fault": {
-            "label": "Cruise control system faulty",
-            "severity": "warning"
-        },
-        "remote_bat_flat": {
-            "label": "Remote control battery flat",
-            "severity": "warning"
-        },
-        "washer_low": {
-            "label": "Screen wash fluid level too low",
-            "severity": "warning"
-        },
-        "tyre_not_monitored": {
-            "label": "Tyre pressures not monitored",
-            "severity": "warning"
-        },
-        "airbag_fault": {
-            "label": "Airbags / pretensioners faulty",
-            "severity": "critical"
-        },
-        "a2_sidelamp_faulty": {
-            "label": "Sidelamp bulb faulty",
-            "severity": "warning"
-        },
-        "a2_rear_lh_tyre_punctured": {
-            "label": "Rear left tyre punctured",
-            "severity": "critical"
-        },
-        "a2_rear_rh_tyre_punctured": {
-            "label": "Rear right tyre punctured",
-            "severity": "critical"
-        },
-        "a2_front_rh_tyre_punctured": {
-            "label": "Front right tyre punctured",
-            "severity": "critical"
-        },
-        "a2_front_lh_tyre_punctured": {
-            "label": "Front left tyre punctured",
-            "severity": "critical"
-        },
-        "a2_rh_brake_light_faulty": {
-            "label": "Right brake light bulb faulty",
-            "severity": "warning"
-        },
-        "a2_main_beam_faulty1": {
-            "label": "Main beam bulb faulty",
-            "severity": "warning"
-        },
-        "a2_main_beam_faulty2": {
-            "label": "Main beam bulb faulty (2)",
-            "severity": "warning"
-        },
-        "a2_dipped_beam_faulty1": {
-            "label": "Dipped beam bulb faulty",
-            "severity": "warning"
-        },
-        "a2_dipped_beam_faulty2": {
-            "label": "Dipped beam bulb faulty (2)",
-            "severity": "warning"
-        },
-        "a2_sidelamp_faulty1": {
-            "label": "Sidelamp bulb faulty (1)",
-            "severity": "warning"
-        },
-        "a2_sidelamp_faulty2": {
-            "label": "Sidelamp bulb faulty (2)",
-            "severity": "warning"
-        },
-        "a2_sidelamp_faulty3": {
-            "label": "Sidelamp bulb faulty (3)",
-            "severity": "warning"
-        },
-        "a2_direction_ind_faulty1": {
-            "label": "Direction indicator faulty (1)",
-            "severity": "warning"
-        },
-        "a2_direction_ind_faulty2": {
-            "label": "Direction indicator faulty (2)",
-            "severity": "warning"
-        },
-        "a2_direction_ind_faulty3": {
-            "label": "Direction indicator faulty (3)",
-            "severity": "warning"
-        },
-        "a2_front_fog_faulty1": {
-            "label": "Front fog lamp faulty",
-            "severity": "warning"
-        },
-        "a2_front_fog_faulty2": {
-            "label": "Front fog lamp faulty (2)",
-            "severity": "warning"
-        },
-        "a2_rear_fog_faulty1": {
-            "label": "Rear fog lamp faulty",
-            "severity": "warning"
-        },
-        "a2_rear_fog_faulty2": {
-            "label": "Rear fog lamp faulty (2)",
-            "severity": "warning"
-        },
-        "a2_lh_brake_light_faulty": {
-            "label": "Left brake light bulb faulty",
-            "severity": "warning"
-        },
-        "a2_lh_reversing_lamp_faulty": {
-            "label": "Left reversing lamp faulty",
-            "severity": "warning"
-        },
-        "a2_rh_reversing_lamp_faulty": {
-            "label": "Right reversing lamp faulty",
-            "severity": "warning"
-        },
-        "a2_direction_ind_faulty": {
-            "label": "Direction indicators faulty",
-            "severity": "warning"
-        },
-        "a2_tyre_press_low1": {
-            "label": "Tyre pressure too low",
-            "severity": "warning"
-        },
-        "a2_tyre_press_low2": {
-            "label": "Tyre pressure too low (2)",
-            "severity": "warning"
-        },
-        "a2_parking_assist_faulty": {
-            "label": "Parking assistance system faulty",
-            "severity": "warning"
-        },
-        "a2_emissions_fault": {
-            "label": "Emissions system fault",
-            "severity": "warning"
-        },
-        "a2_emissions_fault_start_prev": {
-            "label": "Emissions fault — starting prevented",
-            "severity": "critical"
-        },
-        "a2_switch_off_lamps": {
-            "label": "Switch off the lamps",
-            "severity": "warning"
-        },
-        "a2_tyre_press_low3": {
-            "label": "Tyre pressure too low (3)",
-            "severity": "warning"
-        },
-        "a2_tyre_press_low4": {
-            "label": "Tyre pressure too low (4)",
-            "severity": "warning"
-        },
-        "a2_rear_lh_door_open": {
-            "label": "Rear left door open",
-            "severity": "warning"
-        },
-        "a2_rear_rh_door_open": {
-            "label": "Rear right door open",
-            "severity": "warning"
-        },
-        "a2_front_lh_door_open": {
-            "label": "Front left door open",
-            "severity": "warning"
-        },
-        "a2_front_rh_door_open": {
-            "label": "Front right door open",
-            "severity": "warning"
-        },
-        "a2_risk_of_ice": {
-            "label": "Risk of ice",
-            "severity": "warning"
-        },
-        "a2_auto_gearbox_pos_p": {
-            "label": "Place automatic gearbox in position P",
-            "severity": "warning"
-        },
-        "a3_high_speed_check_tyres": {
-            "label": "Check tyre pressures (high speed)",
-            "severity": "warning"
-        },
-        "a3_fuel_flap_not_locked": {
-            "label": "Fuel tank access not properly locked",
-            "severity": "warning"
-        },
-        "a3_rear_screen_open": {
-            "label": "Rear screen open",
-            "severity": "warning"
-        },
-        "a3_bonnet_open": {
-            "label": "Bonnet open",
-            "severity": "warning"
-        },
-        "a3_boot_open": {
-            "label": "Boot open",
-            "severity": "warning"
-        },
-        "a3_directional_headlamps_faulty": {
-            "label": "Directional headlamps faulty",
-            "severity": "warning"
-        },
-        "a3_s_bonnet_open": {
-            "label": "Bonnet open (status)",
-            "severity": "warning"
-        },
-        "a3_adj_wing_fault": {
-            "label": "Adjustable wing fault — speed restricted",
-            "severity": "critical"
-        },
-        "a3_parking_brake_faulty": {
-            "label": "Parking brake faulty",
-            "severity": "warning"
-        },
-        "a3_gearbox_fault": {
-            "label": "Gearbox fault — repair needed",
-            "severity": "warning"
-        },
-        "a3_engine_fault": {
-            "label": "Engine fault — repair needed",
-            "severity": "warning"
-        },
-        "a3_tyre_press_too_low": {
-            "label": "Tyre pressures too low",
-            "severity": "warning"
-        },
-        "a3_lane_warning_faulty": {
-            "label": "Lane crossing warning device faulty",
-            "severity": "warning"
-        },
-        "a3_rear_lh_tyre_not_monitored": {
-            "label": "Rear left tyre not monitored",
-            "severity": "warning"
-        },
-        "a3_rear_rh_tyre_not_monitored": {
-            "label": "Rear right tyre not monitored",
-            "severity": "warning"
-        },
-        "a3_front_rh_tyre_not_monitored": {
-            "label": "Front right tyre not monitored",
-            "severity": "warning"
-        },
-        "a3_front_lh_tyre_not_monitored": {
-            "label": "Front left tyre not monitored",
-            "severity": "warning"
-        },
-        "a3_tyre_deflation_fault": {
-            "label": "Tyre under-inflation detection fault",
-            "severity": "warning"
-        },
-        "a3_engine_fault_stop": {
-            "label": "Engine fault — stop the vehicle",
-            "severity": "critical"
-        },
-        "a3_inter_vehicle_time_fault": {
-            "label": "Inter-vehicle time measuring fault",
-            "severity": "warning"
-        },
-        "a3_power_steering_faulty": {
-            "label": "Power steering faulty",
-            "severity": "warning"
-        },
-        "a3_suspension_faulty": {
-            "label": "Suspension faulty",
-            "severity": "warning"
-        },
-        "a3_scr_additive_start_prev": {
-            "label": "Refill SCR additive — starting prevented",
-            "severity": "critical"
-        },
-        "a3_scr_additive1": {
-            "label": "Refill SCR additive",
-            "severity": "warning"
-        },
-        "a3_scr_additive2": {
-            "label": "Refill emissions additive",
-            "severity": "warning"
-        },
-        "a3_lh_front_tyre_underinflated": {
-            "label": "Left front tyre under-inflated — reinitialise",
-            "severity": "warning"
-        },
-        "a3_rh_front_tyre_underinflated": {
-            "label": "Right front tyre under-inflated — reinitialise",
-            "severity": "warning"
-        },
-        "a3_lh_rear_tyre_underinflated": {
-            "label": "Left rear tyre under-inflated — reinitialise",
-            "severity": "warning"
-        },
-        "a3_rh_rear_tyre_underinflated": {
-            "label": "Right rear tyre under-inflated — reinitialise",
-            "severity": "warning"
-        }
+        "top_up_coolant": ["Top up coolant level", "warning"],
+        "power_steering_stop": ["Power steering faulty — STOP", "critical"],
+        "braking_system_stop": ["Braking system faulty — STOP", "critical"],
+        "engine_temp_stop": ["Engine temperature fault — STOP", "critical"],
+        "oil_pressure_stop": ["Engine oil pressure fault — STOP", "critical"],
+        "fuel_too_low": ["Fuel level too low", "warning"],
+        "top_up_engine_oil": ["Top up engine oil level", "warning"],
+        "brake_pads_worn": ["Brake pads worn", "warning"],
+        "water_in_diesel": ["Water in diesel filter", "warning"],
+        "battery_fault": ["Battery / electrical supply fault", "critical"],
+        "esp_fault": ["ESP/ASR system faulty", "critical"],
+        "suspension_fault": ["Suspension faulty", "warning"],
+        "abs_fault": ["ABS braking system faulty", "critical"],
+        "engine_fault": ["Engine fault — repair needed", "warning"],
+        "dpf_additive_low": ["DPF additive level too low", "warning"],
+        "dpf_clogging_risk": ["Risk of DPF clogging", "warning"],
+        "fuel_flap_unlocked": ["Fuel tank access not locked", "warning"],
+        "anti_theft_fault": ["Electronic anti-theft faulty", "warning"],
+        "steering_lock_fault": ["Steering lock fault", "critical"],
+        "cruise_ctrl_fault": ["Cruise control system faulty", "warning"],
+        "remote_bat_flat": ["Remote control battery flat", "warning"],
+        "washer_low": ["Screen wash fluid level too low", "warning"],
+        "tyre_not_monitored": ["Tyre pressures not monitored", "warning"],
+        "airbag_fault": ["Airbags / pretensioners faulty", "critical"],
+        "a2_sidelamp_faulty": ["Sidelamp bulb faulty", "warning"],
+        "a2_rear_lh_tyre_punctured": ["Rear left tyre punctured", "critical"],
+        "a2_rear_rh_tyre_punctured": ["Rear right tyre punctured", "critical"],
+        "a2_front_rh_tyre_punctured": ["Front right tyre punctured", "critical"],
+        "a2_front_lh_tyre_punctured": ["Front left tyre punctured", "critical"],
+        "a2_rh_brake_light_faulty": ["Right brake light bulb faulty", "warning"],
+        "a2_main_beam_faulty1": ["Main beam bulb faulty", "warning"],
+        "a2_main_beam_faulty2": ["Main beam bulb faulty (2)", "warning"],
+        "a2_dipped_beam_faulty1": ["Dipped beam bulb faulty", "warning"],
+        "a2_dipped_beam_faulty2": ["Dipped beam bulb faulty (2)", "warning"],
+        "a2_sidelamp_faulty1": ["Sidelamp bulb faulty (1)", "warning"],
+        "a2_sidelamp_faulty2": ["Sidelamp bulb faulty (2)", "warning"],
+        "a2_sidelamp_faulty3": ["Sidelamp bulb faulty (3)", "warning"],
+        "a2_direction_ind_faulty1": ["Direction indicator faulty (1)", "warning"],
+        "a2_direction_ind_faulty2": ["Direction indicator faulty (2)", "warning"],
+        "a2_direction_ind_faulty3": ["Direction indicator faulty (3)", "warning"],
+        "a2_front_fog_faulty1": ["Front fog lamp faulty", "warning"],
+        "a2_front_fog_faulty2": ["Front fog lamp faulty (2)", "warning"],
+        "a2_rear_fog_faulty1": ["Rear fog lamp faulty", "warning"],
+        "a2_rear_fog_faulty2": ["Rear fog lamp faulty (2)", "warning"],
+        "a2_lh_brake_light_faulty": ["Left brake light bulb faulty", "warning"],
+        "a2_lh_reversing_lamp_faulty": ["Left reversing lamp faulty", "warning"],
+        "a2_rh_reversing_lamp_faulty": ["Right reversing lamp faulty", "warning"],
+        "a2_direction_ind_faulty": ["Direction indicators faulty", "warning"],
+        "a2_tyre_press_low1": ["Tyre pressure too low", "warning"],
+        "a2_tyre_press_low2": ["Tyre pressure too low (2)", "warning"],
+        "a2_parking_assist_faulty": ["Parking assistance system faulty", "warning"],
+        "a2_emissions_fault": ["Emissions system fault", "warning"],
+        "a2_emissions_fault_start_prev": ["Emissions fault — starting prevented", "critical"],
+        "a2_switch_off_lamps": ["Switch off the lamps", "warning"],
+        "a2_tyre_press_low3": ["Tyre pressure too low (3)", "warning"],
+        "a2_tyre_press_low4": ["Tyre pressure too low (4)", "warning"],
+        "a2_rear_lh_door_open": ["Rear left door open", "warning"],
+        "a2_rear_rh_door_open": ["Rear right door open", "warning"],
+        "a2_front_lh_door_open": ["Front left door open", "warning"],
+        "a2_front_rh_door_open": ["Front right door open", "warning"],
+        "a2_risk_of_ice": ["Risk of ice", "warning"],
+        "a2_auto_gearbox_pos_p": ["Place automatic gearbox in position P", "warning"],
+        "a3_high_speed_check_tyres": ["Check tyre pressures (high speed)", "warning"],
+        "a3_fuel_flap_not_locked": ["Fuel tank access not properly locked", "warning"],
+        "a3_rear_screen_open": ["Rear screen open", "warning"],
+        "a3_bonnet_open": ["Bonnet open", "warning"],
+        "a3_boot_open": ["Boot open", "warning"],
+        "a3_directional_headlamps_faulty": ["Directional headlamps faulty", "warning"],
+        "a3_s_bonnet_open": ["Bonnet open (status)", "warning"],
+        "a3_adj_wing_fault": ["Adjustable wing fault — speed restricted", "critical"],
+        "a3_parking_brake_faulty": ["Parking brake faulty", "warning"],
+        "a3_gearbox_fault": ["Gearbox fault — repair needed", "warning"],
+        "a3_engine_fault": ["Engine fault — repair needed", "warning"],
+        "a3_tyre_press_too_low": ["Tyre pressures too low", "warning"],
+        "a3_lane_warning_faulty": ["Lane crossing warning device faulty", "warning"],
+        "a3_rear_lh_tyre_not_monitored": ["Rear left tyre not monitored", "warning"],
+        "a3_rear_rh_tyre_not_monitored": ["Rear right tyre not monitored", "warning"],
+        "a3_front_rh_tyre_not_monitored": ["Front right tyre not monitored", "warning"],
+        "a3_front_lh_tyre_not_monitored": ["Front left tyre not monitored", "warning"],
+        "a3_tyre_deflation_fault": ["Tyre under-inflation detection fault", "warning"],
+        "a3_engine_fault_stop": ["Engine fault — stop the vehicle", "critical"],
+        "a3_inter_vehicle_time_fault": ["Inter-vehicle time measuring fault", "warning"],
+        "a3_power_steering_faulty": ["Power steering faulty", "warning"],
+        "a3_suspension_faulty": ["Suspension faulty", "warning"],
+        "a3_scr_additive_start_prev": ["Refill SCR additive — starting prevented", "critical"],
+        "a3_scr_additive1": ["Refill SCR additive", "warning"],
+        "a3_scr_additive2": ["Refill emissions additive", "warning"],
+        "a3_lh_front_tyre_underinflated": ["Left front tyre under-inflated — reinitialise", "warning"],
+        "a3_rh_front_tyre_underinflated": ["Right front tyre under-inflated — reinitialise", "warning"],
+        "a3_lh_rear_tyre_underinflated": ["Left rear tyre under-inflated — reinitialise", "warning"],
+        "a3_rh_rear_tyre_underinflated": ["Right rear tyre under-inflated — reinitialise", "warning"]
     }
 }
