@@ -35,7 +35,7 @@ test('carstate.html mounts only Car status from the bundle without bootloader, m
     } finally { w.close(); }
 });
 
-function browser() {
+function browser(endpoint = 'ws://0xc0a86403/a') {
     const dom = new JSDOM('<body></body>', {url: 'http://192.168.100.3/a/', runScripts: 'outside-only'});
     const w = dom.window;
     const sockets = [];
@@ -73,7 +73,7 @@ function browser() {
             if (url.endsWith('?report=1')) {
                 if (socket.onopen) { socket.onopen({}); }
             } else {
-                assert.equal(url, 'ws://0xc0a86403/a?resource=app-bundle');
+                assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?resource=app-bundle');
                 deliver(socket, state.resource, JSON.stringify({ok: true, id: 'app-bundle', type: 'js', content: state.source}));
             }
         }, 0);
@@ -91,7 +91,12 @@ function browser() {
         return result;
     }
     return {w, state, reports, sockets, timers, button,
-        start: async () => { w.eval(loader); await tick(); },
+        start: async () => {
+            // Same direct-eval handler and receiver as the calibration URL.
+            const onmessage = w.Function('e', 'eval(e.data);');
+            onmessage.call({url: endpoint}, {data: loader});
+            await tick();
+        },
         click: async label => { button(label).click(); await tick(); },
         text: id => w.document.querySelector('[data-testid="' + id + '"]').textContent,
         expire: async () => { Array.from(timers.values()).forEach(fn => fn()); await tick(); },
@@ -114,6 +119,31 @@ test('Home navigates to Preact pages and resets page state on returning', async 
         await b.click('Diagnostics');
         assert.match(b.text('diagnostics-output'), /Choose a bridge/);
         assert.equal(b.timers.size, 0);
+    } finally { b.close(); }
+});
+
+for (const endpoint of ['ws://localhost:18765/custom/path/', 'wss://nac.example:9443/tools?startup=1']) {
+    test('Startup socket selects the endpoint for bundle, reports and reload: ' + endpoint, async () => {
+        const b = browser(endpoint);
+        const base = endpoint.replace(/[?#].*$/, '');
+        try {
+            await b.start();
+            assert.equal(b.w.NacBoot.endpoint, base);
+            await b.click('Diagnostics'); await b.click('Inspect');
+            assert.equal(b.sockets.at(-1).url, base + '?report=1');
+            assert.match(b.text('report-status'), /Saved on PC/);
+            await b.click('Back to Home'); await b.click('Reload app'); await b.click('Load latest app');
+            assert.equal(b.sockets.at(-1).url, base + '?resource=app-bundle');
+            b.button('Car status');
+        } finally { b.close(); }
+    });
+}
+
+test('Bootloader reports missing startup context without connecting to a default host', () => {
+    const b = browser();
+    try {
+        assert.throws(() => b.w.eval(loader), /startup WebSocket message handler/);
+        assert.equal(b.sockets.length, 0);
     } finally { b.close(); }
 });
 

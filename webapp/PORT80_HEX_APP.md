@@ -24,6 +24,8 @@ data:text/html,<body onload=new(WebSocket)('ws://0xc0a86403/a').onmessage=functi
 
 The initial socket receives `bootloader.js` and closes. The bootloader fetches one Preact ES5 bundle through another short-lived WebSocket. The app uses no XHR or external browser assets.
 
+The bootloader takes its endpoint from the startup WebSocket's `url`, so its code contains no fixed host, port or path. The direct `eval(e.data)` inside the regular `function(e)` handler preserves that socket as `this`; keep this handler structure. Bundle reloads and report uploads reuse the same endpoint. The calibration URL above remains unchanged for the documented PC address. For another server, change the startup WebSocket address and matching listener prefix together; respect the device's calibration URL length limit.
+
 Returning to Connected Apps retains the current page. Bootloader edits require a fresh browser-page start, which can be achieved by restarting the unit. **Reload app → Load latest app** downloads the rebuilt app bundle without recalibration or server restart.
 
 Reload renders the replacement before removing the current app, returning to Home on success. Connection errors, early disconnects, a 15-second timeout and ordinary script/mount failures preserve the current app with **Retry reload**. Keep the PC at the configured address with the server running.

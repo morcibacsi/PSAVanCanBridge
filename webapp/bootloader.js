@@ -1,7 +1,12 @@
-(function () {
+(function (startupSocket) {
     'use strict';
 
-    var endpoint = 'ws://0xc0a86403/a';
+    // Direct eval in the startup message handler retains its WebSocket receiver.
+    var endpoint = startupSocket && startupSocket.url;
+    if (typeof endpoint !== 'string' || !/^wss?:\/\//.test(endpoint)) {
+        throw new Error('Run the bootloader from the startup WebSocket message handler.');
+    }
+    endpoint = endpoint.replace(/[?#].*$/, '');
     var previous = window.NacBoot;
     var active;
     var pending;
@@ -113,4 +118,4 @@
 
     load();
     return controller;
-}());
+}(this));

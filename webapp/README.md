@@ -16,6 +16,8 @@ The built app is included. Set the PC address to `192.168.100.3` and start the l
 
 Open `http://192.168.100.3/a/` on the PC. Follow [device setup](PORT80_HEX_APP.md) for the exact calibration URL. **Reload app → Load latest app** fetches the current bundle and returns to Home. Bootloader edits require a fresh browser-page start.
 
+The bootloader derives the bundle/report endpoint from the startup WebSocket, including its scheme, host, port and path; it contains no hardcoded server address. The PC test page uses its own address for that socket. For a different NAC server address, update the calibration URL and listener prefix together. Preserve the direct-eval message handler described in the device setup guide.
+
 ## Develop
 
 Open `carstate.html` directly from disk to display only Car status from `app/dist/app.js`, with no bootloader, Home navigation or mock APIs. It needs no PowerShell server. Tap Refresh status to read native APIs when they are available in the browser context; an ordinary PC browser shows Not exposed. This local testing entry loads the adjacent bundle using a script tag; NAC calibration continues to load through WebSocket. Rebuild the bundle after source changes and reload the HTML page.

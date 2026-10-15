@@ -35,6 +35,8 @@ The user-authorized local testing exception is `carstate.html`, which uses a rel
 
 Preserve the exact calibration URL in `PORT80_HEX_APP.md`. Startup receives executable `bootloader.js`; the loader retrieves a JSON `app-bundle` envelope through a short-lived socket. The app exposes `NacApplication.mount(container, boot)` returning cleanup. Render synchronously into the detached container before replacing the app. Pages are Preact components; use component state for these Home/back flows and keep the bootloader focused on bundle loading and replacement.
 
+Derive the endpoint from the startup WebSocket's `url`; do not hardcode a fallback host in the loader. Direct eval in the regular startup message handler preserves the socket receiver as `this`. Keep that invocation contract and test custom hosts, ports, paths and secure WebSocket URLs. The documented calibration URL remains the default setup.
+
 The server serves only the fixed `app/dist/app.js` build output for `?resource=app-bundle`; no resource manifest is needed. Keep the exact resource identifier check, link rejection and payload limits. Requests must never select filesystem paths.
 
 Use block/inline-block CSS, simple scoped selectors, wrapping text and touch-friendly buttons. Avoid flexbox, grid, CSS variables and modern selectors. PC tests do not prove NAC compatibility.
