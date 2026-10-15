@@ -186,3 +186,13 @@ export function editField(field, draft, value) {
     }
     return result;
 }
+// Readable zone title: "Telecoding_Fct_AAS" -> "AAS", "Calibration_Fct_PUSH_LUM" -> "PUSH LUM".
+export function zoneTitle(zone) {
+    return zone.name.replace(/^(?:Telecoding|Calibration)_(?:Fct_)?/, '').replace(/_/g, ' ') || zone.id;
+}
+// Stepper for masked numbers: the next value one raw step up or down, or null at the field's limits.
+export function stepValue(field, draft, direction) {
+    const code = Math.round((Number(fieldValue(field, draft)) - field.offset) / field.scale) + direction;
+    const value = (code * field.scale + field.offset).toFixed(field.decimals);
+    try { editField(field, draft, value); return value; } catch (error) { return null; }
+}

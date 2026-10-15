@@ -29,9 +29,11 @@ export function decode(raw, fields) {
     let offset = 0;
     fields.forEach(field => {
         let value = 0;
-        for (let bit = 0; bit < field[1]; bit += 1) { value += binary[offset + bit] * Math.pow(2, bit); }
-        result[field[0]] = value;
-        offset += field[1];
+        // A plain name is a 1-bit field; wider fields are [name, width].
+        const width = typeof field === 'string' ? 1 : field[1];
+        for (let bit = 0; bit < width; bit += 1) { value += binary[offset + bit] * Math.pow(2, bit); }
+        result[typeof field === 'string' ? field : field[0]] = value;
+        offset += width;
     });
     return result;
 }
@@ -166,7 +168,7 @@ export function dashboard(data = {}, tracker = null) {
         metric(data, 'CruiseControlSpeed', 'Cruise set speed', 'km/h', 65535, 0.01));
     const doors = bits(data.DoorStatus, 8) ? decode(data.DoorStatus, metadata.DOOR_FIELDS) : null;
     const doorLabels = ['Fuel flap', 'Rear window', 'Bonnet', 'Boot', 'Rear right door', 'Rear left door', 'Front right door', 'Front left door'];
-    const body = metadata.DOOR_FIELDS.map((field, index) => card(field[0], doorLabels[index], doors ? flag(doors[field[0]], 'Open', 'Closed') : 'Unavailable', '', doors && doors[field[0]] ? 'warning' : ''));
+    const body = metadata.DOOR_FIELDS.map((field, index) => card(field, doorLabels[index], doors ? flag(doors[field], 'Open', 'Closed') : 'Unavailable', '', doors && doors[field] ? 'warning' : ''));
     body.push.apply(body, parking(data.ParkingAidStatus) || ['Front left', 'Front centre', 'Front right', 'Rear left', 'Rear centre', 'Rear right'].map((name, index) => card('parking-' + index, 'Parking: ' + name, 'Unavailable')));
     return {
         status: [card('ignition', 'Ignition', flag(data.Ignition)), card('reverse', 'Direction', flag(data.IsReverseEngaged, 'Reverse', 'Forward')),

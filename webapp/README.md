@@ -36,7 +36,7 @@ npm.cmd run build
 npm.cmd test
 ```
 
-`npm.cmd run watch` rebuilds on source edits. The build compiles JSX to Preact `h()` and uses Babel loose mode (never spread Sets, strings or NodeLists) to stay well below the size limit. After a successful build, use Reload app; the listener reads the bundle from disk without restarting. Keep `app/dist/app.js` committed alongside source. The build checks for one ES5 script below the 128 KiB resource limit.
+`npm.cmd run watch` rebuilds on source edits. The build compiles JSX to Preact `h()` and uses Babel loose mode (never spread Sets, strings or NodeLists) and Preact core hooks instead of `preact/compat` (`app/src/react.js`) to stay below the size limit. After a successful build, use Reload app; the listener reads the bundle from disk without restarting. Keep `app/dist/app.js` committed alongside source. The build checks for one ES5 script below the 128 KiB resource limit.
 
 The app is in `app/src/App.jsx`, with pages under `app/src/pages/`. Navigation is component state. Styles are embedded. `app/src/platform.js` handles reports; `app/src/diagnostics.js` collects diagnostics.
 

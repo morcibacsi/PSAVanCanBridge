@@ -4,18 +4,28 @@ Open **Telecoding** on Home, then choose an ECU JSON through the **PC file picke
 
 For a smoke test, select `app/fixtures/demo-ecu.json`. It is an invented UDS definition with three zones, not a definition for a real vehicle. The fixture is not embedded in the bundle. The full app can be opened using the root `index.html` without a server.
 
+## Layout and navigation
+
+Telecoding uses the Setup frame (`SETUP_PAGE.md`): a top bar with back, title and status, a section list, setting rows and a `Scroller` with an up/down tap rail. It owns the whole screen, without the app header. Real definitions are large (the NAC definition has 95 zones and 738 settings in 12 tabs), so they are reached in steps:
+
+1. **Sections:** **ECU definition** (file picker, ECU name, protocol and IDs, key choice, disabled Read/Write) plus one entry per definition tab, with zone and setting counts and a badge for edited zones. Below 900 px this is a list (a two-column grid from 600 px). From 900 px it is a sidebar next to the selected view.
+2. **Zones** of a group, each with its ID, a readable name (`Telecoding_Fct_AAS` becomes "AAS") and the first setting names.
+3. **Settings** of one zone as rows. Each row shows the byte and mask under the name, and changed rows get the blue edge.
+
+**Find** in the top bar searches setting names, zone names and IDs across the whole definition (at least two characters, first 40 results). Tapping a result opens its zone and scrolls the setting to the top with a highlight. **N edited** opens a review of edited zones (baseline → draft hex, tap to open) with a confirmed **Discard all edits**. Back closes overlays, then the zone, then the group. Leaving with edited zones asks first, because drafts are not kept.
+
 ## Editing
 
-After loading, choose a zone. The editor supports array-style `params`, object-style controls and single-field zones, and flattens nested `multi` groups. Tab names are shown alongside zone names. Previous/Next page buttons expose every zone and field; no swipe is required. Layout is measured after attachment and on resize, using shared fields and 36-pixel controls. SD can show four ordinary fields at once, while larger screens show more rows. Tap the zone heading or a field's **?** button to read full names/details.
+The editor supports array-style `params`, object-style controls and single-field zones, and flattens nested `multi` groups.
 
-- Checkboxes honor active-high and active-low logic; unspecified logic retains the source's active-low interpretation. Edits preserve bits outside the mask.
-- Combobox choices retain positioned bit patterns, including sparse masks. Previous/Next option buttons work without a scrollable dropdown.
-- ASCII and hex fields use an explicit **Apply** button. ASCII edits stay within the current byte range, use the configured padding byte (zero by default) and preserve following bytes. Unmasked hex fields require the exact byte count. Masked numeric strings show decimal values, preserving neighbouring bits. Signed and scaled fields use their declared conversions and bounds. Unlike the original page, typing ASCII cannot silently resize/truncate the rest of a zone.
-- `zoneLength` restrictions and byte ranges determine which fields apply to the current local byte length. The zone heading details show the hidden-field count. Unsupported form types remain visible as unsupported and can be inspected/edited through raw bytes.
-- **Raw bytes** shows a copyable/editable hex draft with explicit line-paging buttons. **Apply draft** changes the draft; **Set local baseline** explicitly adopts those bytes as a local comparison baseline. Raw edits can change the byte length, with a 4096-byte limit.
-- **Reset zone** returns to its local baseline. This is initially zero-filled preview data, never an ECU reading. No state is labelled synced/saved on the vehicle.
+- **Checkboxes** are switches; the whole row toggles. They honor active-high and active-low logic, and unspecified logic keeps the source's active-low interpretation. Edits preserve bits outside the mask.
+- **Comboboxes** with at most four short options are segmented buttons. Longer lists open a full-view option picker. Choices keep positioned bit patterns, including sparse masks. An unknown stored value is shown as `Unknown: <hex>`.
+- **Masked numbers** use a −/+ stepper that moves one raw step and stops at the field's limits, plus a text input. Signed and scaled fields use their declared conversions and bounds.
+- **ASCII and hex fields** are text inputs that apply on every valid edit. Invalid text stays in the field with the reason in red; the draft keeps its last valid bytes. ASCII edits stay within the byte range, use the configured padding byte (zero by default) and preserve following bytes. Unmasked hex fields need the exact byte count. Typing cannot silently resize or truncate a zone.
+- `zoneLength` restrictions and byte ranges decide which fields apply to the current byte length. The zone description shows the hidden count. Unsupported form types stay visible as unsupported and can be edited through raw bytes.
+- **Raw bytes** opens the zone as spaced hex. **Apply draft** changes the draft, and **Set local baseline** also adopts the bytes as the comparison baseline. Raw edits can change the byte length, up to 4096 bytes. **Reset** returns the zone to its baseline. The baseline starts zero-filled: preview data, never an ECU reading. No state is labelled synced or saved on the vehicle.
 
-ECU name, protocol and TX/RX IDs appear under Definition. ECU key labels can be selected; key values are not logged or shown as labels, and selection does not unlock anything. Replacing a definition with modified zone bytes requires **Replace draft** or **Keep current**. A failed import preserves the current definition and byte drafts. Leaving Telecoding discards its in-memory state, including unapplied text edits. There is no persistence or draft export file; copy raw bytes if needed.
+ECU key labels can be selected; key values are not logged or shown, and selection does not unlock anything. Loading another definition while zones are edited asks **Replace draft** or **Keep current**. A failed import keeps the current definition and drafts. There is no persistence or draft export file; copy raw bytes if needed.
 
 ## File format and limits
 
@@ -31,4 +41,4 @@ Read all zones and Write modified zones are disabled. There is no ECU connection
 
 ## Validation
 
-`npm.cmd test` covers local file imports, invalid JSON, replacement decisions, FileReader absence, local reset/baselines, active-low masks, positioned choices, ASCII/hex tail preservation and no network/native activity. Build checks retain one ES5 bundle under the existing 128 KiB limit. Test the PC picker and all three documented viewport sizes; device rendering and keyboard behavior remain separate NAC checks.
+`npm.cmd test` covers local file imports, invalid JSON, replacement decisions, FileReader absence, group/zone/setting navigation, Find with capped results, the leave guard, steppers, local reset/baselines, active-low masks, positioned choices, ASCII/hex tail preservation and no network/native activity. The large-definition test generates 120 zones in three tabs. Build checks retain one ES5 bundle under the existing 128 KiB limit. Test the PC picker with a real definition (for example PyPSADiag's `TELEMAT/NAC.json` and `MATT/MATT2010.json`, which both load) at all three documented viewport sizes; device rendering and keyboard behavior remain separate NAC checks.

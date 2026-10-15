@@ -250,54 +250,129 @@ test('Telecoding imports local JSON, edits drafts, handles replacement and never
     const larger = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/demo-ecu.json'), 'utf8'));
     larger._comment = ' '.repeat(600000); // Regression: NAC definitions exceed the old 512 KiB picker limit.
     const source = JSON.stringify(larger);
+    const q = selector => b.w.document.querySelector(selector);
+    const item = name => Array.from(b.w.document.querySelectorAll('.st-item'))
+        .find(e => e.querySelector('.st-ititle').firstChild.textContent === name);
+    const press = async element => { assert.ok(element, 'Missing element'); element.click(); await tick(); };
+    const back = () => press(q('.st-back'));
+    const raw = () => q('#telecoding-raw').value;
     async function upload(text, name = 'demo.json') {
-        const input = b.w.document.getElementById('telecoding-file');
+        const input = q('#telecoding-file');
         Object.defineProperty(input, 'files', {configurable: true, value: [new b.w.File([text], name, {type: 'application/json'})]});
         input.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
     }
-    async function input(id, value) {
-        const node = b.w.document.getElementById(id); node.value = value;
+    async function type(selector, value) {
+        const node = q(selector); node.value = value;
         node.dispatchEvent(new b.w.Event('input', {bubbles: true})); await tick();
     }
     try {
+        Object.defineProperty(b.w, 'innerWidth', {value: 800, configurable: true, writable: true});
         await b.start(); const sockets = b.sockets.length;
         await b.click('Telecoding');
         assert.match(b.text('telecoding-status'), /Local drafts only/);
-        assert.equal(b.button('Read all zones').disabled, true);
-        assert.equal(b.button('Write modified zones').disabled, true);
+        assert.equal(q('.st-title').textContent, 'ECU definition');
+        assert.equal(q('.app-header'), null);
         await upload(source);
         assert.match(b.text('telecoding-status'), /zero-filled local previews/);
-        const zoneButton = Array.from(b.w.document.querySelectorAll('.telecoding-zone-cell button'))[0];
-        zoneButton.click(); await tick();
-        const high = b.w.document.getElementById('telecoding-field-0');
-        high.checked = true; high.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
-        await b.click('Raw bytes');
-        assert.equal(b.w.document.getElementById('telecoding-raw').value, '0100000000000000');
-        await input('telecoding-raw', '80414243DEAD1180'); await b.click('Set local baseline');
-        await b.click('Back to fields');
-        const low = b.w.document.getElementById('telecoding-field-1');
-        assert.equal(low.checked, true); low.checked = false;
-        low.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
-        await b.click('Raw bytes');
-        assert.equal(b.w.document.getElementById('telecoding-raw').value, '82414243DEAD1180');
-        await input('telecoding-raw', 'NOT HEX'); await b.click('Apply draft');
+        // Narrow: ECU definition plus one entry per definition tab.
+        assert.deepEqual(Array.from(b.w.document.querySelectorAll('.st-item .st-ititle')).map(e => e.firstChild.textContent),
+            ['ECU definition', 'Comfort', 'Identity']);
+        await press(item('ECU definition'));
+        assert.equal(b.button('Read').disabled, true);
+        assert.equal(b.button('Write').disabled, true);
+        await back(); await press(item('Comfort')); await press(q('[data-zone="2100"]'));
+        assert.equal(q('.st-title').textContent, 'Demonstration options');
+        await press(q('#telecoding-field-0'));
+        assert.equal(q('#telecoding-field-0').getAttribute('aria-checked'), 'true');
+        assert.ok(q('[data-path="f0"]').className.indexOf('st-changed') !== -1);
+        await b.click('Edit');
+        assert.equal(raw(), '01 00 00 00 00 00 00 00');
+        await type('#telecoding-raw', '80414243DEAD1180'); await b.click('Set local baseline');
+        assert.equal(q('.st-title').textContent, 'Demonstration options');
+        assert.equal(q('#telecoding-field-1').getAttribute('aria-checked'), 'true'); // Active-low: bit clear means on.
+        await press(q('#telecoding-field-1'));
+        await b.click('Edit');
+        assert.equal(raw(), '82 41 42 43 DE AD 11 80');
+        await type('#telecoding-raw', 'NOT HEX'); await b.click('Apply draft');
         assert.match(b.text('telecoding-status'), /hexadecimal byte pairs/);
-        await b.click('Back to fields'); await b.click('Reset zone'); await b.click('Raw bytes');
-        assert.equal(b.w.document.getElementById('telecoding-raw').value, '80414243DEAD1180');
-        await input('telecoding-raw', '81414243DEAD1180'); await b.click('Apply draft');
-        await b.click('Definition'); await upload('{bad');
+        assert.match(q('[role="alert"]').textContent, /hexadecimal/);
+        await back(); await b.click('Reset'); await b.click('Edit');
+        assert.equal(raw(), '80 41 42 43 DE AD 11 80');
+        await back();
+        // Positioned choices and ASCII text edits keep neighbouring bits and bytes.
+        await b.click('Mode C');
+        await type('#telecoding-field-3', 'XY');
+        await b.click('Edit');
+        assert.equal(raw(), '88 58 59 00 DE AD 11 80');
+        await back();
+        await type('#telecoding-field-4', 'ABCDEF');
+        assert.match(q('[data-path="f4"] .st-bad').textContent, /exactly 2 bytes/);
+        assert.equal(b.button('1 edited').textContent, '1 edited');
+        // Find jumps to a setting in another zone and group.
+        await b.click('Find');
+        await type('.tc-find', 'identifier');
+        assert.match(b.text('telecoding-hits'), /1 match/);
+        await press(q('[data-path="hit0"]'));
+        assert.equal(q('.st-title').textContent, 'Object-style zone');
+        assert.ok(q('.tc-hit'));
+        await b.click('1 edited');
+        assert.ok(q('[data-path="z2100"]'));
+        await back(); await back(); await back();
+        await press(item('ECU definition'));
+        await upload('{bad');
         assert.match(b.text('telecoding-status'), /Definition not loaded/);
-        await upload(source); b.button('Keep current'); await b.click('Keep current');
+        await upload(source); await b.click('Keep current');
+        assert.match(b.text('telecoding-status'), /Kept the current draft/);
         await upload(source); await b.click('Replace draft');
         assert.match(b.text('telecoding-status'), /zero-filled local previews/);
-        await b.click('Definition');
+        assert.equal(b.w.document.querySelectorAll('.st-chip').length, 1); // Find only: no edits after replacing.
         b.w.FileReader = undefined;
-        await b.click('Zones');
-        await b.click('Definition');
-        assert.equal(b.w.document.getElementById('telecoding-file').disabled, true);
+        await press(item('ECU definition'));
+        assert.equal(q('#telecoding-file').disabled, true);
+        // Leaving with edits asks first; reopening starts empty.
+        b.w.FileReader = function () {};
+        await back(); await press(item('Comfort')); await press(q('[data-zone="2100"]'));
+        await press(q('#telecoding-field-0'));
+        await back(); await back(); await back();
+        await b.click('Discard and leave');
         assert.equal(b.sockets.length, sockets); assert.equal(b.reports.length, 0);
-        await b.click('Back to Home'); await b.click('Telecoding');
-        assert.match(b.w.document.querySelector('.telecoding-body').textContent, /No definition loaded/);
+        await b.click('Telecoding');
+        assert.match(q('.st-main').textContent, /No definition loaded/);
+    } finally { b.close(); }
+});
+
+test('Telecoding groups large definitions by tab and caps Find results', async () => {
+    const b = browser();
+    const zones = {};
+    for (let index = 0; index < 120; index += 1) {
+        zones[(0x2100 + index).toString(16).toUpperCase()] = {name: 'Telecoding_Fct_Z' + index, tab: ['a', 'b', 'c'][index % 3],
+            params: [{name: 'Option ' + index, byte: 0, mask: '00000001', form_type: 'checkbox'},
+                {name: 'Level ' + index, byte: 1, mask: '00001111', form_type: 'string', scale: 0.5, decimals: 1}]};
+    }
+    const definition = {name: 'Generated', protocol: 'uds', tx_id: '700', rx_id: '708', tabs: {a: 'Alpha', b: 'Beta', c: 'Gamma'}, zones};
+    const q = selector => b.w.document.querySelector(selector);
+    try {
+        Object.defineProperty(b.w, 'innerWidth', {value: 1280, configurable: true, writable: true});
+        await b.start(); await b.click('Telecoding');
+        const input = q('#telecoding-file');
+        Object.defineProperty(input, 'files', {configurable: true,
+            value: [new b.w.File([JSON.stringify(definition)], 'big.json', {type: 'application/json'})]});
+        input.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
+        // Wide: sidebar of groups next to the selected view.
+        assert.ok(q('.st-wide .st-side'));
+        assert.equal(b.w.document.querySelectorAll('.st-side .st-item').length, 4);
+        Array.from(b.w.document.querySelectorAll('.st-side .st-item')).find(e => /^Beta/.test(e.textContent)).click(); await tick();
+        assert.equal(b.w.document.querySelectorAll('[data-zone]').length, 40);
+        assert.match(q('[data-zone="2101"]').textContent, /Z1.*2 settings/);
+        q('[data-zone="2101"]').click(); await tick();
+        assert.equal(q('#telecoding-field-1').value, '0.0');
+        await b.click('+');
+        assert.equal(q('#telecoding-field-1').value, '0.5');
+        assert.equal(b.button('-').disabled, false);
+        await b.click('Find');
+        const find = q('.tc-find'); find.value = 'option'; find.dispatchEvent(new b.w.Event('input', {bubbles: true})); await tick();
+        assert.match(b.text('telecoding-hits'), /120 matches · showing 40/);
+        assert.equal(b.w.document.querySelectorAll('[data-path^="hit"]').length, 40);
     } finally { b.close(); }
 });
 
@@ -328,7 +403,7 @@ test('Telecoding validates definitions and preserves masks, offsets, tails and l
     assert.throws(() => m.editField(controls[4], draft, 'GG'));
     for (const value of ['A', '', '0xAA', 'ZZ']) { assert.throws(() => m.bytes(value)); }
     const bad = JSON.parse(source); bad.zones['2100'].params[0].mask = '00000000';
-    assert.throws(() => m.parseDefinition(JSON.stringify(bad)), /mask/);
+    assert.throws(() => m.parseDefinition(JSON.stringify(bad)), /mask/i);
     assert.throws(() => m.parseDefinition(source.replace('"byte": 0', '"byte": -1')), /offset/);
     assert.throws(() => m.parseDefinition('{"__proto__": {}}'), /property/);
     const states = m.initialZones(definition);

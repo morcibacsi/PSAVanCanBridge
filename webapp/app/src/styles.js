@@ -2,6 +2,7 @@
 // Absolute positioning keeps navigation visible without flexbox or sticky support.
 import setup from './setup/styles';
 import dashboard from './dashboard/styles';
+import telecoding from './telecoding/styles';
 
 export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     'background:#17212b;color:white;font:18px sans-serif;padding:8px;box-sizing:border-box;' +
@@ -40,43 +41,6 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     'line-height:1.35;border:1px solid #536a80;padding:8px;margin:8px 0 0;}' +
     '.nac-app .app-muted{font-size:14px;color:#c4d1dc;}' +
     '.nac-app .report-status{border-top:1px solid #536a80;padding-top:4px;}' +
-    '.nac-app .setup-shell>.app-header{height:40px;}' +
-    '.nac-app .setup-shell>.app-header button{min-height:36px;height:36px;font-size:16px;padding:4px 10px;margin:0;}' +
-    '.nac-app .setup-shell>main{top:46px;}' +
-    '.nac-app .telecoding-page{position:relative;height:100%;}' +
-    '.nac-app .telecoding-heading h1{display:inline-block;font-size:22px;margin:0 12px 0 0;}' +
-    '.nac-app .telecoding-heading span{font-size:14px;color:#ffd29e;}' +
-    '.nac-app .telecoding-page button,.nac-app .telecoding-page select{min-height:36px;height:36px;font-size:14px;margin:0;padding:4px;}' +
-    '.nac-app .telecoding-toolbar{position:absolute;top:30px;left:0;right:0;font-size:0;}' +
-    '.nac-app .telecoding-toolbar button{width:25%;}' +
-    '.nac-app .telecoding-body{position:absolute;top:68px;bottom:68px;left:0;right:0;overflow:hidden;font-size:16px;}' +
-    '.nac-app .telecoding-body input,.nac-app .telecoding-body textarea{font:16px sans-serif;height:36px;width:100%;box-sizing:border-box;padding:4px;}' +
-    '.nac-app .telecoding-definition p{font-size:14px;margin:4px 0;}' +
-    '.nac-app .telecoding-zone-cell{display:inline-block;vertical-align:top;height:60px;padding:0 6px 4px 0;box-sizing:border-box;}' +
-    '.nac-app .telecoding-zone-cell button{height:56px;width:100%;text-align:left;word-wrap:break-word;}' +
-    '.nac-app .telecoding-fields{position:absolute;top:20px;left:0;right:0;bottom:0;font-size:0;}' +
-    '.nac-app .telecoding-page .telecoding-zone-title{font-size:13px;line-height:18px;height:20px;min-height:20px;padding:0 4px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
-    '.nac-app .telecoding-field-cell{display:inline-block;vertical-align:top;height:72px;padding:0 8px 4px 0;box-sizing:border-box;font-size:14px;}' +
-    '.nac-app .telecoding-field{position:relative;}' +
-    '.nac-app .telecoding-field>label{height:30px;line-height:15px;overflow:hidden;margin:0 34px 2px 0;}' +
-    '.nac-app .telecoding-page .telecoding-help{position:absolute;right:0;top:0;width:30px;height:30px;min-height:30px;}' +
-    '.nac-app .telecoding-field .telecoding-toggle{height:36px;line-height:36px;margin:0;}' +
-    '.nac-app .telecoding-toggle input{width:26px;height:26px;vertical-align:middle;margin:0 8px 0 0;}' +
-    '.nac-app .telecoding-input{font-size:0;}' +
-    '.nac-app .telecoding-input input{width:80%;vertical-align:middle;}' +
-    '.nac-app .telecoding-input button{width:20%;}' +
-    '.nac-app .telecoding-raw{position:relative;height:100%;padding:24px 0 40px;box-sizing:border-box;}' +
-    '.nac-app .telecoding-raw>label{position:absolute;top:0;left:0;font-size:14px;}' +
-    '.nac-app .telecoding-raw textarea{height:100%;resize:none;overflow:hidden;font:14px monospace;}' +
-    '.nac-app .telecoding-raw>div{position:absolute;bottom:0;left:0;right:0;font-size:0;}' +
-    '.nac-app .telecoding-raw button{width:25%;}' +
-    '.nac-app .telecoding-details{white-space:pre-wrap;font-size:16px;line-height:22px;margin:0;}' +
-    '.nac-app .telecoding-controls{position:absolute;bottom:30px;left:0;right:0;font-size:0;}' +
-    '.nac-app .telecoding-controls button,.nac-app .telecoding-controls span{display:inline-block;width:20%;vertical-align:middle;}' +
-    '.nac-app .telecoding-controls span{font-size:14px;text-align:center;}' +
-    '.nac-app .telecoding-status{position:absolute;bottom:0;left:0;right:0;height:28px;}' +
-    '.nac-app .telecoding-status>span{position:absolute;top:0;left:0;right:90px;font-size:13px;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}' +
-    '.nac-app .telecoding-status button{position:absolute;right:0;top:0;min-height:28px;height:28px;width:80px;}' +
     '.nac-app .tap-panel{position:relative;width:100%;height:100%;}' +
     '.nac-app .tap-body{position:absolute;top:0;left:0;right:0;bottom:0;overflow:hidden;}' +
     '.nac-app .tap-paged>.tap-body{bottom:48px;}' +
@@ -87,4 +51,4 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     '.nac-app .tap-compact>.tap-controls{left:auto;top:0;width:104px;}' +
     '.nac-app .tap-choice{display:inline-block;width:100%;vertical-align:middle;}' +
     '.nac-app .tap-choice>button{width:15%;padding:4px;margin:0;}' +
-    '.nac-app .tap-choice>select{width:70%;margin:0;}' + setup + dashboard;
+    '.nac-app .tap-choice>select{width:70%;margin:0;}' + setup + dashboard + telecoding;

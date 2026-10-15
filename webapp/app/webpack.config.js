@@ -26,9 +26,9 @@ module.exports = {
     resolve: {
         extensions: ['.js', '.jsx'],
         alias: {
-            'react$': 'preact/compat',
-            'react-dom$': 'preact/compat',
-            'react/jsx-runtime$': 'preact/jsx-runtime'
+            // Hooks and render from Preact core (src/react.js), not preact/compat.
+            'react$': path.join(__dirname, 'src/react.js'),
+            'react-dom$': path.join(__dirname, 'src/react.js')
         }
     },
     module: {

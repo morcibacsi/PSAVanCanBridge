@@ -20,11 +20,15 @@ export default function App({platform}) {
         // Setup owns the whole screen: its own top bar, back handling and scrolling.
         return <div className="app-shell"><SetupPage bridge={bridge} onExit={home} /></div>;
     }
+    // Setup, Dashboard and Telecoding own the whole screen: top bar, back handling and scrolling.
     if (page === 'dashboard') {
         return <div className="app-shell"><DashboardPage onExit={home} /></div>;
     }
+    if (page === 'telecoding') {
+        return <div className="app-shell"><TelecodingPage onExit={home} /></div>;
+    }
     return (
-        <div className={'app-shell' + (page === 'telecoding' ? ' setup-shell' : '')}>
+        <div className="app-shell">
             <header className="app-header">
                 <span className="app-badge">{platform.preview ? 'NAC TOOLS · PC PREVIEW' : 'NAC TOOLS'}</span>
                 {page !== 'home' && <button type="button" onClick={home} disabled={reloading}>Back to Home</button>}
@@ -35,7 +39,6 @@ export default function App({platform}) {
                     {page === 'reload' && <ReloadPage platform={platform} onBusy={setReloading} />}
                     {page === 'diagnostics' && <DiagnosticsPage platform={platform} />}
                     {page === 'carStatus' && <CarStatusPage />}
-                    {page === 'telecoding' && <TelecodingPage />}
                 </TapPanel>
             </main>
         </div>
