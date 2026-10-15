@@ -1,6 +1,12 @@
 # NAC Preact app
 
-Home, Car status, Reload app and Diagnostics are Preact components written in JSX with familiar React imports. The calibration page receives an ES5 bootloader over WebSocket, then downloads one bundled app over WebSocket. All device traffic uses WebSocket, including reports; no XHR or external HTTP assets are needed.
+**Setup** on Home opens the NAC adaptation of the firmware setup page. This first version edits clearly labelled sample settings; device commands are deferred. See [Setup implementation and command inventory](SETUP_PAGE.md).
+
+**Dashboard** adapts the firmware dashboard with metrics, trips, doors/parking, lights, alerts and fuel history. It displays explicitly labelled synthetic sample data; live reads and history deletion remain deferred. See [Dashboard implementation and request inventory](DASHBOARD_PAGE.md).
+
+**Telecoding** loads an ECU definition through a local PC JSON file picker and provides an offline byte/field editor. Read/write actions and the definition catalogue are deferred. Try [demo-ecu.json](app/fixtures/demo-ecu.json); see [Telecoding behavior and file format](TELECODING_PAGE.md).
+
+Home, Telecoding, Dashboard, Setup, Car status, Reload app and Diagnostics are Preact components written in JSX with familiar React imports. The calibration page receives an ES5 bootloader over WebSocket, then downloads one bundled app over WebSocket. All device traffic uses WebSocket, including reports; no XHR or external HTTP assets are needed.
 
 Read [NAC development notes](NAC_DEVELOPMENT_NOTES.md) for browser generations, app viewport sizes, virtual keyboard behavior, firmware differences and vehicle themes before starting device experiments.
 
@@ -20,6 +26,8 @@ The bootloader derives the bundle/report endpoint from the startup WebSocket, in
 
 ## Develop
 
+Open the root [index.html](index.html) directly in a PC browser to validate the full app without the PowerShell server. It loads the checked-in bundle and starts at Home, with Telecoding, Dashboard, Setup, Car status, Diagnostics and Reload app available. The header identifies PC PREVIEW. Native APIs are not mocked: Car status shows Not exposed in ordinary PC browsers. Diagnostics displays collected output but reports are not uploaded or marked saved. Reload app refreshes the local HTML page after a rebuild. Use browser device emulation to check 800 × 363, 1280 × 582 and 1280 × 620. This preview checks UI behavior; it does not validate NAC native APIs or WebSocket transport.
+
 Open `carstate.html` directly from disk to display only Car status from `app/dist/app.js`, with no bootloader, Home navigation or mock APIs. It needs no PowerShell server. Tap Refresh status to read native APIs when they are available in the browser context; an ordinary PC browser shows Not exposed. This local testing entry loads the adjacent bundle using a script tag; NAC calibration continues to load through WebSocket. Rebuild the bundle after source changes and reload the HTML page.
 
 ```powershell
@@ -32,7 +40,7 @@ npm.cmd test
 
 The app is in `app/src/App.jsx`, with pages under `app/src/pages/`. Navigation is component state. Styles are embedded. `app/src/platform.js` handles reports; `app/src/diagnostics.js` collects diagnostics.
 
-The layout adapts to the NAC app viewports (800 × 363, 1280 × 582 and 1280 × 620) through percentage-width inline-block columns, wrapping controls and a bounded scrolling content area. Navigation stays above the scrolling area. Columns wrap when their minimum readable widths no longer fit. There are no JavaScript resolution checks, flex/grid layouts or media-query dependencies. Report status appears before potentially long output so it stays easy to find. Verify touch scrolling on NAC as well as the PC layout.
+The layout adapts to the NAC app viewports (800 × 363, 1280 × 582 and 1280 × 620) through percentage-width inline-block columns and wrapping controls. The target screen supports taps, not swipe scrolling: overflowing pages have fixed Page up/Page down buttons, Setup groups complete setting cards into pages sized from the available space, and dropdowns have Previous/Next option buttons. JSON text has explicit line-paging controls. Viewport pages overlap so controls remain reachable. Navigation stays visible; no draggable scrollbars or swipe gestures are required. Setup uses 36-pixel controls and a conservative media query for a section sidebar on larger screens, with a section picker on compact screens. Field definitions and state are shared, with no device-specific layout copies or flex/grid layouts. Verify every control and result using taps alone on NAC.
 
 ## Loading and reports
 

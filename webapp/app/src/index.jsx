@@ -4,6 +4,7 @@ import App from './App';
 import CarStatusPage from './pages/CarStatusPage';
 import {createPlatform} from './platform';
 import css from './styles';
+import TapPanel from './components/TapPanel';
 
 function mountContent(container, content, cleanup) {
     function dispose() {
@@ -29,7 +30,20 @@ export function mount(container, boot) {
 export function mountCarStatus(container) {
     return mountContent(container, (
         <div className="app-shell">
-            <main className="page-only"><CarStatusPage /></main>
+            <main className="page-only"><TapPanel><CarStatusPage /></TapPanel></main>
         </div>
     ));
+}
+
+// Local HTML preview of the full app. Native APIs are not mocked.
+export function mountPreview(container) {
+    const platform = {
+        preview: true,
+        reload: function () { window.location.reload(); },
+        sendReport: function (kind, text, files, callback) {
+            callback(new Error('Local preview: report displayed only; no server upload.'));
+            return function () {};
+        }
+    };
+    return mountContent(container, <App platform={platform} />);
 }

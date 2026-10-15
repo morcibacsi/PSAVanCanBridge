@@ -1,6 +1,7 @@
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {bridgeNames, collectBrowserDetails, collectBridgeReport, collectDeviceInfo,
     collectBridgeSnapshot, collectCapabilities, collectWrapperExport} from '../diagnostics';
+import TapChoice from '../components/TapChoice';
 
 export default function DiagnosticsPage({platform}) {
     const [selected, setSelected] = useState('Device');
@@ -41,10 +42,9 @@ export default function DiagnosticsPage({platform}) {
                     <div className="app-panel">
                         <label>
                             Native bridge
-                            <select aria-label="Native bridge" value={selected} disabled={sending}
-                                onChange={event => { setSelected(event.target.value); inspect(event.target.value); }}>
-                                {bridgeNames.map(name => <option key={name} value={name}>{name}</option>)}
-                            </select>
+                            <TapChoice label="Native bridge" value={selected} disabled={sending}
+                                options={bridgeNames.map(name => ({value: name, label: name}))}
+                                onChange={name => { setSelected(name); inspect(name); }} />
                         </label>
                         <div>
                             <button type="button" onClick={() => inspect(selected)} disabled={sending}>Inspect</button>

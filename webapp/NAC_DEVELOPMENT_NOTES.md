@@ -32,7 +32,7 @@ The documented NAC dimensions are the area available to the app, not the entire 
 
 Use all three as layout test sizes, especially the shallow 363-pixel SD viewport. Do not assume an 800 × 480 app area or require fullscreen access. Inspect the actual viewport on the device rather than selecting a fixed size based only on the vehicle brand.
 
-Keep the Home/back controls reachable, let action rows wrap, and allow long diagnostics to scroll. Use large touch targets and readable labels. Test with touch, including scrolling and select controls; hover-dependent interactions are a poor fit for the capacitive touchscreen. These are layout recommendations, not additional documented browser guarantees.
+The project owner reports that the target NAC touchscreen supports taps but not swipe scrolling. Keep Home/back controls reachable and provide explicit Page up/Page down buttons for every overflowing content area. Setup groups related settings into whole-card pages sized from the available area. Compact screens use a section picker; larger screens show a sidebar through conservative CSS media queries. The field definitions and draft state are shared. Setup controls are 36 pixels high; verify their touch usability on NAC. Long diagnostic output uses overlapping viewport pages. No gesture is required. Long option lists also have Previous/Next buttons, and JSON text has line-paging buttons. Test all controls using taps alone, including reaching the final setting and final report line. Do not infer swipe support from the documentation's description of a capacitive touchscreen.
 
 ## Virtual keyboard and firmware differences
 

@@ -8,12 +8,19 @@ This repository contains a Preact NAC diagnostics app and an ES5 WebSocket bootl
 - `app/src/`: JSX Home, Car status, Reload app and Diagnostics pages, embedded CSS and report transport.
 - `app/dist/app.js`: checked-in ES5 build served through `app-bundle`.
 - `carstate.html`: local testing entry that loads the bundle directly and renders only Car status, without mocks.
+- `index.html`: local full-app PC preview with no server requirement or native mocks.
 - `http-sys-websocket-app-server.ps1`: Windows HTTP.sys listener and report saving.
 - `README.md` and `PORT80_HEX_APP.md`: development and device setup.
 - `NAC_DEVELOPMENT_NOTES.md`: self-contained system reference and device experiment guidance.
+- `SETUP_PAGE.md`: sample Setup editor behavior and firmware request inventory for later WebSocket integration.
+- `DASHBOARD_PAGE.md`: sample Dashboard behavior, ES5 bitfield decoding and deferred read/delete operations.
+- `TELECODING_PAGE.md`: offline definition/byte editor, PC JSON picker and deferred ECU transport.
+- `data/`: user-provided firmware reference pages and fixtures, exposed separately through IIS; do not load their scripts/styles directly on NAC.
 - `_webportal-nac-reference/`: local WebPortal v1 native API documentation; start with its `README.md` domain index.
 
 Read `app/AGENTS.md` before editing the app. Install dependencies with `npm.cmd ci`; run `npm.cmd run build` after JSX edits. `npm.cmd run watch` rebuilds without a development server. Keep the generated bundle in sync with source. The committed build can be served without Node or package installation.
+
+Setup is currently a user-requested sample draft editor. Keep the sample label and disabled device actions explicit. Do not connect firmware GET/POST commands, add polling or proxy IIS requests until the command protocol is agreed. Its schema/sample is adapted under `app/src/setup/`, not fetched from `data/` at runtime. Preserve draft types, hidden/unknown values and protocol visibility rules; keep passwords out of logs and stored browser state.
 
 Run the server from this directory in an elevated PowerShell window:
 
@@ -33,6 +40,8 @@ XHR does not work on NAC. Every browser network request must use WebSocket. Do n
 
 The user-authorized local testing exception is `carstate.html`, which uses a relative script tag for the adjacent bundle and calls `NacApplication.mountCarStatus(container)`. It needs no server or WebSocket and does not change the NAC calibration loading path.
 
+The root `index.html` is also a local testing entry: it calls `NacApplication.mountPreview(container)` to render the full app without a server. Its transport adapter displays an explicit error instead of uploading reports, and reload refreshes the HTML page. Do not fake save acknowledgements or native readings. These script-tag exceptions do not apply to NAC calibration.
+
 Preserve the exact calibration URL in `PORT80_HEX_APP.md`. Startup receives executable `bootloader.js`; the loader retrieves a JSON `app-bundle` envelope through a short-lived socket. The app exposes `NacApplication.mount(container, boot)` returning cleanup. Render synchronously into the detached container before replacing the app. Pages are Preact components; use component state for these Home/back flows and keep the bootloader focused on bundle loading and replacement.
 
 Derive the endpoint from the startup WebSocket's `url`; do not hardcode a fallback host in the loader. Direct eval in the regular startup message handler preserves the socket receiver as `this`. Keep that invocation contract and test custom hosts, ports, paths and secure WebSocket URLs. The documented calibration URL remains the default setup.
@@ -40,6 +49,8 @@ Derive the endpoint from the startup WebSocket's `url`; do not hardcode a fallba
 The server serves only the fixed `app/dist/app.js` build output for `?resource=app-bundle`; no resource manifest is needed. Keep the exact resource identifier check, link rejection and payload limits. Requests must never select filesystem paths.
 
 Use block/inline-block CSS, simple scoped selectors, wrapping text and touch-friendly buttons. Avoid flexbox, grid, CSS variables and modern selectors. PC tests do not prove NAC compatibility.
+
+The target touchscreen supports taps but not swipe scrolling. Design complete logical views for SD first: Setup groups settings into complete cards, measures available space for whole-card pagination and uses a section sidebar on larger screens. Compact screens use a section picker. Share field definitions and draft state across layouts; use conservative media queries and 36-pixel Setup controls, with separate help/message views. Avoid nested viewport paging for forms. Long diagnostic output can use `TapPanel`; long option lists use `TapChoice`. Do not add gesture-dependent scrolling, draggable scrollbars or hidden unreachable controls. Text editors need explicit line paging too. Verify all content is reachable with taps at 800 × 363, including final items.
 
 ## Validation
 

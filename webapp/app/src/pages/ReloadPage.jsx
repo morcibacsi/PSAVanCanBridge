@@ -21,9 +21,10 @@ export default function ReloadPage({platform, onBusy}) {
         <section aria-label="Reload app page">
             <h1>Reload app</h1>
             <div className="app-panel">
-                <p>The current app stays available until the replacement is ready. Successful reload returns to Home.</p>
+                <p>{platform.preview ? 'Rebuild the bundle, then reload this local page. Unsaved drafts will be discarded.' :
+                    'The current app stays available until the replacement is ready. Successful reload returns to Home.'}</p>
                 <button type="button" onClick={reload} disabled={busy}>
-                    {busy ? 'Loading...' : (failed ? 'Retry reload' : 'Load latest app')}
+                    {busy ? 'Loading...' : (failed ? 'Retry reload' : (platform.preview ? 'Reload local app' : 'Load latest app'))}
                 </button>
                 <p role="status" aria-live="polite" data-testid="reload-status">{status}</p>
             </div>
