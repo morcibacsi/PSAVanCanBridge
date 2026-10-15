@@ -940,6 +940,98 @@ test('Car status reads only the selected APIs on refresh and keeps values on the
     } finally { b.close(); }
 });
 
+test('Multimedia reads only the documented Media and Radio getters and keeps values on the device', async () => {
+    const b = browser();
+    const calls = [];
+    const media = {GetMediaState: 2, GetTypeName: 3, GetTrackName: ' Demo track ', GetArtistName: 'Demo artist',
+        GetAlbumName: '', GetFolderName: 'Music', GetCurrentTrack: 3, GetTotalTracks: 12};
+    const radio = {GetBand: 'FM', GetFrequency: 89850, GetPreset: 2, PSName: 'DEMO FM', Text: 'Demo radio text',
+        RDS: true, TA: false, PTY: 10};
+    function bridge(name, values) {
+        const result = {};
+        Object.keys(values).forEach(method => {
+            result[method] = function () {
+                assert.equal(this, result);
+                calls.push(name + '.' + method);
+                if (values[method] instanceof Error) { throw values[method]; }
+                return values[method];
+            };
+        });
+        return result;
+    }
+    b.w.Media = bridge('Media', media);
+    b.w.Media.Audio = {configure() { throw new Error('Unrequested audio routing'); }};
+    b.w.Radio = bridge('Radio', radio);
+    const q = selector => b.w.document.querySelector(selector);
+    try {
+        await b.start();
+        assert.equal(calls.length, 0); // Nothing is read while the app mounts.
+        const sockets = b.sockets.length;
+        await b.click('Multimedia');
+        await until(() => calls.length === 16, 'first read'); // Effects run after paint.
+        await tick();
+        assert.match(b.text('mm-status'), /Read at .*Active source: Media/);
+        assert.match(b.text('mm-now'), /Bluetooth streaming.*Playing.*Demo track.*Demo artist.*Music.*Track 3 of 12/);
+        assert.ok(q('.mm-play'));
+        assert.equal(b.text('mm-album'), 'Empty');
+        assert.equal(b.text('mm-number'), '3');
+        await b.click('Radio');
+        assert.match(b.text('mm-now'), /FM.*Preset 2.*RDS.*PTY 10.*89\.85 MHz.*DEMO FM.*Demo radio text/);
+        assert.doesNotMatch(b.text('mm-now'), /TA/);
+        assert.equal(b.text('mm-ta'), 'No');
+        assert.equal(calls.length, 16); // Switching the view does not read again.
+        // The tuner as the active media source selects Radio; failures stay isolated.
+        media.GetTypeName = 11; media.GetTrackName = new Error('Native failure'); media.GetCurrentTrack = -1;
+        radio.GetBand = 'MW'; radio.GetFrequency = 1008; radio.PTY = false;
+        b.w.Radio.GetPreset = undefined;
+        b.w.document.querySelector('.st-back').click(); await tick(); await b.click('Multimedia');
+        await until(() => calls.length === 31, 'second read'); await tick();
+        assert.match(b.text('mm-status'), /Active source: Radio/);
+        assert.match(b.text('mm-now'), /1008 kHz/);
+        assert.equal(b.text('mm-preset'), 'Not exposed');
+        await b.click('Media');
+        assert.equal(b.text('mm-track'), 'Read failed');
+        assert.equal(b.text('mm-number'), 'Invalid response');
+        assert.match(b.text('mm-now'), /No track information/);
+        const before = calls.length;
+        await b.click('Refresh');
+        assert.equal(calls.length, before + 15);
+        // Live re-reads while open and stops when the page closes.
+        q('[aria-label="Live update"]').click(); await tick();
+        assert.match(b.text('mm-status'), /Live every 3 s/);
+        await new Promise(resolve => setTimeout(resolve, 3500));
+        assert.ok(calls.length >= before + 30);
+        q('.st-back').click(); await tick();
+        const closed = calls.length;
+        await new Promise(resolve => setTimeout(resolve, 3200));
+        assert.equal(calls.length, closed);
+        assert.ok(calls.every(call => /^(Media\.(Get\w+)|Radio\.(GetBand|GetFrequency|GetPreset|PSName|Text|RDS|TA|PTY))$/.test(call)));
+        assert.equal(b.sockets.length, sockets);
+        assert.equal(b.reports.length, 0);
+    } finally { b.close(); }
+});
+
+test('Multimedia formats frequencies by band and reports missing bridges', () => {
+    const filename = path.join(__dirname, 'src/multimedia/model.js');
+    const transformed = require('@babel/core').transformSync(fs.readFileSync(filename, 'utf8'), {
+        presets: [['@babel/preset-env', {targets: {ie: '9'}, modules: 'commonjs'}]], filename
+    }).code;
+    const model = {exports: {}};
+    const window = {};
+    require('node:vm').runInNewContext(transformed, {exports: model.exports, window});
+    const m = model.exports;
+    assert.equal(m.frequency(87500, 'FM'), '87.5 MHz');
+    assert.equal(m.frequency(107950, 'FM HD'), '107.95 MHz');
+    assert.equal(m.frequency(198, 'LW'), '198 kHz');
+    assert.equal(m.frequency(12, 'DaB+'), 'Channel 12');
+    assert.equal(m.frequency(-1, 'FM'), null);
+    const empty = m.readMultimedia();
+    assert.equal(empty.source, 'media');
+    assert.equal(empty.media.state.value, 'Not exposed');
+    assert.equal(empty.radio.rds.value, 'Not exposed');
+    assert.equal(empty.progress, null);
+});
+
 test('Car status isolates absent, failing and invalid APIs without displaying misleading zeros', async () => {
     const b = browser();
     b.w.Car = {GetFuelLevel: () => null, GetBatteryLevel: () => 101,

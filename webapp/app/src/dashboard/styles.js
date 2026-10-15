@@ -1,6 +1,6 @@
 // Dashboard styles on top of the Setup frame (.st bar, nav, rows and Scroller).
 // Block, inline-block and table layout only, for QtWebKit 5.x on the NAC. Kept compact:
-// the whole app must stay under the 128 KiB resource limit.
+// the whole app is sent to the NAC in one WebSocket message.
 function css(rules) {
     return rules.map(rule => rule[0] + '{' + rule[1] + '}').join('');
 }

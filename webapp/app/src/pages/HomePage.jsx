@@ -31,6 +31,12 @@ export default function HomePage({open}) {
                 </div>
                 <div className="home-tool">
                     <div className="app-panel">
+                        <button type="button" onClick={() => open('multimedia')}>Multimedia</button>
+                        <p>Now playing: media or radio.</p>
+                    </div>
+                </div>
+                <div className="home-tool">
+                    <div className="app-panel">
                         <button type="button" onClick={() => open('carStatus')}>Car status</button>
                         <p>Fuel, range, mileage and VIN.</p>
                     </div>

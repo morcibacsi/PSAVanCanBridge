@@ -55,7 +55,7 @@ The [local API reference](_webportal-nac-reference/README.md) provides a domain 
 
 Theme IDs are brand-dependent. For example, the documentation associates ID `0` with blue for Peugeot, orange for Citroën, gold for DS, and red/grey for Opel/Vauxhall. Do not interpret a numeric theme ID without its brand context or rely on color alone to convey state.
 
-The documentation names `Device.GetHMITheme()` as the theme lookup API. Its mention here is reference information: the current app does not call it, and documentation does not prove it is exposed in this calibration page. Follow the repository's native-call restrictions when extending features. Diagnostics invokes only `GetCarBrand`, `GetHardwareRelease` and `GetSoftwareRelease`; the Car status example additionally reads the seven documented getters listed in [the app guide](README.md), on manual refresh. Enumeration and wrapper-source inspection do not authorize invoking other methods.
+The documentation names `Device.GetHMITheme()` as the theme lookup API. Its mention here is reference information: the current app does not call it, and documentation does not prove it is exposed in this calibration page. Follow the repository's native-call restrictions when extending features. Diagnostics invokes only `GetCarBrand`, `GetHardwareRelease` and `GetSoftwareRelease`; the Car status example additionally reads the seven documented getters listed in [the app guide](README.md), on manual refresh. The Multimedia page reads sixteen documented Media and Radio getters ([MULTIMEDIA_PAGE.md](MULTIMEDIA_PAGE.md)). Enumeration and wrapper-source inspection do not authorize invoking other methods.
 
 ## Transport and a repeatable experiment
 

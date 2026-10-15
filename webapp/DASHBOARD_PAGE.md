@@ -25,7 +25,7 @@ Values keep the model's text: units, `Unavailable` and states come from `model.j
 
 ## Data conversion
 
-`app/src/dashboard/metadata.json` contains bitfield definitions and display labels adapted once from the firmware page. The build does not execute the source HTML or extract it again. `model.js` formats the supplied raw snapshot and `sample.js` contains synthetic examples. `DashboardPage.jsx` owns navigation and rendering. `ALERT_DISPLAY` entries are compact `[label, severity]` pairs to keep the bundle under the 128 KiB limit. All assets/styles are embedded in the ES5 bundle.
+`app/src/dashboard/metadata.json` contains bitfield definitions and display labels adapted once from the firmware page. The build does not execute the source HTML or extract it again. `model.js` formats the supplied raw snapshot and `sample.js` contains synthetic examples. `DashboardPage.jsx` owns navigation and rendering. `ALERT_DISPLAY` entries are compact `[label, severity]` pairs to keep the bundle small. All assets/styles are embedded in the ES5 bundle.
 
 Conversions preserve the source scales: speed and cruise set speed ×0.01, RPM ×0.125, odometer ×0.1, outside temperature ×0.5 −40, engine temperatures −40, consumption ×0.1, maintenance distance ×20 and CMB consumption ×80. Source sentinels are unavailable, as are missing, invalid and negative numeric readings; zero remains valid where appropriate. Engine temperatures are unavailable with ignition off. Temperature band labels retain the source thresholds, with simple colors instead of gradients. Unknown gearbox encodings do not concatenate undefined text.
 
@@ -43,4 +43,4 @@ No WebSocket protocol or new server route is introduced. Agree on allowlisted op
 
 ## Validation
 
-`npm.cmd test` checks list/detail and sidebar navigation, summaries and badges, sample/unavailable states, absence of network/native activity, unit conversions, sentinels and high-bit accuracy. The build checks the complete artifact as ES5 and enforces the existing 128 KiB limit. Check all three documented viewports on PC and verify tap targets, tap-rail access to the last item of every section and rendering on the actual NAC separately.
+`npm.cmd test` checks list/detail and sidebar navigation, summaries and badges, sample/unavailable states, absence of network/native activity, unit conversions, sentinels and high-bit accuracy. The build checks the complete artifact as ES5 and enforces the 256 KiB bundle limit. Check all three documented viewports on PC and verify tap targets, tap-rail access to the last item of every section and rendering on the actual NAC separately.

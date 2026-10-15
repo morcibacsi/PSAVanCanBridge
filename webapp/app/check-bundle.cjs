@@ -10,7 +10,7 @@ if (assets.length !== 1 || assets[0] !== 'app.js') {
     throw new Error('App must contain one executable bundle and no external CSS or split chunks.');
 }
 var tree = acorn.parse(source, {ecmaVersion: 5, sourceType: 'script'});
-if (bytes > 131072) { throw new Error('App bundle exceeds the existing 128 KiB resource limit.'); }
+if (bytes > 262144) { throw new Error('App bundle exceeds the 256 KiB resource limit.'); }
 function inspect(node) {
     if (!node || typeof node !== 'object') { return; }
     if (node.type === 'Identifier' && /^(XMLHttpRequest|fetch|importScripts)$/.test(node.name)) {

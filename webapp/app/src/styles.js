@@ -3,6 +3,7 @@
 import setup from './setup/styles';
 import dashboard from './dashboard/styles';
 import telecoding from './telecoding/styles';
+import multimedia from './multimedia/styles';
 
 export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     'background:#17212b;color:white;font:18px sans-serif;padding:8px;box-sizing:border-box;' +
@@ -51,4 +52,4 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     '.nac-app .tap-compact>.tap-controls{left:auto;top:0;width:104px;}' +
     '.nac-app .tap-choice{display:inline-block;width:100%;vertical-align:middle;}' +
     '.nac-app .tap-choice>button{width:15%;padding:4px;margin:0;}' +
-    '.nac-app .tap-choice>select{width:70%;margin:0;}' + setup + dashboard + telecoding;
+    '.nac-app .tap-choice>select{width:70%;margin:0;}' + setup + dashboard + telecoding + multimedia;

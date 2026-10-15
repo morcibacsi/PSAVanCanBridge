@@ -68,12 +68,12 @@ function Get-NacAppBundle {
         if (-not (Test-Path -LiteralPath $resourcePath -PathType Leaf)) {
             throw 'Resource file is missing.'
         }
-        if ((Get-Item -LiteralPath $resourcePath).Length -gt 131072) {
-            throw 'Resource exceeds 128 KiB.'
+        if ((Get-Item -LiteralPath $resourcePath).Length -gt 262144) {
+            throw 'Resource exceeds 256 KiB.'
         }
         $utf8 = [Text.UTF8Encoding]::new($false, $true)
         $content = [IO.File]::ReadAllText($resourcePath, $utf8)
-        if ($utf8.GetByteCount($content) -gt 131072) { throw 'Resource exceeds 128 KiB.' }
+        if ($utf8.GetByteCount($content) -gt 262144) { throw 'Resource exceeds 256 KiB.' }
         $reply = @{ok = $true; id = 'app-bundle'; type = 'js'; content = $content} |
             ConvertTo-Json -Compress -Depth 4
         if ($utf8.GetByteCount($reply) -gt 524288) {

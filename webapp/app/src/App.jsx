@@ -6,6 +6,7 @@ import CarStatusPage from './pages/CarStatusPage';
 import SetupPage from './pages/SetupPage';
 import DashboardPage from './pages/DashboardPage';
 import TelecodingPage from './pages/TelecodingPage';
+import MultimediaPage from './pages/MultimediaPage';
 import TapPanel from './components/TapPanel';
 import {createDemoBridge} from './setup/bridge';
 
@@ -20,12 +21,15 @@ export default function App({platform}) {
         // Setup owns the whole screen: its own top bar, back handling and scrolling.
         return <div className="app-shell"><SetupPage bridge={bridge} onExit={home} /></div>;
     }
-    // Setup, Dashboard and Telecoding own the whole screen: top bar, back handling and scrolling.
+    // Setup, Dashboard, Telecoding and Multimedia own the whole screen: top bar, back handling and scrolling.
     if (page === 'dashboard') {
         return <div className="app-shell"><DashboardPage onExit={home} /></div>;
     }
     if (page === 'telecoding') {
         return <div className="app-shell"><TelecodingPage onExit={home} /></div>;
+    }
+    if (page === 'multimedia') {
+        return <div className="app-shell"><MultimediaPage onExit={home} /></div>;
     }
     return (
         <div className="app-shell">

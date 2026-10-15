@@ -6,7 +6,7 @@
 
 **Telecoding** loads an ECU definition through a local PC JSON file picker and provides an offline byte/field editor. Read/write actions and the definition catalogue are deferred. Try [demo-ecu.json](app/fixtures/demo-ecu.json); see [Telecoding behavior and file format](TELECODING_PAGE.md).
 
-Home, Telecoding, Dashboard, Setup, Car status, Reload app and Diagnostics are Preact components written in JSX with familiar React imports. The calibration page receives an ES5 bootloader over WebSocket, then downloads one bundled app over WebSocket. All device traffic uses WebSocket, including reports; no XHR or external HTTP assets are needed.
+Home, Telecoding, Dashboard, Setup, Multimedia, Car status, Reload app and Diagnostics are Preact components written in JSX with familiar React imports. The calibration page receives an ES5 bootloader over WebSocket, then downloads one bundled app over WebSocket. All device traffic uses WebSocket, including reports; no XHR or external HTTP assets are needed.
 
 Read [NAC development notes](NAC_DEVELOPMENT_NOTES.md) for browser generations, app viewport sizes, virtual keyboard behavior, firmware differences and vehicle themes before starting device experiments.
 
@@ -36,13 +36,15 @@ npm.cmd run build
 npm.cmd test
 ```
 
-`npm.cmd run watch` rebuilds on source edits. The build compiles JSX to Preact `h()` and uses Babel loose mode (never spread Sets, strings or NodeLists) and Preact core hooks instead of `preact/compat` (`app/src/react.js`) to stay below the size limit. After a successful build, use Reload app; the listener reads the bundle from disk without restarting. Keep `app/dist/app.js` committed alongside source. The build checks for one ES5 script below the 128 KiB resource limit.
+`npm.cmd run watch` rebuilds on source edits. The build compiles JSX to Preact `h()` and uses Babel loose mode (never spread Sets, strings or NodeLists) and Preact core hooks instead of `preact/compat` (`app/src/react.js`) to stay below the size limit. After a successful build, use Reload app; the listener reads the bundle from disk without restarting. Keep `app/dist/app.js` committed alongside source. The build checks for one ES5 script below the 256 KiB resource limit, which the server enforces too (raised from 128 KiB when Multimedia was added; reports keep their 128 KiB limit).
 
 The app is in `app/src/App.jsx`, with pages under `app/src/pages/`. Navigation is component state. Styles are embedded. `app/src/platform.js` handles reports; `app/src/diagnostics.js` collects diagnostics.
 
 The layout adapts to the NAC app viewports (800 × 363, 1280 × 582 and 1280 × 620) through percentage-width inline-block columns and wrapping controls. The target screen supports taps, not swipe scrolling: overflowing pages have fixed Page up/Page down buttons, Setup views scroll natively with a tall up/down tap rail when they overflow, and dropdowns have Previous/Next option buttons or a full-view option picker. JSON text has explicit line-paging controls. Viewport pages overlap so controls remain reachable. Navigation stays visible; no draggable scrollbars or swipe gestures are required. Setup uses 44-pixel controls, a section sidebar on screens at least 900 px wide and a section list on narrower ones. Field definitions and state are shared, with no device-specific layout copies or flex/grid layouts. Verify every control and result using taps alone on NAC.
 
 ## Loading and reports
+
+**Multimedia** shows what is playing from the native Media or Radio API: track, artist, album, folder, source, state and track position, or band, frequency, preset, station name, radio text and RDS/TA/PTY. It reads when opened, on **Refresh**, and every 3 s only while **Live** is on. See [Multimedia page](MULTIMEDIA_PAGE.md).
 
 **Car status** is a read-only native API example. Tap **Refresh status** to read fuel/battery percentages, fuel/battery range, mileage, VIN and the preferred display distance unit. Readings remain on the device; there is no polling or report upload. Missing APIs show **Not exposed**, exceptions show **Read failed**, and values outside their expected contract show **Invalid response**. Zero is displayed only when returned as a valid reading. Range and mileage remain labelled km even when the preferred display unit is miles.
 

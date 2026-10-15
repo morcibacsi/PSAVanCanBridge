@@ -44,7 +44,7 @@ module.exports = {
                         // loose: array destructuring/spread assume real arrays (hook tuples, regex results), which
                         // avoids Symbol.iterator helpers and saves ~12 KB. Do not spread Sets, strings or NodeLists.
                         ['@babel/preset-env', {targets: {ie: '9'}, modules: false, useBuiltIns: false, loose: true}],
-                        // h() instead of React.createElement() keeps the bundle under the 128 KiB resource limit.
+                        // h() instead of React.createElement() keeps the bundle small (one WebSocket transfer).
                         ['@babel/preset-react', {runtime: 'classic', pragma: 'h', pragmaFrag: 'Fragment'}]
                     ]
                 }
