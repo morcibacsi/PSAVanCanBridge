@@ -52,6 +52,7 @@ export function createPlatform(boot) {
     }
 
     return {
+        endpoint: boot.endpoint,
         sendReport: sendReport,
         reload: function (callback) {
             boot.reload(function (error) { if (!disposed) { callback(error); } });

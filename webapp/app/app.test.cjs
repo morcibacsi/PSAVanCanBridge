@@ -58,7 +58,10 @@ test('index.html opens the full PC preview with navigation and no network or nat
         assert.match(w.document.querySelector('[data-testid="report-status"]').textContent, /Local preview/);
         assert.doesNotMatch(w.document.querySelector('[data-testid="report-status"]').textContent, /Saved on PC/);
         await click('Back to Home'); await click('Reload app');
-        assert.match(w.document.querySelector('main').textContent, /Reload local app/);
+        assert.match(w.document.querySelector('.st-bar').textContent, /Reload local app/);
+        assert.match(w.document.querySelector('.st-main').textContent, /Rebuild the bundle/);
+        w.document.querySelector('.st-back').click(); await tick();
+        assert.ok(w.document.querySelector('.hm'));
         assert.equal(requests, 0);
     } finally { w.close(); }
 });
@@ -1115,16 +1118,17 @@ failures.forEach(([mode, source], index) => {
         const b = browser();
         try {
             await b.start(); await b.click('Reload app');
+            assert.match(b.w.document.querySelector('.st-main').textContent, /ws:\/\/0xc0a86403\/a/);
             const root = b.w.document.body.firstChild;
             b.state.resource = mode; b.state.source = source;
             await b.click('Load latest app');
             if (mode === 'timeout') {
-                assert.equal(b.button('Back to Home').disabled, true);
+                assert.equal(b.w.document.querySelector('.st-back').disabled, true);
                 await b.expire();
             }
             assert.equal(b.w.document.body.firstChild, root);
             assert.match(b.text('reload-status'), /Reload failed/);
-            assert.equal(b.button('Back to Home').disabled, false);
+            assert.equal(b.w.document.querySelector('.st-back').disabled, false);
             b.state.resource = 'success'; b.state.source = bundle;
             await b.click('Retry reload');
             assert.notEqual(b.w.document.body.firstChild, root);
