@@ -18,6 +18,8 @@ Open `http://192.168.100.3/a/` on the PC. Follow [device setup](PORT80_HEX_APP.m
 
 ## Develop
 
+Open `carstate.html` directly from disk to display only Car status from `app/dist/app.js`, with no bootloader, Home navigation or mock APIs. It needs no PowerShell server. Tap Refresh status to read native APIs when they are available in the browser context; an ordinary PC browser shows Not exposed. This local testing entry loads the adjacent bundle using a script tag; NAC calibration continues to load through WebSocket. Rebuild the bundle after source changes and reload the HTML page.
+
 ```powershell
 npm.cmd ci
 npm.cmd run build

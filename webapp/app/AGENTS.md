@@ -6,6 +6,8 @@ Source can use JSX, `const`, `let`, imports and arrows. Webpack/Babel transpiles
 
 `src/index.jsx` exports `mount(container, boot)`, rendering into the detached container and returning synchronous cleanup. The boot object exposes `endpoint` and `reload(callback)`. `src/platform.js` owns report connections, timers and cancellation. Cancel page requests on unmount, ignore late callbacks and dispose app resources on replacement. Do not replace the document body from components.
 
+The local testing file `carstate.html` loads the same bundle directly and calls `mountCarStatus(container)`, rendering only the Car status page without app navigation, bootloader, platform transport or mocks. Keep this direct script load confined to the local testing HTML; the NAC calibration transport remains WebSocket-only.
+
 Keep diagnostics collection in `src/diagnostics.js` and UI in `src/pages/DiagnosticsPage.jsx`. Preserve the three allowed device-info getters and report kinds. Retry the captured report payload rather than recollecting native data. Export accessible wrapper text through the server filename allowlist.
 
 Keep the Car status read-only API list in `src/carStatus.js` and UI in `src/pages/CarStatusPage.jsx`. The seven approved getters are listed in the root instructions. Read only on explicit Refresh status, preserve the bridge receiver and isolate each failed read. Do not upload these readings, poll in the background or invoke native calls while mounting the detached app. Missing/invalid readings must not appear as zero. Mileage and both range APIs return km regardless of `Device.GetDistanceUnit`.

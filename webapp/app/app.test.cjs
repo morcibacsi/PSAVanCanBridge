@@ -10,6 +10,31 @@ const bundle = fs.readFileSync(path.join(__dirname, 'dist/app.js'), 'utf8');
 // Allow Preact's timer-based rendering when Promise/rAF are unavailable.
 const tick = () => new Promise(resolve => setTimeout(resolve, 60));
 
+test('carstate.html mounts only Car status from the bundle without bootloader, mocks or sockets', async () => {
+    const htmlPath = path.join(__dirname, '../carstate.html');
+    const dom = new JSDOM(fs.readFileSync(htmlPath, 'utf8'), {url: 'file:///' + htmlPath.replace(/\\/g, '/'),
+        runScripts: 'outside-only'});
+    const w = dom.window;
+    w.WebSocket = w.XMLHttpRequest = w.fetch = () => { throw new Error('Unexpected network request'); };
+    try {
+        const scripts = Array.from(w.document.querySelectorAll('script'));
+        assert.equal(scripts.length, 2);
+        assert.equal(scripts[0].getAttribute('src'), 'app/dist/app.js');
+        w.eval(fs.readFileSync(path.resolve(path.dirname(htmlPath), scripts[0].getAttribute('src')), 'utf8'));
+        w.eval(scripts[1].textContent);
+        await tick();
+        assert.ok(w.document.querySelector('[aria-label="Car status page"]'));
+        assert.equal(w.document.querySelector('header'), null);
+        assert.deepEqual(Array.from(w.document.querySelectorAll('button')).map(e => e.textContent), ['Refresh status']);
+        assert.equal(w.NacBoot, undefined);
+        assert.equal(w.Car, undefined);
+        w.document.querySelector('button').click();
+        await tick();
+        assert.equal(w.document.querySelector('[data-testid="car-vin"]').textContent, 'Not exposed');
+        assert.match(w.document.querySelector('[data-testid="status-updated"]').textContent, /Last read:/);
+    } finally { w.close(); }
+});
+
 function browser() {
     const dom = new JSDOM('<body></body>', {url: 'http://192.168.100.3/a/', runScripts: 'outside-only'});
     const w = dom.window;

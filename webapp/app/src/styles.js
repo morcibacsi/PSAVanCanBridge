@@ -7,6 +7,7 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     '.nac-app .app-header{position:absolute;top:0;left:0;right:0;height:56px;' +
     'border-bottom:1px solid #536a80;box-sizing:border-box;}' +
     '.nac-app main{position:absolute;top:64px;bottom:0;left:0;right:0;overflow:auto;}' +
+    '.nac-app main.page-only{top:0;}' +
     '.nac-app .app-badge{display:inline-block;vertical-align:middle;font-weight:bold;' +
     'font-size:16px;color:#b6d5ec;padding:8px 12px 8px 0;}' +
     '.nac-app h1{font-size:26px;margin:0 0 8px;}' +

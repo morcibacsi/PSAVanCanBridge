@@ -7,6 +7,7 @@ This repository contains a Preact NAC diagnostics app and an ES5 WebSocket bootl
 - `bootloader.js`: loads one app bundle and owns app replacement and reload recovery.
 - `app/src/`: JSX Home, Car status, Reload app and Diagnostics pages, embedded CSS and report transport.
 - `app/dist/app.js`: checked-in ES5 build served through `app-bundle`.
+- `carstate.html`: local testing entry that loads the bundle directly and renders only Car status, without mocks.
 - `http-sys-websocket-app-server.ps1`: Windows HTTP.sys listener and report saving.
 - `README.md` and `PORT80_HEX_APP.md`: development and device setup.
 - `NAC_DEVELOPMENT_NOTES.md`: self-contained system reference and device experiment guidance.
@@ -29,6 +30,8 @@ Target `Qt5WebKit.so.5.5.0`. Use strict-mode ES5, `var`, semicolons, single quot
 Read `NAC_DEVELOPMENT_NOTES.md` when changing layout, text input or device-facing behavior. Check the documented app viewports (800 × 363, 1280 × 582, 1280 × 620), account for virtual keyboard event interruptions and firmware-dependent input behavior, and distinguish documentation-based expectations from device observations.
 
 XHR does not work on NAC. Every browser network request must use WebSocket. Do not add fetch/XHR, CDNs, external scripts/styles/fonts/images, dynamic imports, HTTP code splitting or HMR. Embed CSS/assets in the bundle. Development-PC package installation is separate from device traffic.
+
+The user-authorized local testing exception is `carstate.html`, which uses a relative script tag for the adjacent bundle and calls `NacApplication.mountCarStatus(container)`. It needs no server or WebSocket and does not change the NAC calibration loading path.
 
 Preserve the exact calibration URL in `PORT80_HEX_APP.md`. Startup receives executable `bootloader.js`; the loader retrieves a JSON `app-bundle` envelope through a short-lived socket. The app exposes `NacApplication.mount(container, boot)` returning cleanup. Render synchronously into the detached container before replacing the app. Pages are Preact components; use component state for these Home/back flows and keep the bootloader focused on bundle loading and replacement.
 
