@@ -10,6 +10,11 @@ const bundle = fs.readFileSync(path.join(__dirname, 'dist/app.js'), 'utf8');
 // Allow Preact's timer-based rendering when Promise/rAF are unavailable.
 const tick = () => new Promise(resolve => setTimeout(resolve, 60));
 // The demo bridge answers after a short delay, like a device would.
+// Home tools are titled list items: match their title, other buttons by their text.
+function buttonLabel(button) {
+    const title = button.querySelector('.st-ititle');
+    return title ? title.textContent : button.textContent;
+}
 async function until(check, label) {
     for (let step = 0; step < 100; step += 1) {
         if (check()) { return; }
@@ -25,8 +30,9 @@ test('index.html opens the full PC preview with navigation and no network or nat
     const w = dom.window;
     let requests = 0;
     w.WebSocket = w.XMLHttpRequest = w.fetch = function () { requests += 1; throw new Error('Unexpected request'); };
+    const label = buttonLabel;
     const click = async name => {
-        const button = Array.from(w.document.querySelectorAll('button')).find(e => e.textContent === name);
+        const button = Array.from(w.document.querySelectorAll('button')).find(e => label(e) === name);
         assert.ok(button, 'Missing preview button: ' + name);
         button.click();
         await tick();
@@ -38,7 +44,7 @@ test('index.html opens the full PC preview with navigation and no network or nat
         w.eval(fs.readFileSync(path.resolve(path.dirname(htmlPath), scripts[0].getAttribute('src')), 'utf8'));
         w.eval(scripts[1].textContent);
         await tick();
-        assert.match(w.document.querySelector('header').textContent, /PC PREVIEW/);
+        assert.match(w.document.querySelector('header').textContent, /PC preview/);
         assert.equal(w.NacBoot, undefined);
         assert.equal(w.Car, undefined);
         await click('Setup');
@@ -133,7 +139,7 @@ function browser(endpoint = 'ws://0xc0a86403/a') {
             {ok: false, error: 'Rejected'} : {ok: true, file: 'test-report.txt'})), 0);
     };
     function button(label) {
-        const result = Array.from(w.document.querySelectorAll('button')).find(el => el.textContent === label);
+        const result = Array.from(w.document.querySelectorAll('button')).find(el => buttonLabel(el) === label);
         assert.ok(result, 'Missing button: ' + label);
         return result;
     }
@@ -156,7 +162,9 @@ test('Home navigates to Preact pages and resets page state on returning', async 
     try {
         await b.start();
         assert.equal(b.w.NacApp, undefined);
-        b.button('Reload app'); b.button('Diagnostics');
+        assert.deepEqual(Array.from(b.w.document.querySelectorAll('.hm .st-item .st-ititle')).map(e => e.textContent),
+            ['Telecoding', 'Dashboard', 'Setup', 'Multimedia', 'Car status', 'Diagnostics', 'Reload app']);
+        assert.equal(b.w.document.querySelector('.app-header'), null);
         await b.click('Diagnostics');
         assert.match(b.text('browser-details'), /WebSocket: function/);
         await b.click('Inspect');
