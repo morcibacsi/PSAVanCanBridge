@@ -3,7 +3,9 @@ param(
     [string]$Action = 'Serve',
     [string]$Prefix = 'http://0xc0a86403:80/a/',
     [string]$AppScript = (Join-Path $PSScriptRoot 'bootloader.js'),
-    [string]$ReportDirectory = (Join-Path $PSScriptRoot 'browser-evidence\live-reports')
+    [string]$ReportDirectory = (Join-Path $PSScriptRoot 'browser-evidence\live-reports'),
+    # Configuration answered to Setup's GET config.json (PC testing; read-only).
+    [string]$SetupConfig = (Join-Path $PSScriptRoot 'data\api\config.json')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -84,6 +86,52 @@ function Get-NacAppBundle {
         Write-Warning "Resource failed id=$Id reason=$($_.Exception.Message)"
         return (@{ok = $false; id = $Id; error = 'App bundle unavailable. Check the PC server log and rebuild the app.'} |
             ConvertTo-Json -Compress)
+    }
+}
+
+# Setup API for PC testing: answers GET config.json from -SetupConfig and GET time from
+# the PC clock. Saving, clock changes, VIN reads and restarts need the ESP32 bridge.
+function Receive-NacSetupRequest {
+    param(
+        [Net.WebSockets.WebSocket]$ApiSocket,
+        [Threading.CancellationToken]$CancellationToken
+    )
+
+    $stream = [IO.MemoryStream]::new()
+    try {
+        $buffer = [byte[]]::new(4096)
+        do {
+            $result = $ApiSocket.ReceiveAsync([ArraySegment[byte]]::new($buffer),
+                $CancellationToken).GetAwaiter().GetResult()
+            if ($result.MessageType -ne [Net.WebSockets.WebSocketMessageType]::Text) {
+                throw 'Expected a text request.'
+            }
+            if ($stream.Length + $result.Count -gt 65536) {
+                throw 'Request exceeds the 64 KiB limit.'
+            }
+            $stream.Write($buffer, 0, $result.Count)
+        } while (-not $result.EndOfMessage)
+        $utf8 = [Text.UTF8Encoding]::new($false, $true)
+        $request = $utf8.GetString($stream.ToArray()) | ConvertFrom-Json
+        $command = "$($request.method) $($request.path)"
+        Write-Host "SETUP REQUEST $command"
+        if ($command -ceq 'GET config.json') {
+            $text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $SetupConfig).Path, $utf8)
+            $text | ConvertFrom-Json | Out-Null
+            return '{"ok":true,"data":' + $text.Trim() + '}'
+        }
+        if ($command -ceq 'GET time') {
+            $now = Get-Date
+            return (@{ok = $true; data = [ordered]@{year = $now.Year; month = $now.Month; day = $now.Day
+                hour = $now.Hour; minute = $now.Minute; second = $now.Second; firmware_version = 'PC test server'}} |
+                ConvertTo-Json -Compress -Depth 4)
+        }
+        return (@{ok = $false; error = "PC test server is read-only: $command needs the bridge."} | ConvertTo-Json -Compress)
+    } catch {
+        Write-Warning "Setup request failed: $($_.Exception.Message)"
+        return (@{ok = $false; error = 'The PC test server could not answer. Check its log.'} | ConvertTo-Json -Compress)
+    } finally {
+        $stream.Dispose()
     }
 }
 
@@ -213,7 +261,10 @@ socket.onerror = function () { document.body.textContent = 'WebSocket failed'; }
             $socket = $accepted.WebSocket
             $isReport = $context.Request.QueryString['report'] -eq '1'
             $isResource = $null -ne $context.Request.QueryString['resource']
-            if ($isReport) {
+            $isApi = $context.Request.QueryString['api'] -eq '1'
+            if ($isApi) {
+                $source = Receive-NacSetupRequest -ApiSocket $socket -CancellationToken $timeout.Token
+            } elseif ($isReport) {
                 $source = Receive-NacReport -ReportSocket $socket -CancellationToken $timeout.Token `
                     -Peer $context.Request.RemoteEndPoint.ToString()
             } elseif ($isResource) {
@@ -231,6 +282,8 @@ socket.onerror = function () { document.body.textContent = 'WebSocket failed'; }
                 $true, $timeout.Token).GetAwaiter().GetResult() | Out-Null
             if ($isResource) {
                 Write-Host "RESOURCE SENT id=$($context.Request.QueryString['resource']) bytes=$($bytes.Length)"
+            } elseif ($isApi) {
+                Write-Host "SETUP REPLY SENT bytes=$($bytes.Length)"
             } elseif (-not $isReport) {
                 Write-Host "APPLICATION SENT bytes=$($bytes.Length)"
             }

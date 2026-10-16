@@ -1,6 +1,6 @@
 # NAC Preact app
 
-**Setup** on Home opens the bridge settings editor: one responsive layout for the NAC, phones and desktop browsers (list → detail on narrow screens, sidebar on wide ones). It talks to a bridge object using the firmware's GET/POST paths; until the WebSocket protocol is agreed it runs on a clearly labelled in-memory demo bridge. See [Setup layout, controls and bridge commands](SETUP_PAGE.md).
+**Setup** on Home opens the bridge settings editor: one responsive layout for the NAC, phones and desktop browsers (list → detail on narrow screens, sidebar on wide ones). It sends the firmware's GET/POST commands over WebSocket to wherever the app was loaded from: the ESP32 bridge answers all of them, the PC server answers only the reads (`GET config.json` from `data/api/config.json`, `GET time` from the PC clock) for testing, and the no-server `index.html` preview uses a clearly labelled in-memory demo bridge. See [Setup layout, controls and bridge commands](SETUP_PAGE.md).
 
 **Dashboard** adapts the firmware dashboard with metrics, trips, doors/parking, lights, alerts and fuel history. It displays explicitly labelled synthetic sample data; live reads and history deletion remain deferred. See [Dashboard implementation and request inventory](DASHBOARD_PAGE.md).
 

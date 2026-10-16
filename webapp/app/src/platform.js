@@ -1,3 +1,5 @@
+import {createSocketBridge} from './setup/socketBridge';
+
 // App-owned WebSocket transport. There is no page registry or loader context.
 export function createPlatform(boot) {
     let pending = null;
@@ -53,6 +55,8 @@ export function createPlatform(boot) {
 
     return {
         endpoint: boot.endpoint,
+        // Setup commands over short-lived <endpoint>?api=1 sockets (see setup/socketBridge.js).
+        bridge: createSocketBridge(boot.endpoint),
         sendReport: sendReport,
         reload: function (callback) {
             boot.reload(function (error) { if (!disposed) { callback(error); } });

@@ -64,7 +64,19 @@ The page talks to a *bridge* object: `request(method, path, data, done) → canc
 
 The page never retries automatically: reboot and VIN reads have side effects.
 
-`app/src/setup/bridge.js` provides `createDemoBridge()`, an in-memory stand-in that answers these commands after a short delay. The status line says **Demo bridge · not connected to a device** while it is in use. Saved values persist only until the app is reloaded. `App.jsx` uses `platform.bridge` when the platform supplies one; adding the WebSocket transport means implementing `request()` there. The page does not change.
+### WebSocket transport
+
+The NAC has no working XHR, so the commands travel over WebSocket. `app/src/setup/socketBridge.js` (`createSocketBridge(endpoint)`, supplied as `platform.bridge`) opens one short-lived socket per command at the app's own endpoint plus `?api=1` (for example `ws://<bridge>/a?api=1`), sends one text message and waits for one reply (15 s timeout), after which the server closes the socket:
+
+```json
+{"method": "GET", "path": "getVin", "data": {"radioType": 1}}
+{"ok": true, "data": null}
+{"ok": false, "error": "Unknown command."}
+```
+
+- **ESP32 firmware** (`PSAVanCanBridgeNext`, `src/Platform/Esp/Helpers/WebServer/WebServer.cpp`): `/a?api=1` marks the session as a Setup socket; `WebServer::HandleSetupApiFrame` accepts one JSON text frame up to 16 KiB, runs the same code as the HTTP API (`ConfigFile::GetAsJson`, `SaveJson` + `Read`, `CreateTimeJson`, `ApplyTime`, `RequestVinRead`, restart after the reply), replies and closes. Frames on other `/a` sockets are still rejected and never reach the diagnostic library. The HTTP `/api/*` endpoints are unchanged.
+- **PC test server** (`http-sys-websocket-app-server.ps1`): answers `GET config.json` with the file given by `-SetupConfig` (default `data/api/config.json`) and `GET time` with the PC clock (firmware version "PC test server"). Every other command is refused with an explicit read-only error, so Save, clock changes, VIN reads and restart fail visibly and the draft stays. Open `http://192.168.100.3/a/` in a PC browser, or load the app on the NAC from the PC, to test Setup reads. `check-server.ps1` covers both reads and the refusals.
+- **No-server preview** (`index.html`): `createDemoBridge()` in `app/src/setup/bridge.js` answers every command in memory after a short delay. The status line says **Demo bridge · not connected to a device** while it is in use. Saved values persist only until the app is reloaded.
 
 The original page polls the clock every second. This page reads the clock when the settings load and after setting it, then advances the displayed time locally while Clock is open.
 
@@ -74,10 +86,11 @@ The original page polls the clock every second. This page reads the clock when t
 - `app/src/setup/model.js`: sections and visibility, validation (per path), change tracking, display text and backup import.
 - `app/src/setup/schema.json`: sections, index-valued option lists, labels (`"Label"` or `["Label", "help"]`), ranges, units and the sample configuration.
 - `app/src/setup/bridge.js`: bridge contract and demo bridge.
+- `app/src/setup/socketBridge.js`: WebSocket bridge (`<endpoint>?api=1`), unit-tested in `app/bridge.test.mjs`.
 - `app/src/setup/styles.js`: the shared frame, row, control and Scroller CSS (block/inline-block/table layout only), used by every page.
 - `app/src/components/ui.jsx`: the shared components (`Frame`, `Nav`, `Row`, `Switch`, `Choice`, `Options`, `Stepper`, `Buttons`, ...) that Setup and the other pages are built from.
 - `app/src/components/Scroller.jsx`: native scrolling plus the tap rail.
 
 ## Checks
 
-`npm.cmd test` covers loading and saving through the bridge, visibility rules, list/sidebar switching on resize, switches/segments/picker/steppers, inline validation, review/discard, the leave guard, backup round-trips, clock/VIN/restart actions, the scroller rail and the model rules. On the NAC, check tap-only use at all three sizes, keyboard dismissal after editing the VIN, Wi-Fi and manual time fields, and that the rail reaches the last row of every section.
+`npm.cmd test` covers loading and saving through the WebSocket bridge against a fake firmware (one `?api=1` socket per command), the bridge's error, timeout and cancel handling, visibility rules, list/sidebar switching on resize, switches/segments/picker/steppers, inline validation, review/discard, the leave guard, backup round-trips, clock/VIN/restart actions, the scroller rail and the model rules. On the NAC, check tap-only use at all three sizes, keyboard dismissal after editing the VIN, Wi-Fi and manual time fields, and that the rail reaches the last row of every section.

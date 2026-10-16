@@ -17,7 +17,7 @@ const PAGES = {reload: ReloadPage, diagnostics: DiagnosticsPage, carStatus: CarS
 export default function App({platform}) {
     const [page, setPage] = useState('home');
     // One bridge per app run, so demo settings survive leaving and reopening Setup.
-    // A live WebSocket bridge can be supplied by the platform later.
+    // The NAC platform supplies the WebSocket bridge; the PC preview uses the demo bridge.
     const [bridge] = useState(() => platform.bridge || createDemoBridge());
     const Page = PAGES[page];
     return <div className="app-shell">{Page ? <Page platform={platform} bridge={bridge} onExit={() => setPage('home')} /> :

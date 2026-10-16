@@ -6,7 +6,7 @@
     "scripts": {
         "build": "webpack --config app/webpack.config.js && node app/check-bundle.cjs",
         "watch": "webpack --config app/webpack.config.js --watch",
-        "test": "npm run build && node --test app/app.test.cjs app/diagnostic.test.mjs"
+        "test": "npm run build && node --test app/app.test.cjs app/diagnostic.test.mjs app/bridge.test.mjs"
     },
     "dependencies": {
         "preact": "10.29.8"

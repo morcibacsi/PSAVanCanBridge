@@ -91,6 +91,37 @@ test('carstate.html mounts only Car status from the bundle without bootloader, m
     } finally { w.close(); }
 });
 
+// Fake firmware Setup API, answering like the ESP32 /a?api=1 handler.
+function fakeFirmware() {
+    const schema = JSON.parse(fs.readFileSync(path.join(__dirname, 'src/setup/schema.json'), 'utf8'));
+    let config = JSON.parse(JSON.stringify(schema.sample));
+    let offset = 0;
+    const requests = [];
+    function clock() {
+        const d = new Date(Date.now() + offset);
+        return {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(),
+            minute: d.getMinutes(), second: d.getSeconds(), firmware_version: 'test'};
+    }
+    return {requests, handle(request) {
+        requests.push(request);
+        const data = request.data;
+        switch (request.method + ' ' + request.path) {
+        case 'GET config.json': return {ok: true, data: config};
+        case 'POST config': config = JSON.parse(JSON.stringify(data)); return {ok: true, data: null};
+        case 'GET time': return {ok: true, data: clock()};
+        case 'POST time':
+            offset = new Date(data.year, data.month - 1, data.day, data.hour, data.minute, data.second).getTime() - Date.now();
+            return {ok: true, data: null};
+        case 'GET reboot': return {ok: true, data: null};
+        case 'GET getVin':
+            // A synthetic VIN as if read from the radio; never a real vehicle identifier.
+            config.VIN = 'VF3DEMVNX00000042'.split('').map(c => c.charCodeAt(0));
+            return {ok: true, data: null};
+        default: return {ok: false, error: 'Unknown command.'};
+        }
+    }};
+}
+
 function browser(endpoint = 'ws://0xc0a86403/a') {
     const dom = new JSDOM('<body></body>', {url: 'http://192.168.100.3/a/', runScripts: 'outside-only'});
     const w = dom.window;
@@ -98,7 +129,7 @@ function browser(endpoint = 'ws://0xc0a86403/a') {
     const reports = [];
     const timers = new Map();
     let timerId = 0;
-    const state = {resource: 'success', report: 'success', source: bundle};
+    const state = {resource: 'success', report: 'success', source: bundle, firmware: fakeFirmware()};
     // Preact must work without these modern runtime APIs or an HTTP fallback.
     ['Promise', 'Map', 'Set', 'Symbol', 'requestAnimationFrame'].forEach(name => { w[name] = undefined; });
     w.fetch = w.XMLHttpRequest = function () { throw new Error('HTTP requests are forbidden'); };
@@ -132,6 +163,10 @@ function browser(endpoint = 'ws://0xc0a86403/a') {
                 if (socket.onopen) { socket.onopen({}); }
             } else if (url.endsWith('?report=1')) {
                 if (socket.onopen) { socket.onopen({}); }
+            } else if (url.endsWith('?api=1')) {
+                assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?api=1');
+                socket.api = true;
+                if (socket.onopen) { socket.onopen({}); }
             } else {
                 assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?resource=app-bundle');
                 deliver(socket, state.resource, JSON.stringify({ok: true, id: 'app-bundle', type: 'js', content: state.source}));
@@ -140,6 +175,16 @@ function browser(endpoint = 'ws://0xc0a86403/a') {
     };
     w.WebSocket.prototype.close = function () { this.readyState = 3; };
     w.WebSocket.prototype.send = function (text) {
+        if (this.api) {
+            // One request, one reply, then the server closes the socket.
+            const socket = this;
+            const reply = state.firmware.handle(JSON.parse(text));
+            setTimeout(() => {
+                deliver(socket, 'success', JSON.stringify(reply));
+                deliver(socket, 'close');
+            }, 150); // Answer after a short delay, like the device.
+            return;
+        }
         if (this.ecu) {
             const socket = this;
             const reply = state.ecu(text);
@@ -692,7 +737,8 @@ test('Setup loads from the bridge, applies firmware visibility rules and saves t
         // Wide screens show the section sidebar and open the first section.
         assert.ok(s.q('.st-side'));
         assert.equal(s.title(), 'Protocol');
-        assert.match(s.status(), /Demo bridge/);
+        assert.doesNotMatch(s.status(), /Demo bridge/);
+        assert.deepEqual(b.state.firmware.requests.slice(0, 2).map(r => r.method + ' ' + r.path), ['GET config.json', 'GET time']);
         assert.equal(s.item('AEE2010 display'), undefined);
         assert.equal(s.row('SOURCE_PROTOCOL').querySelector('[aria-pressed="true"]').textContent, 'AEE2001');
         await s.choose('DESTINATION_PROTOCOL', 'AEE2010');
@@ -734,7 +780,10 @@ test('Setup loads from the bridge, applies firmware visibility rules and saves t
         await until(() => s.q('.st-row'), 'settings');
         await s.open('AEE2010 display');
         assert.equal(s.row('AEE2010.LANGUAGE').querySelector('.st-pick').textContent, 'Hungarian');
-        assert.equal(b.sockets.length, sockets);
+        // Every Setup command used its own short-lived ?api=1 socket.
+        assert.ok(b.sockets.length > sockets);
+        assert.ok(b.sockets.slice(sockets).every(socket => /\?api=1$/.test(socket.url) && socket.readyState === 3));
+        assert.ok(b.state.firmware.requests.some(r => r.method === 'POST' && r.path === 'config' && r.data.AEE2010));
         assert.equal(b.reports.length, 0);
     } finally { b.close(); }
 });

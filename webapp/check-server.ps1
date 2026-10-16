@@ -66,12 +66,21 @@ try {
         $reply = Invoke-CheckTransfer -Query ('?resource=' + [Uri]::EscapeDataString($id)) | ConvertFrom-Json
         if ($reply.ok -ne $false) { throw "Invalid resource was accepted: $id" }
     }
+    # Setup API: GET answered from the sample configuration and the PC clock; writes refused.
+    $config = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"config.json","data":null}' | ConvertFrom-Json
+    if ($config.ok -ne $true -or $null -eq $config.data.SOURCE_PROTOCOL) { throw 'Setup GET config.json failed.' }
+    $time = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"time","data":null}' | ConvertFrom-Json
+    if ($time.ok -ne $true -or $time.data.year -ne (Get-Date).Year) { throw 'Setup GET time failed.' }
+    foreach ($write in @('{"method":"POST","path":"config","data":{}}', '{"method":"GET","path":"reboot","data":null}')) {
+        $refused = Invoke-CheckTransfer -Query '?api=1' -Report $write | ConvertFrom-Json
+        if ($refused.ok -ne $false) { throw "PC test server accepted a write: $write" }
+    }
     $report = @{kind = 'bridge-inspection'; text = 'Synthetic PC check; no native bridges called.'} | ConvertTo-Json -Compress
     $ack = Invoke-CheckTransfer -Query '?report=1' -Report $report | ConvertFrom-Json
     if ($ack.ok -ne $true -or -not (Test-Path -LiteralPath (Join-Path $reportPath 'latest.txt'))) {
         throw 'Report acknowledgement or latest.txt missing.'
     }
-    Write-Output 'Server checks passed: HTTP smoke page, bootloader, fixed app bundle, invalid IDs, report acknowledgement and latest.txt.'
+    Write-Output 'Server checks passed: HTTP smoke page, bootloader, fixed app bundle, invalid IDs, read-only Setup API, report acknowledgement and latest.txt.'
 } finally {
     Stop-Job $job
     $log = Receive-Job $job -ErrorAction Continue

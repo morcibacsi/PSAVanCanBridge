@@ -10,7 +10,7 @@ Set the PC address to `192.168.100.3`. From this repository directory, run in an
 .\http-sys-websocket-app-server.ps1 -Prefix http://0xc0a86403:80/a/
 ```
 
-The listener also registers `http://192.168.100.3:80/a/` because PC browsers normalize the hexadecimal address. The console prints `PC ALIAS`. Open `http://192.168.100.3/a/` for a PC smoke check. `/a` also reaches the `/a/` listener.
+The listener also registers `http://192.168.100.3:80/a/` because PC browsers normalize the hexadecimal address. The console prints `PC ALIAS`. Open `http://192.168.100.3/a/` for a PC smoke check. Setup in that app reads its settings from `data/api/config.json` (change with `-SetupConfig`) and the PC clock; the PC server refuses saving and other device commands. `/a` also reaches the `/a/` listener.
 
 For non-elevated serving, an administrator can use `-Action Reserve` separately for hexadecimal and dotted prefixes. `-Action RemoveReservation` removes only its explicit prefix. Stop the listener with Ctrl+C.
 
