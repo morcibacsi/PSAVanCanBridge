@@ -642,6 +642,7 @@ test('Bridge dashboard reads the bridge, navigates every section, goes live and 
         assert.equal(q('.st-title').textContent, 'Dashboard');
         assert.match(b.text('dashboard-status'), /Reading/);
         await until(() => /Read at/.test(b.text('dashboard-status')), 'dashboard read');
+        assert.match(b.text('dashboard-status'), /Live every 2 s/); // Live is on by default.
         assert.doesNotMatch(b.text('dashboard-status'), /SAMPLE/);
         assert.deepEqual(commands(), ['GET carstate.json', 'GET fuel_tracker.json']);
         assert.equal(q('.app-header'), null);
@@ -672,11 +673,10 @@ test('Bridge dashboard reads the bridge, navigates every section, goes live and 
         assert.match(b.text('dashboard-washer_low'), /Warning/);
         // Live reads the car state again every 2 s, and stops when switched off.
         await press(q('.st-back'));
-        await b.click('Live off');
-        assert.match(b.text('dashboard-status'), /Live every 2 s/);
         b.state.firmware.carstate = Object.assign({}, b.state.firmware.carstate, {Speed: 5000});
         await until(() => /50/.test(item('Overview').textContent), 'live read');
         await b.click('Live on');
+        assert.doesNotMatch(b.text('dashboard-status'), /Live every/);
         const reads = commands().filter(c => c === 'GET carstate.json').length;
         await new Promise(resolve => setTimeout(resolve, 2300));
         assert.equal(commands().filter(c => c === 'GET carstate.json').length, reads);
@@ -725,6 +725,7 @@ test('Bridge dashboard reads the bridge, navigates every section, goes live and 
         await b.click('Dashboard');
         assert.equal(q('.st-title').textContent, 'Overview');
         await until(() => /Read at/.test(b.text('dashboard-status')), 'reopened read');
+        assert.match(b.text('dashboard-status'), /Live every 2 s/); // Reopening turns Live on again.
         assert.match(b.text('dashboard-Speed'), /0/);
     } finally { b.close(); }
 });

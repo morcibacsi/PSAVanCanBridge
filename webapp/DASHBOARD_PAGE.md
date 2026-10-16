@@ -9,7 +9,7 @@ Dashboard uses the same frame as Setup (`SETUP_PAGE.md`): a top bar with back, t
 - **Under 900 px** (NAC SD, phones): the section list comes first. It is a two-column grid from 600 px, so all seven sections fit on 800 × 363. Each entry shows a one-line summary and a badge for warnings (amber) or critical states (red), so the list doubles as an at-a-glance view. Back returns from a section to the list, then to Home.
 - **900 px and wider** (NAC HD/WHD, desktop): the list becomes a sidebar and Overview opens by default. Back returns to Home.
 
-The bar has **Live off/on** and **Refresh**. The status line shows the time of the last car-state read, `Live every 2 s` while Live is on, and read or delete errors. Before the first reply every value is Unavailable. Returning to Home resets the page, stops Live and cancels pending requests.
+The bar has **Live on/off** and **Refresh**. Live is on by default; the user can switch it off, and reopening the page turns it on again. The status line shows the time of the last car-state read, `Live every 2 s` while Live is on, and read or delete errors. Before the first reply every value is Unavailable. Returning to Home resets the page, stops Live and cancels pending requests.
 
 ## Views
 
@@ -41,7 +41,7 @@ The page sends commands through the app bridge (`app/src/setup/socketBridge.js`)
 | `GET fuel_tracker.json` | Persisted checkpoint/refill history | Page open, Refresh, after Delete | history object, or `null` when none is stored (HTTP 404) |
 | `DELETE fuel_tracker.json` | Delete the persisted history | Delete, after the in-page confirmation | `{deleted: true}`, or `false` when there was nothing to delete |
 
-Only one request of each kind runs at a time; a Live tick is skipped while the previous car-state read is still pending. Nothing is retried automatically. The original page polled every second over HTTP; this page polls only while the user keeps Live on, at 2 s, because each read opens a socket.
+Only one request of each kind runs at a time; a Live tick is skipped while the previous car-state read is still pending. Nothing is retried automatically. The original page polled every second over HTTP; this page polls every 2 s while Live is on (the default), because each read opens a socket.
 
 - **ESP32 firmware**: `AppWebSocketEndpoint` (`src/Platform/Esp/Helpers/WebServer/Endpoints/AppWebSocketEndpoint.cpp`) answers the three commands from `CarStateJson::Create` and `FuelRefillTracker::GetPersistedData`/`DeletePersistedData`, alongside the Setup commands in `API_COMMANDS`.
 - **PC test server**: answers both reads from `carstate.json` and `fuel_tracker.json` in `-ApiDirectory` (default `data/api/`); a missing `fuel_tracker.json` is answered as no history. Delete is refused as read-only.

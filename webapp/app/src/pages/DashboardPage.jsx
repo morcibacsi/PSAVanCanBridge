@@ -33,14 +33,14 @@ function worst(items) {
 // Bridge dashboard in the Setup layout: section list -> detail below 900 px, sidebar + detail
 // above. Values keep the model's units, sentinels and Unavailable text. Reads go through the
 // bridge (GET carstate.json, GET fuel_tracker.json): when the page opens, on Refresh, and the
-// car state every LIVE_INTERVAL while the user keeps Live on. DELETE fuel_tracker.json runs
+// car state every LIVE_INTERVAL while Live is on (the default; the user can switch it off). DELETE fuel_tracker.json runs
 // only after a confirmation and is never retried.
 export default function DashboardPage({bridge, onExit}) {
     const [section, setSection] = useState(null);
     const [car, setCar] = useState(null);
     const [fuel, setFuel] = useState(null);
     const [read, setRead] = useState(null);
-    const [live, setLive] = useState(false);
+    const [live, setLive] = useState(true);
     const [busy, setBusy] = useState('');
     const [notice, setNotice] = useState(null);
     const [confirming, setConfirming] = useState(false);
