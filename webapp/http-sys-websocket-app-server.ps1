@@ -247,11 +247,15 @@ try {
         Write-Host "REQUEST peer=$($context.Request.RemoteEndPoint) websocket=$($context.Request.IsWebSocketRequest)"
         if (-not $context.Request.IsWebSocketRequest) {
             $page = @'
-<!doctype html><meta charset="utf-8"><title>NAC application test</title>
-<p>Connecting to the application...</p><script>
-var socket = new WebSocket('ws://' + location.host + location.pathname);
-socket.onmessage = function (e) { eval(e.data); };
-socket.onerror = function () { document.body.textContent = 'WebSocket failed'; };
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NAC application test</title>
+<p>Connecting to the application...</p>
+<script>
+    var socket = new WebSocket('ws://' + location.host + location.pathname);
+    socket.onmessage = function (e) { eval(e.data); };
+    socket.onerror = function () { document.body.textContent = 'WebSocket failed'; };
 </script>
 '@
             $bytes = [Text.Encoding]::UTF8.GetBytes($page)
