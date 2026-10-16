@@ -3,8 +3,10 @@ import {MAX_FILE_BYTES, parseDefinition, initialZones, visibleFields, hex, bytes
     from '../telecoding/model';
 import {plural, clip} from '../format';
 import {useWide, Frame, Nav, Dot, Row, Switch, Choice, Options, Stepper, Buttons, Button, Chip} from '../components/ui';
+import {DEFAULT_URL} from '../telecoding/transport';
+import useDiagnostics from '../telecoding/useDiagnostics';
 
-const OFFLINE = 'Offline · Local drafts only, no ECU connection';
+const LINK_STATUS = {closed: 'Not connected · Local drafts only', connecting: 'Connecting to the bridge…', open: 'Connected to the bridge'};
 const RESULTS = 40;
 const spaced = list => hex(list).replace(/(..)(?!$)/g, '$1 ');
 
@@ -20,6 +22,10 @@ export default function TelecodingPage({onExit}) {
     const [focus, setFocus] = useState(null);
     const [key, setKey] = useState(0);
     const [message, setMessage] = useState(null);
+    const [url, setUrl] = useState(DEFAULT_URL);
+    const diag = useDiagnostics();
+    const loaded = useRef(null);
+    loaded.current = definition;
     const reader = useRef(null);
     const edited = useRef(0);
     const alive = useRef(true);
@@ -63,6 +69,7 @@ export default function TelecodingPage({onExit}) {
         setOverlay({type: 'confirm', title, text, action, run, cancel: cancel || 'Cancel', back: overlay});
     }
     function back() {
+        if (diag.busy) { return; }
         if (overlay) { setOverlay(overlay.back || null); }
         else if (zone) { setZoneIndex(null); setFocus(null); }
         else if (section && !wide && definition) { setSection(null); }
@@ -75,7 +82,7 @@ export default function TelecodingPage({onExit}) {
     function install(next) {
         setDefinition(next); setZones(initialZones(next)); setKey(0); setSection(null); setZoneIndex(null);
         setOverlay(null); setTexts({}); setFocus(null);
-        note('Definition loaded. Zones are zero-filled local previews, not ECU readings.' +
+        note('Definition loaded. Zones are zero-filled until read from the ECU.' +
             (next.external ? ' External includes are not loaded.' : ''));
     }
     function load(event) {
@@ -105,7 +112,8 @@ export default function TelecodingPage({onExit}) {
     // several input events can arrive before Preact re-renders.
     function replace(draft, baseline) {
         const index = zoneIndex;
-        setZones(list => list.map((item, i) => i === index ? {baseline: baseline || item.baseline, draft} : item));
+        setZones(list => list.map((item, i) => i === index ? {baseline: baseline || item.baseline, draft,
+            ecu: baseline ? false : item.ecu} : item));
         setTexts({});
     }
     function edit(field, value) {
@@ -113,7 +121,7 @@ export default function TelecodingPage({onExit}) {
         const index = zoneIndex;
         setZones(list => list.map((item, i) => {
             if (i !== index) { return item; }
-            try { return {baseline: item.baseline, draft: editField(field, item.draft, value)}; } catch (error) { return item; }
+            try { return {baseline: item.baseline, draft: editField(field, item.draft, value), ecu: item.ecu}; } catch (error) { return item; }
         }));
     }
     function update(field, value) {
@@ -135,6 +143,80 @@ export default function TelecodingPage({onExit}) {
             replace(parsed, baseline ? parsed.slice() : null); setOverlay(null);
             note(baseline ? 'Local baseline set. Nothing has been sent to an ECU.' : 'Local draft updated. Nothing has been sent to an ECU.');
         } catch (error) { setOverlay({type: 'raw', text: overlay.text, error: error.message}); note(error.message, 'error'); }
+    }
+
+    // ECU traffic goes through useDiagnostics; this page only maps zones to bytes and back.
+    // A zone counts as read (`ecu`) while its baseline holds the bytes last read from the ECU.
+    const target = () => ({protocol: definition.protocol, tx: definition.tx, rx: definition.rx});
+    const readable = index => !!zones[index].ecu;
+    function connect() {
+        diag.connect(url.replace(/^\s+|\s+$/g, ''), error => note(error ? 'Connection failed: ' + error.message :
+            'Connected to the bridge.', error ? 'error' : 'ok'));
+    }
+    function setZone(source, id, next) {
+        if (loaded.current !== source) { return; }
+        const index = source.zones.map(item => item.id).indexOf(String(id).toUpperCase());
+        setZones(list => list.map((item, i) => i === index ? next(item) : item));
+    }
+    function summary(done, failed, verb) {
+        return verb + ' ' + plural(done.length, 'zone') + (failed.length ? '; ' + failed.length + ' failed: ' +
+            clip(failed.join(', '), 30) + ' (see Log)' : '') + '.';
+    }
+    function readEcu(indexes) {
+        const source = definition;
+        function run() {
+            const failed = [];
+            const read = [];
+            setOverlay(null); setTexts({}); setMessage(null);
+            diag.read(target(), indexes.map(index => source.zones[index].id), (id, error, data) => {
+                let parsed = null;
+                if (!error) { try { parsed = bytes(data); } catch (problem) { parsed = null; } }
+                if (!parsed) { failed.push(id); return; }
+                read.push(id);
+                setZone(source, id, () => ({baseline: parsed, draft: parsed.slice(), ecu: true}));
+            }, error => {
+                if (error) { note('Read failed: ' + error.message, 'error'); return; }
+                note(summary(read, failed, 'Read'), failed.length ? 'error' : 'ok');
+            });
+        }
+        const replaced = indexes.filter(dirty);
+        if (replaced.length) {
+            confirm('Read from ECU', 'Reading replaces ' + plural(replaced.length, 'edited zone') + ' with the bytes from the ECU.',
+                'Read and replace', run);
+        } else { run(); }
+    }
+    function writeEcu(indexes) {
+        const source = definition;
+        const targets = indexes.filter(index => dirty(index) && readable(index));
+        const skipped = indexes.filter(index => dirty(index) && !readable(index));
+        if (!targets.length) {
+            note(skipped.length ? 'Edited zones must be read from the ECU before they can be written.' : 'No edited zones to write.', 'error');
+            return;
+        }
+        const keyItem = source.keys[key];
+        const ids = targets.map(index => source.zones[index].id);
+        const text = 'Write ' + plural(targets.length, 'zone') + ' (' + clip(ids.join(', '), 60) + ') to ' + clip(source.name, 40) + '. ' +
+            (keyItem ? 'The ECU is unlocked with key "' + keyItem.label + '". ' : 'No key: the ECU is not unlocked. ') +
+            (source.protocol === 'uds' ? 'A traceability record is written afterwards. ' : '') +
+            (skipped.length ? plural(skipped.length, 'edited zone') + ' not read from the ECU will be skipped. ' : '') +
+            'Keep the ignition on until it finishes.';
+        confirm('Write to ECU', text, 'Write to ECU', () => {
+            const payload = targets.map(index => ({id: source.zones[index].id, hex: hex(zones[index].draft), expect: hex(zones[index].baseline)}));
+            const failed = [];
+            setOverlay(null); setTexts({}); setMessage(null);
+            diag.write(target(), {key: keyItem ? keyItem.value : '', zones: payload}, (id, error) => {
+                if (error) { failed.push(id); return; }
+                // The baseline becomes the bytes actually written, even if the draft was edited meanwhile.
+                const sent = payload.filter(entry => entry.id === id)[0];
+                setZone(source, id, item => ({baseline: bytes(sent.hex), draft: item.draft, ecu: true}));
+            }, (error, result) => {
+                if (error) { note('Write failed: ' + error.message + ' Nothing more was written.', 'error'); return; }
+                const trace = result.traceability === null ? '' : result.traceability === 'ok' ? ' Traceability written.' :
+                    ' Traceability failed: ' + result.traceability;
+                note(summary(result.written, failed, 'Wrote') + trace, failed.length || (result.traceability && result.traceability !== 'ok') ?
+                    'error' : 'ok');
+            });
+        });
     }
 
     function pick(title, choices, value, choose) {
@@ -176,27 +258,48 @@ export default function TelecodingPage({onExit}) {
             <input type="file" id="telecoding-file" className="tc-file" accept=".json,application/json" disabled={!available}
                 onChange={load} /></Row>;
     }
+    function connection() {
+        const open = diag.state === 'open';
+        return <div className="st-card">
+            <Row label="Bridge WebSocket" stack tip="Diagnostic socket of the bridge, for example ws://192.168.100.1/ws.">
+                <input type="text" id="telecoding-url" className="st-in" aria-label="Bridge WebSocket URL" value={url} autoComplete="off"
+                    spellCheck={false} disabled={diag.state !== 'closed'} onInput={event => setUrl(event.target.value)} /></Row>
+            <Row label="Connection" tip={LINK_STATUS[diag.state]}>
+                {open ? <Button disabled={diag.busy} onClick={diag.disconnect}>Disconnect</Button> :
+                    <Button primary disabled={diag.state !== 'closed' || !/^wss?:\/\/\S+$/.test(url)} onClick={connect}>Connect</Button>}</Row>
+            <Row label="Log" tip={diag.log.length ? plural(diag.log.length, 'line') : 'Commands and replies appear here.'}>
+                <Button onClick={() => setOverlay({type: 'log'})}>Show</Button></Row>
+        </div>;
+    }
     function ecu() {
         if (!definition) {
-            return <div><p className="st-desc">Load an ECU definition to browse its zones and edit local drafts. Reading,
-                unlocking and writing ECUs is not connected yet.</p>
+            return <div><p className="st-desc">Load an ECU definition to browse its zones, read them from the ECU through the
+                bridge and write edited zones back.</p>
             <div className="st-card">{fileRow('ECU definition JSON')}</div>
+            {connection()}
             <p className="st-msg">No definition loaded.</p></div>;
         }
         const keys = definition.keys.map((item, index) => ({label: item.label, value: index}));
-        return <div><p className="st-desc">Zones start zero-filled: they are local previews, never ECU readings.</p>
+        const ready = diag.state === 'open' && !diag.busy;
+        const writable = modified.filter(readable).length;
+        return <div><p className="st-desc">Zones stay zero-filled until they are read from the ECU. Only zones read from the ECU can be
+            written.</p>
             <div className="st-card">
                 <Row label="ECU" tip={definition.protocol.toUpperCase() + ' · TX ' + definition.tx + ' / RX ' + definition.rx}>
                     <span className="st-val">{clip(definition.name, 40)}</span></Row>
                 <Row label="Content" tip={definition.external ? 'External includes are not loaded.' : ''}>
                     <span className="st-val">{plural(definition.zones.length, 'zone')} · {plural(definition.zones
                         .reduce((sum, item) => sum + item.controls.length, 0), 'setting')}</span></Row>
-                {keys.length ? <Row label="ECU key" tip="Selecting a key does not unlock anything yet." stack>
+                {keys.length ? <Row label="ECU key" tip="Unlocks the ECU before writing." stack>
                     {choice('ECU key', keys, key, setKey)}</Row> : null}
             </div>
+            {connection()}
             <div className="st-card">
-                <Row label="Read all zones" tip="No ECU connection yet."><Button disabled>Read</Button></Row>
-                <Row label="Write modified zones" tip="No ECU connection yet."><Button disabled>Write</Button></Row>
+                <Row label="Read all zones" tip={diag.state === 'open' ? 'Replaces baselines and drafts with the ECU data.' : 'Connect first.'}>
+                    <Button disabled={!ready} onClick={() => readEcu(definition.zones.map((item, index) => index))}>Read</Button></Row>
+                <Row label="Write modified zones" tip={diag.state !== 'open' ? 'Connect first.' : writable ? plural(writable, 'edited zone') +
+                    ' read from the ECU.' : 'Edit zones read from the ECU first.'}>
+                    <Button disabled={!ready || !writable} onClick={() => writeEcu(modified)}>Write</Button></Row>
             </div>
             <div className="st-card">{fileRow('Load another definition')}</div>
         </div>;
@@ -205,15 +308,22 @@ export default function TelecodingPage({onExit}) {
         const controls = visibleFields(zone, state.draft);
         const hidden = zone.controls.length - controls.length;
         return <div>
-            <p className="st-desc">{zone.id} · {zone.name} · {plural(state.draft.length, 'byte')} · {dirty(zoneIndex) ? 'Edited draft' : 'Local baseline'}
+            <p className="st-desc">{zone.id} · {zone.name} · {plural(state.draft.length, 'byte')} · {(dirty(zoneIndex) ? 'Edited draft' : 'Unchanged') +
+                (state.ecu ? ' · read from the ECU' : ' · not read from the ECU')}
                 {hidden ? ' · ' + plural(hidden, 'setting') + ' hidden for this byte length' : ''}</p>
             {controls.length ? <div className="st-card">{controls.map(field)}</div> :
                 <p className="st-msg">No settings apply to this byte length. Use Raw bytes to edit the local draft.</p>}
             <div className="st-card">
                 <Row label="Raw bytes" tip={clip(spaced(state.draft), 48)}>
                     <Button onClick={() => setOverlay({type: 'raw', text: spaced(state.draft)})}>Edit</Button></Row>
-                <Row label="Reset zone" tip="Return to the local baseline."><Button disabled={!dirty(zoneIndex)} onClick={() => {
-                    replace(state.baseline.slice()); note('Zone reset to its local baseline.');
+                <Row label="ECU" tip={diag.state !== 'open' ? 'Connect on the ECU definition page first.' : state.ecu ?
+                    'Read again, or write the edited draft.' : 'Read this zone before writing it.'}>
+                    <span className="st-pair">
+                        <Button disabled={diag.state !== 'open' || diag.busy} onClick={() => readEcu([zoneIndex])}>Read</Button>
+                        <Button disabled={diag.state !== 'open' || diag.busy || !state.ecu || !dirty(zoneIndex)}
+                            onClick={() => writeEcu([zoneIndex])}>Write</Button></span></Row>
+                <Row label="Reset zone" tip="Return to the baseline."><Button disabled={!dirty(zoneIndex)} onClick={() => {
+                    replace(state.baseline.slice()); note('Zone reset to its baseline.');
                 }}>Reset</Button></Row>
             </div>
         </div>;
@@ -243,6 +353,13 @@ export default function TelecodingPage({onExit}) {
     }
     function overlayView() {
         if (overlay.type === 'find') { return find(); }
+        if (overlay.type === 'log') {
+            return <div>
+                {diag.log.length ? <div className="st-card tc-log" data-testid="telecoding-log">{diag.log.map((line, n) =>
+                    <div key={n} className="tc-line">{line}</div>)}</div> : <p className="st-msg">No commands sent yet.</p>}
+                <Buttons list={[diag.log.length && ['Clear log', diag.clearLog]]} />
+            </div>;
+        }
         if (overlay.type === 'pick') {
             return <Options choices={overlay.choices} value={overlay.value} onPick={value => { setOverlay(null); overlay.choose(value); }} />;
         }
@@ -250,7 +367,7 @@ export default function TelecodingPage({onExit}) {
             const lines = Math.ceil(overlay.text.length / 48) + 1;
             return <div>
                 <p className="st-msg">Zone {zone.id} as hexadecimal bytes ({state.draft.length} now, up to 4096). Spaces are ignored.
-                    Set local baseline also makes these bytes the comparison baseline.</p>
+                    Set local baseline also makes these bytes the comparison baseline, so the zone counts as not read from the ECU.</p>
                 <textarea id="telecoding-raw" className="tc-hex" aria-label="Raw bytes" rows={Math.max(3, lines)} value={overlay.text}
                     spellCheck={false} onInput={event => setOverlay({type: 'raw', text: event.target.value})} />
                 {overlay.error ? <p className="st-msg st-bad" role="alert">{overlay.error}</p> : null}
@@ -259,16 +376,16 @@ export default function TelecodingPage({onExit}) {
         }
         if (overlay.type === 'review') {
             return <div>
-                <p className="st-msg">Edited zones differ from their local baseline. Nothing has been written to an ECU.</p>
+                <p className="st-msg">Edited zones differ from their baseline. Zones marked ECU were read from the ECU and can be written.</p>
                 {modified.length ? <div className="st-card">{modified.map(index => {
                     const item = definition.zones[index];
-                    return <Row key={item.id} path={'z' + item.id} label={item.id + ' · ' + zoneTitle(item)} changed
+                    return <Row key={item.id} path={'z' + item.id} label={item.id + ' · ' + zoneTitle(item) + (readable(index) ? ' · ECU' : '')} changed
                         tip={clip(spaced(zones[index].baseline), 26) + ' → ' + clip(spaced(zones[index].draft), 26)}
                         onTap={() => openZone(index)} />;
                 })}</div> : <p className="st-msg">No edited zones.</p>}
                 <Buttons list={[modified.length && ['Discard all edits', () => confirm('Discard edits', 'Return every zone to its local baseline?',
                     'Discard', () => {
-                        setZones(zones.map(item => ({baseline: item.baseline, draft: item.baseline.slice()})));
+                        setZones(zones.map(item => ({baseline: item.baseline, draft: item.baseline.slice(), ecu: item.ecu})));
                         setOverlay(null); setTexts({}); note('All zones returned to their local baseline.');
                     })]]} />
             </div>;
@@ -289,7 +406,7 @@ export default function TelecodingPage({onExit}) {
         }))} />;
     }
 
-    const titles = {find: 'Find setting', review: 'Edited zones'};
+    const titles = {find: 'Find setting', review: 'Edited zones', log: 'Bridge log'};
     let content;
     if (overlay) { content = overlayView(); }
     else if (zone) { content = zoneView(); }
@@ -304,10 +421,11 @@ export default function TelecodingPage({onExit}) {
                             (item.controls.length ? ' · ' + item.controls.slice(0, 3).map(control => control.name).join(' · ') : '')};
                 })} /></div>;
     } else { content = nav(); }
-    return <Frame root={root} wide={wide} label="Telecoding page" onBack={back} nav={nav()}
+    return <Frame root={root} wide={wide} label="Telecoding page" onBack={back} backDisabled={diag.busy} nav={nav()}
         title={overlay ? overlay.title || titles[overlay.type] || 'Raw bytes · ' + zone.id :
             zone ? zoneTitle(zone) : current === 'ecu' ? 'ECU definition' : group ? group.key : 'Telecoding'}
-        status={message ? message.text : OFFLINE} kind={message && message.kind} statusId="telecoding-status"
+        status={diag.busy ? diag.step + '…' : message ? message.text : LINK_STATUS[diag.state]}
+        kind={diag.busy ? '' : message && message.kind} statusId="telecoding-status"
         resetKey={(overlay ? overlay.type : '') + current + (zone ? zone.id : '')}
         actions={<span>{modified.length ? <Chip onClick={() => setOverlay({type: 'review'})}>{modified.length + ' edited'}</Chip> : null}
             {definition ? <Chip onClick={() => setOverlay({type: 'find', query: ''})}>Find</Chip> : null}</span>}>

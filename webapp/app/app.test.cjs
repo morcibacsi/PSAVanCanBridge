@@ -126,7 +126,11 @@ function browser(endpoint = 'ws://0xc0a86403/a') {
         setTimeout(() => {
             if (socket.readyState !== 0) { return; }
             socket.readyState = 1;
-            if (url.endsWith('?report=1')) {
+            if (state.ecu && /\/ws$/.test(url)) {
+                // Fake bridge diagnostic socket: state.ecu(command) returns the reply text.
+                socket.ecu = true;
+                if (socket.onopen) { socket.onopen({}); }
+            } else if (url.endsWith('?report=1')) {
                 if (socket.onopen) { socket.onopen({}); }
             } else {
                 assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?resource=app-bundle');
@@ -136,6 +140,12 @@ function browser(endpoint = 'ws://0xc0a86403/a') {
     };
     w.WebSocket.prototype.close = function () { this.readyState = 3; };
     w.WebSocket.prototype.send = function (text) {
+        if (this.ecu) {
+            const socket = this;
+            const reply = state.ecu(text);
+            if (reply !== undefined) { setTimeout(() => deliver(socket, 'success', reply + '\r\n'), 0); }
+            return;
+        }
         reports.push(JSON.parse(text));
         const socket = this;
         setTimeout(() => deliver(socket, state.report, JSON.stringify(state.report === 'bad-ack' ?
@@ -282,7 +292,7 @@ test('Telecoding imports local JSON, edits drafts, handles replacement and never
         assert.equal(q('.st-title').textContent, 'ECU definition');
         assert.equal(q('.app-header'), null);
         await upload(source);
-        assert.match(b.text('telecoding-status'), /zero-filled local previews/);
+        assert.match(b.text('telecoding-status'), /zero-filled until read/);
         // Narrow: ECU definition plus one entry per definition tab.
         assert.deepEqual(Array.from(b.w.document.querySelectorAll('.st-item .st-ititle')).map(e => e.firstChild.textContent),
             ['ECU definition', 'Comfort', 'Identity']);
@@ -333,7 +343,7 @@ test('Telecoding imports local JSON, edits drafts, handles replacement and never
         await upload(source); await b.click('Keep current');
         assert.match(b.text('telecoding-status'), /Kept the current draft/);
         await upload(source); await b.click('Replace draft');
-        assert.match(b.text('telecoding-status'), /zero-filled local previews/);
+        assert.match(b.text('telecoding-status'), /zero-filled until read/);
         assert.equal(b.w.document.querySelectorAll('.st-chip').length, 1); // Find only: no edits after replacing.
         b.w.FileReader = undefined;
         await press(item('ECU definition'));
@@ -347,6 +357,80 @@ test('Telecoding imports local JSON, edits drafts, handles replacement and never
         assert.equal(b.sockets.length, sockets); assert.equal(b.reports.length, 0);
         await b.click('Telecoding');
         assert.match(q('.st-main').textContent, /No definition loaded/);
+    } finally { b.close(); }
+});
+
+test('Telecoding reads and writes zones through the bridge diagnostic socket', async () => {
+    const b = browser();
+    const q = selector => b.w.document.querySelector(selector);
+    const item = name => Array.from(b.w.document.querySelectorAll('.st-item'))
+        .find(e => e.querySelector('.st-ititle').firstChild.textContent === name);
+    const press = async element => { assert.ok(element, 'Missing element'); element.click(); await tick(); };
+    const sent = [];
+    const ecu = {'2100': '8041424300000000', '2200': '4142'};
+    b.state.ecu = command => {
+        sent.push(command);
+        if (command === '>700:708') { return 'OK'; }
+        if (command === '1003') { return '5003'; }
+        if (command === 'S' || command === '1001') { return 'OK'; }
+        if (command === '2703') { return '670311223344'; }
+        if (/^2704/.test(command)) { return '6704'; }
+        if (/^22/.test(command)) { const id = command.slice(2); return ecu[id] ? '62' + id + ecu[id] : '7F2231'; }
+        if (command === '2E2901FD000000010101') { return '6E2901'; }
+        if (/^2E/.test(command)) { ecu[command.slice(2, 6)] = command.slice(6); return '6E' + command.slice(2, 6); }
+        return '7F0011';
+    };
+    try {
+        Object.defineProperty(b.w, 'innerWidth', {value: 800, configurable: true, writable: true});
+        await b.start(); await b.click('Telecoding');
+        const input = q('#telecoding-file');
+        Object.defineProperty(input, 'files', {configurable: true, value: [new b.w.File([fs.readFileSync(path.join(__dirname,
+            'fixtures/demo-ecu.json'), 'utf8')], 'demo.json', {type: 'application/json'})]});
+        input.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
+        await press(item('ECU definition'));
+        assert.equal(b.button('Read').disabled, true);
+        assert.equal(q('#telecoding-url').value, 'ws://192.168.100.1/ws');
+        await b.click('Connect');
+        await until(() => /Connected/.test(b.text('telecoding-status')), 'bridge connection');
+        assert.equal(b.sockets.at(-1).url, 'ws://192.168.100.1/ws');
+        assert.equal(b.button('Write').disabled, true);
+        await b.click('Read');
+        await until(() => /^Read 2 zones; 1 failed: 2300/.test(b.text('telecoding-status')), 'zone reads');
+        assert.deepEqual(sent, ['>700:708', '1003', 'S', '222100', '222200', '222300', 'S', '1001']);
+        // Read bytes become the baseline: the active-high bit of 0x80 is off.
+        b.w.document.querySelector('.st-back').click(); await tick();
+        await press(item('Comfort')); await press(q('[data-key="2100"]'));
+        assert.match(q('.st-main').textContent, /read from the ECU/);
+        assert.equal(q('#telecoding-field-0').getAttribute('aria-checked'), 'false');
+        await press(q('#telecoding-field-0'));
+        sent.length = 0;
+        await b.click('Write');
+        assert.match(q('.st-main').textContent, /unlocked with key "Demo placeholder"/);
+        await b.click('Write to ECU');
+        await until(() => /^Wrote 1 zone\. Traceability written\./.test(b.text('telecoding-status')), 'zone write');
+        assert.deepEqual(sent.filter(command => !/^2704/.test(command)), ['>700:708', '1003', 'S', '2703', '222100',
+            '2E21008141424300000000', '2E2901FD000000010101', 'S', '1001']);
+        assert.equal(ecu['2100'], '8141424300000000');
+        assert.equal(b.button('Write').disabled, true); // Written bytes are the new baseline.
+        // A changed ECU is not overwritten.
+        await press(q('#telecoding-field-0'));
+        ecu['2100'] = '0041424300000000';
+        await b.click('Write'); await b.click('Write to ECU');
+        await until(() => /^Wrote 0 zones; 1 failed/.test(b.text('telecoding-status')), 'refused write');
+        assert.equal(ecu['2100'], '0041424300000000');
+        // The log shows commands but not the unlock response.
+        b.w.document.querySelector('.st-back').click(); await tick();
+        b.w.document.querySelector('.st-back').click(); await tick();
+        await press(item('ECU definition')); await b.click('Show');
+        assert.match(b.text('telecoding-log'), /> 2704 <unlock response>/);
+        assert.match(b.text('telecoding-log'), /The ECU data changed since it was read/);
+        // Leaving the page closes the bridge socket.
+        const socket = b.sockets.at(-1);
+        const leave = () => Array.from(b.w.document.querySelectorAll('button')).some(e => e.textContent === 'Discard and leave');
+        for (let n = 0; n < 4 && !leave(); n += 1) { q('.st-back').click(); await tick(); }
+        await b.click('Discard and leave');
+        assert.equal(socket.readyState, 3);
+        assert.equal(b.reports.length, 0);
     } finally { b.close(); }
 });
 

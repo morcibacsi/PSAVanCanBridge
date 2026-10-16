@@ -14,7 +14,7 @@ This repository contains a Preact NAC diagnostics app and an ES5 WebSocket bootl
 - `NAC_DEVELOPMENT_NOTES.md`: self-contained system reference and device experiment guidance.
 - `SETUP_PAGE.md`: responsive Setup layout, controls, save flow and the bridge command contract (firmware GET/POST paths).
 - `DASHBOARD_PAGE.md`: sample Dashboard behavior, ES5 bitfield decoding and deferred read/delete operations.
-- `TELECODING_PAGE.md`: offline definition/byte editor, PC JSON picker and deferred ECU transport.
+- `TELECODING_PAGE.md`: definition/byte editor, PC JSON picker and the bridge diagnostic WebSocket (read, unlock, write).
 - `MULTIMEDIA_PAGE.md`: now-playing page over the native Media and Radio getters, read and Live rules.
 - `data/`: user-provided firmware reference pages and fixtures, exposed separately through IIS; do not load their scripts/styles directly on NAC.
 - `_webportal-nac-reference/`: local WebPortal v1 native API documentation; start with its `README.md` domain index.
