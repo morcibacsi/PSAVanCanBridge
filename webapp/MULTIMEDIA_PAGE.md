@@ -4,7 +4,7 @@ Open **Multimedia** on Home to see what the NAC is playing. The page reads the n
 
 ## Reading rules
 
-- The page reads all sixteen getters once when it opens (after it is attached; nothing is read while the app mounts), whenever **Refresh** is tapped, and every 3 seconds only while the **Live** switch is on. Live is off by default, stops when the page closes and does not survive leaving the page.
+- The page reads all sixteen getters once when it opens (after it is attached; nothing is read while the app mounts), whenever **Refresh** is tapped, and every 3 seconds while the **Live** switch is on. Live is on by default; the user can switch it off. It stops when the page closes, and reopening the page turns it on again.
 - Every getter is invoked on its bridge (`Media.GetTrackName()`, not a detached reference). A missing bridge or member shows **Not exposed**, an exception shows **Read failed**, a value outside the documented contract shows **Invalid response**, and an empty string shows **Empty**. One failure never hides the other readings.
 - Readings stay on the device: no report, upload or WebSocket traffic.
 - `Media.Audio.configure()` changes audio routing and is not called. The `audioAvailable`/`audioLost` events are not subscribed.
@@ -25,7 +25,7 @@ Open **Multimedia** on Home to see what the NAC is playing. The page reads the n
 
 ## Source selection
 
-When `Media.GetTypeName()` reports the tuner (11 Tuner FM/AM/DAB, 20 FM traffic announcement or 21 DAB news), the Radio view opens; any other valid type opens the Media view. Without a valid type, Radio is chosen when the band or frequency reads correctly. The **Media | Radio** buttons switch the view without reading again, and the status line keeps showing the detected active source. Below the now-playing panel, every reading of the shown domain is listed with its API name, so device behavior can be checked value by value.
+When `Media.GetMediaState()` does not return a valid player state (invalid value, empty, failed or not exposed), the Radio view opens. Otherwise, when `Media.GetTypeName()` reports the tuner (11 Tuner FM/AM/DAB, 20 FM traffic announcement or 21 DAB news), the Radio view opens; any other valid type opens the Media view. Without a valid type, Radio is chosen when the band or frequency reads correctly. The **Media | Radio** buttons switch the view without reading again, and the status line keeps showing the detected active source. Below the now-playing panel, every reading of the shown domain is listed with its API name, so device behavior can be checked value by value.
 
 ## Validation
 

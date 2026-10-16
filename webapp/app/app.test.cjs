@@ -1156,7 +1156,7 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         await b.click('Multimedia');
         await until(() => calls.length === 16, 'first read'); // Effects run after paint.
         await tick();
-        assert.match(b.text('mm-status'), /Read at .*Active source: Media/);
+        assert.match(b.text('mm-status'), /Read at .* · Live every 3 s · Active source: Media/);
         assert.match(b.text('mm-now'), /Bluetooth streaming.*Playing.*Demo track.*Demo artist.*Music.*Track 3 of 12/);
         assert.ok(q('.mm-play'));
         assert.equal(b.text('mm-album'), 'Empty');
@@ -1179,14 +1179,31 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         assert.equal(b.text('mm-track'), 'Read failed');
         assert.equal(b.text('mm-number'), 'Invalid response');
         assert.match(b.text('mm-now'), /No track information/);
+        // An invalid media player state shows the radio, even for a non-tuner media type;
+        // the Media tab stays available.
+        media.GetTypeName = 3; media.GetMediaState = 99;
+        b.w.document.querySelector('.st-back').click(); await tick(); await b.click('Multimedia');
+        await until(() => calls.length === 46, 'third read'); await tick();
+        assert.match(b.text('mm-status'), /Active source: Radio/);
+        assert.match(b.text('mm-now'), /1008 kHz/);
+        await b.click('Media');
+        assert.equal(b.text('mm-state'), 'Invalid response');
+        assert.match(b.text('mm-now'), /Bluetooth streaming/);
         const before = calls.length;
         await b.click('Refresh');
         assert.equal(calls.length, before + 15);
-        // Live re-reads while open and stops when the page closes.
-        q('[aria-label="Live update"]').click(); await tick();
-        assert.match(b.text('mm-status'), /Live every 3 s/);
+        // Live is on by default: it re-reads while open, keeps the chosen tab, and stops when
+        // switched off or when the page closes.
+        assert.equal(q('[aria-label="Live update"]').getAttribute('aria-checked'), 'true');
         await new Promise(resolve => setTimeout(resolve, 3500));
         assert.ok(calls.length >= before + 30);
+        assert.match(b.text('mm-now'), /Bluetooth streaming/);
+        q('[aria-label="Live update"]').click(); await tick();
+        assert.doesNotMatch(b.text('mm-status'), /Live every/);
+        const paused = calls.length;
+        await new Promise(resolve => setTimeout(resolve, 3200));
+        assert.equal(calls.length, paused);
+        q('[aria-label="Live update"]').click(); await tick();
         q('.st-back').click(); await tick();
         const closed = calls.length;
         await new Promise(resolve => setTimeout(resolve, 3200));
@@ -1212,7 +1229,7 @@ test('Multimedia formats frequencies by band and reports missing bridges', () =>
     assert.equal(m.frequency(12, 'DaB+'), 'Channel 12');
     assert.equal(m.frequency(-1, 'FM'), null);
     const empty = m.readMultimedia();
-    assert.equal(empty.source, 'media');
+    assert.equal(empty.source, 'radio'); // No valid media player state: show the radio.
     assert.equal(empty.media.state.value, 'Not exposed');
     assert.equal(empty.radio.rds.value, 'Not exposed');
     assert.equal(empty.progress, null);

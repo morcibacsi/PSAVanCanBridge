@@ -78,9 +78,12 @@ export function readMultimedia() {
         }
         result[domain][id] = reading;
     });
+    // Without a valid media player state (invalid, empty, failed or not exposed) the radio is
+    // shown; otherwise the media type decides, then whether the tuner reads a band or frequency.
     const type = raw.type;
-    result.source = integer(type) && type >= 0 && type < MEDIA_TYPES.length ? TUNER.indexOf(type) !== -1 ? 'radio' : 'media' :
-        result.radio.band.status === 'ok' || result.radio.frequency.status === 'ok' ? 'radio' : 'media';
+    result.source = result.media.state.status !== 'ok' ? 'radio' :
+        integer(type) && type >= 0 && type < MEDIA_TYPES.length ? TUNER.indexOf(type) !== -1 ? 'radio' : 'media' :
+            result.radio.band.status === 'ok' || result.radio.frequency.status === 'ok' ? 'radio' : 'media';
     result.progress = integer(raw.number) && integer(raw.total) && raw.total > 0 && raw.number >= 0 && raw.number <= raw.total ?
         raw.number / raw.total : null;
     return result;

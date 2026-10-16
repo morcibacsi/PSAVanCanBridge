@@ -8,12 +8,13 @@ const ok = reading => reading.status === 'ok';
 const shown = reading => ok(reading) ? reading.value : '';
 
 // Now playing from the native Media or Radio domain. Reads happen when the page opens, on
-// Refresh, and every few seconds only while the user keeps Live on. Readings stay on the device.
+// Refresh, and every few seconds while Live is on (the default; the user can switch it off).
+// Readings stay on the device.
 export default function MultimediaPage({onExit}) {
     const [data, setData] = useState(null);
     const [read, setRead] = useState(null);
     const [view, setView] = useState(null);
-    const [live, setLive] = useState(false);
+    const [live, setLive] = useState(true);
     const alive = useRef(true);
 
     function refresh() {
