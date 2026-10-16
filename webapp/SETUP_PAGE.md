@@ -5,7 +5,7 @@
 ## Layout
 
 - **Narrow screens** (under 900 px wide: NAC SD, phones) use a list → detail pattern. The section list shows a one-line summary per section and a badge with the number of unsaved changes (or `!` when a value needs fixing). From 600 px it is a two-column grid, so all sections fit on the NAC SD screen without scrolling.
-- **Wide screens** (NAC HD/WHD, tablets, desktop) show the section list as a sidebar next to the open section.
+- **Wide screens** (NAC HD/WHD, tablets, desktop) show the section list as a sidebar next to the open section. From 1200 px (NAC HD/WHD at 1280 px) the shared frame in `setup/styles.js` uses a taller top bar, a 64 × 56 back button, 24 px titles and larger section entries (20 px titles, 15 px summaries) for every page; seven entries still fit the sidebar at 1280 × 582 without the tap rail.
 - **Top bar:** back, title, and a status line (demo/connection state, progress, last result). When there are unsaved edits it shows **N unsaved** (or **N to fix**) and **Save**.
 - **Scrolling:** content areas scroll natively (mouse wheel, touch, keyboard). When a view overflows, a tall ▲/▼ tap rail appears on the right for the NAC, which has no swipe scrolling. Paging keeps one row of overlap. Every view starts at the top.
 

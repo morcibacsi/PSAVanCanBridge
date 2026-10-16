@@ -118,4 +118,21 @@ export default css([
     ['.st .st-time', 'width:60%;'],
     ['.st .st-opt', 'width:49%;'],
     ['.st .st-chip', 'padding:0 8px;']
+]) + '}' +
+// NAC HD/WHD (1280 px wide): larger back button, titles and section entries. Seven
+// entries still fit the sidebar at 1280 × 582 without the tap rail.
+'@media screen and (min-width:1200px){' + css([
+    ['.st-bar', 'height:64px;'],
+    ['.st .st-back', 'width:64px;height:56px;margin:3px 12px 0 0;'],
+    ['.st-back:after', 'left:26px;top:20px;width:13px;height:13px;'],
+    ['.st-acts', 'margin-top:6px;'],
+    ['.st-head', 'padding-top:5px;'],
+    ['.st .st-title', 'font-size:24px;line-height:30px;'],
+    ['.st-sub', 'font-size:15px;line-height:20px;'],
+    ['.st-side,.st-main', 'top:72px;'],
+    ['.st-side', 'width:300px;'],
+    ['.st-wide .st-main', 'left:312px;'],
+    ['.st .st-item', 'min-height:64px;margin-bottom:5px;padding:8px 38px 8px 16px;'],
+    ['.st-ititle', 'font-size:20px;line-height:26px;'],
+    ['.st-isum', 'font-size:15px;line-height:20px;']
 ]) + '}';
