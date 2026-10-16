@@ -2,7 +2,7 @@
 
 **Setup** on Home opens the bridge settings editor: one responsive layout for the NAC, phones and desktop browsers (list → detail on narrow screens, sidebar on wide ones). It sends the firmware's GET/POST commands over WebSocket to wherever the app was loaded from: the ESP32 bridge answers all of them, the PC server answers only the reads (`GET config.json` from `data/api/config.json`, `GET time` from the PC clock) for testing, and the no-server `index.html` preview uses a clearly labelled in-memory demo bridge. See [Setup layout, controls and bridge commands](SETUP_PAGE.md).
 
-**Dashboard** adapts the firmware dashboard with metrics, trips, doors/parking, lights, alerts and fuel history. It displays explicitly labelled synthetic sample data; live reads and history deletion remain deferred. See [Dashboard implementation and request inventory](DASHBOARD_PAGE.md).
+**Dashboard** adapts the firmware dashboard with metrics, trips, doors/parking, lights, alerts and fuel history. It reads the bridge's live car state and fuel history over the same WebSocket API as Setup (Refresh, or Live every 2 s), and can delete the fuel history after a confirmation. The PC server answers the reads from `data/api/`; the no-server preview shows labelled synthetic sample data. See [Dashboard implementation and requests](DASHBOARD_PAGE.md).
 
 **Telecoding** loads an ECU definition through a local PC JSON file picker, reads zones from the ECU through the bridge's diagnostic WebSocket (`ws://192.168.100.1/ws` by default), edits them field by field and writes edited zones back after confirmation. The definition catalogue is deferred. Try [demo-ecu.json](app/fixtures/demo-ecu.json); see [Telecoding behavior and file format](TELECODING_PAGE.md).
 

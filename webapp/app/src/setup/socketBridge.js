@@ -1,9 +1,10 @@
-// Setup bridge over the app's own WebSocket endpoint (the bootloader's `boot.endpoint`).
+// App bridge (Setup and Dashboard) over the app's own WebSocket endpoint (the bootloader's `boot.endpoint`).
 // Each request opens a short-lived socket at `<endpoint>?api=1`, sends one JSON message
 // {method, path, data} and expects one reply {ok: true, data} or {ok: false, error}; the
 // server then closes the socket. The ESP32 firmware forwards the commands to the same
-// handlers as its HTTP API; the PC test server answers only GET config.json and GET time.
-// Nothing is retried: reboot and VIN reads have side effects.
+// handlers as its HTTP API; the PC test server answers only the reads (GET config.json,
+// time, carstate.json and fuel_tracker.json).
+// Nothing is retried: reboot, VIN reads and fuel-history deletion have side effects.
 export const REQUEST_TIMEOUT = 15000;
 export const MAX_REPLY = 65536;
 

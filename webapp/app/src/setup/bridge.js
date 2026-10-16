@@ -1,14 +1,17 @@
 import {copy, schema} from './model';
+import {car, fuel} from '../dashboard/sample';
 
 // A bridge is any object with request(method, path, data, done) -> cancel.
-// method/path mirror the firmware HTTP API (GET config.json, POST config, GET/POST time,
-// GET reboot, GET getVin), so a WebSocket transport can forward them to the same handlers.
+// method/path mirror the firmware HTTP API: Setup uses GET config.json, POST config,
+// GET/POST time, GET reboot and GET getVin; Dashboard uses GET carstate.json and
+// GET/DELETE fuel_tracker.json. A WebSocket transport forwards them to the same handlers.
 // done(error, data) is called at most once, never after cancel().
 //
 // This demo bridge keeps everything in memory for the PC preview and UI work. It is
-// labelled as a demo in the page and never contacts a device.
+// labelled as a demo in the pages and never contacts a device.
 export function createDemoBridge(delay) {
     let config = copy(schema.sample);
+    let tracker = copy(fuel);
     let offset = 0;
     const pause = typeof delay === 'number' ? delay : 250;
     function clock() {
@@ -25,7 +28,15 @@ export function createDemoBridge(delay) {
         },
         'GET reboot': () => null,
         // A synthetic VIN as if read from the radio; never a real vehicle identifier.
-        'GET getVin': () => { config.VIN = 'VF3DEMVNX00000042'.split('').map(c => c.charCodeAt(0)); }
+        'GET getVin': () => { config.VIN = 'VF3DEMVNX00000042'.split('').map(c => c.charCodeAt(0)); },
+        // Invented dashboard values (dashboard/sample.js), not vehicle telemetry.
+        'GET carstate.json': () => copy(car),
+        'GET fuel_tracker.json': () => tracker ? copy(tracker) : null,
+        'DELETE fuel_tracker.json': () => {
+            const deleted = !!tracker;
+            tracker = null;
+            return {deleted};
+        }
     };
     return {
         demo: true,
@@ -33,7 +44,8 @@ export function createDemoBridge(delay) {
             const timer = setTimeout(() => {
                 const route = routes[method + ' ' + path];
                 if (!route) { done(new Error('Unknown command ' + method + ' ' + path)); return; }
-                done(null, route(data));
+                const result = route(data);
+                done(null, typeof result === 'undefined' ? null : result);
             }, pause);
             return () => clearTimeout(timer);
         }

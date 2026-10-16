@@ -1,8 +1,10 @@
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {dashboard} from '../dashboard/model';
-import {car, fuel} from '../dashboard/sample';
 import metadata from '../dashboard/metadata.json';
-import {useWide, Frame, Nav, Dot, Row, Chip} from '../components/ui';
+import {time} from '../format';
+import {useWide, Frame, Nav, Dot, Row, Chip, Button, Buttons} from '../components/ui';
+
+export const LIVE_INTERVAL = 2000;
 
 const NA = 'Unavailable';
 const VIEWS = [
@@ -28,13 +30,74 @@ function worst(items) {
     return items.some(item => item.state === 'critical') ? 'critical' : items.some(item => item.state === 'warning') ? 'warning' : '';
 }
 
-// Read-only sample dashboard in the Setup layout: section list -> detail below 900 px,
-// sidebar + detail above. Values keep the model's units, sentinels and Unavailable text.
-export default function DashboardPage({onExit}) {
-    const [sample, setSample] = useState(true);
+// Bridge dashboard in the Setup layout: section list -> detail below 900 px, sidebar + detail
+// above. Values keep the model's units, sentinels and Unavailable text. Reads go through the
+// bridge (GET carstate.json, GET fuel_tracker.json): when the page opens, on Refresh, and the
+// car state every LIVE_INTERVAL while the user keeps Live on. DELETE fuel_tracker.json runs
+// only after a confirmation and is never retried.
+export default function DashboardPage({bridge, onExit}) {
     const [section, setSection] = useState(null);
+    const [car, setCar] = useState(null);
+    const [fuel, setFuel] = useState(null);
+    const [read, setRead] = useState(null);
+    const [live, setLive] = useState(false);
+    const [busy, setBusy] = useState('');
+    const [notice, setNotice] = useState(null);
+    const [confirming, setConfirming] = useState(false);
+    const pending = useRef({});
+    const alive = useRef(true);
     const [wide, root] = useWide();
-    const model = dashboard(sample ? car : {}, sample ? fuel : null);
+
+    // One request per kind at a time; a Live tick is skipped while the last read is pending.
+    function call(kind, method, path, done) {
+        if (pending.current[kind]) { return; }
+        pending.current[kind] = bridge.request(method, path, null, (error, data) => {
+            delete pending.current[kind];
+            if (alive.current) { done(error, data); }
+        });
+    }
+    function readCar() {
+        call('car', 'GET', 'carstate.json', (error, data) => {
+            if (error || !data || typeof data !== 'object') {
+                setNotice({kind: 'error', source: 'car', text: 'Car state not read: ' + (error ? error.message : 'invalid reply')});
+                return;
+            }
+            setCar(data); setRead(new Date());
+            setNotice(current => current && current.source === 'car' ? null : current);
+        });
+    }
+    function readFuel() {
+        call('fuel', 'GET', 'fuel_tracker.json', (error, data) => {
+            if (error) { setNotice({kind: 'error', text: 'Fuel tracker not read: ' + error.message}); return; }
+            setFuel(data && typeof data === 'object' ? data : null);
+        });
+    }
+    function refresh() { setNotice(null); readCar(); readFuel(); }
+    function deleteFuel() {
+        setConfirming(false); setBusy('Deleting fuel history...');
+        call('delete', 'DELETE', 'fuel_tracker.json', (error, data) => {
+            setBusy('');
+            if (error) { setNotice({kind: 'error', text: 'Delete failed: ' + error.message}); return; }
+            setNotice({kind: 'ok', text: data && data.deleted === false ? 'There was no fuel history to delete.' : 'Fuel history deleted.'});
+            readFuel();
+        });
+    }
+    // First read after the page is attached, never while the app mounts detached.
+    useEffect(() => {
+        const timer = setTimeout(refresh, 0);
+        return () => {
+            alive.current = false;
+            clearTimeout(timer);
+            Object.keys(pending.current).forEach(kind => pending.current[kind]());
+        };
+    }, []);
+    useEffect(() => {
+        if (!live) { return undefined; }
+        const timer = setInterval(readCar, LIVE_INTERVAL);
+        return () => clearInterval(timer);
+    }, [live]);
+
+    const model = dashboard(car || {}, fuel);
     const all = {};
     model.status.concat.apply(model.status, model.sections.map(group => group.cards)).forEach(item => { all[item.key] = item; });
     const cardsOf = key => model.sections.filter(group => group.key === key)[0].cards;
@@ -199,11 +262,10 @@ export default function DashboardPage({onExit}) {
             {heading('Checkpoint')}
             <div className="st-card">{row(all['checkpoint-fuel'], 'Fuel level')}{row(all['checkpoint-odo'], 'Odometer')}
                 {row(all['checkpoint-time'], 'Time')}</div>
-            <div className="st-card"><div className="st-row">
-                <div className="st-txt"><span className="st-lbl">Delete tracker data</span>
-                    <span className="st-tip">Device commands are not connected yet.</span></div>
-                <div className="st-ctl"><button type="button" disabled>Delete</button></div>
-            </div></div>
+            <div className="st-card">
+                <Row label="Delete tracker data" tip="Removes the refill history stored on the bridge.">
+                    <Button disabled={!!busy || !fuel} onClick={() => setConfirming(true)}>Delete</Button></Row>
+            </div>
         </div>;
     }
 
@@ -243,12 +305,24 @@ export default function DashboardPage({onExit}) {
             items={VIEWS.map(view => ({key: view.key, title: view.title, badge: badge(view.key), summary: summary(view.key)}))} />;
     }
 
+    function confirmView() {
+        return <div aria-label="Delete fuel history">
+            <p className="st-msg">Delete the fuel refill history stored on the bridge? This cannot be undone.</p>
+            <Buttons list={[['Delete history', deleteFuel, true], ['Cancel', () => setConfirming(false)]]} />
+        </div>;
+    }
+
     const views = {overview, engine, trips, body, lights, alerts, fuel: fuelView};
-    return <Frame root={root} wide={wide} mods="db" label="Bridge dashboard" title={active ? active.title : 'Dashboard'}
-        statusId="dashboard-status" onBack={back} nav={nav()} resetKey={active ? active.key : ''}
-        status={<span><span className="db-tag">SAMPLE</span>{sample ? 'Invented values · No device connection' :
-            'Sample cleared · No device connection'}</span>}
-        actions={<Chip onClick={() => setSample(!sample)}>{sample ? 'Clear sample' : 'Show sample'}</Chip>}>
-        {active ? <div aria-label={active.title}><p className="st-desc">{active.description}</p>{views[active.key]()}</div> : nav()}
+    const state = read ? 'Read at ' + time(read) + (live ? ' · Live every ' + LIVE_INTERVAL / 1000 + ' s' : '') : 'Reading...';
+    return <Frame root={root} wide={wide} mods="db" label="Bridge dashboard"
+        title={confirming ? 'Delete fuel history' : active ? active.title : 'Dashboard'}
+        statusId="dashboard-status" onBack={confirming ? () => setConfirming(false) : back} backDisabled={!!busy} nav={nav()}
+        resetKey={(confirming ? 'confirm' : '') + (active ? active.key : '')} kind={busy ? '' : notice && notice.kind}
+        status={busy || (notice ? notice.text : bridge.demo ? <span><span className="db-tag">SAMPLE</span>
+            {'Demo bridge · invented values · ' + state}</span> : state)}
+        actions={<span><Chip onClick={() => setLive(!live)}>{live ? 'Live on' : 'Live off'}</Chip>
+            <Button primary disabled={!!busy} onClick={refresh}>Refresh</Button></span>}>
+        {confirming ? confirmView() : active ? <div aria-label={active.title}><p className="st-desc">{active.description}</p>
+            {views[active.key]()}</div> : nav()}
     </Frame>;
 }

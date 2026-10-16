@@ -91,18 +91,33 @@ test('carstate.html mounts only Car status from the bundle without bootloader, m
     } finally { w.close(); }
 });
 
-// Fake firmware Setup API, answering like the ESP32 /a?api=1 handler.
+// ES module source under app/src, compiled for the CommonJS tests (no imports).
+function loadSource(relative) {
+    const filename = path.join(__dirname, relative);
+    const code = require('@babel/core').transformSync(fs.readFileSync(filename, 'utf8'), {
+        presets: [['@babel/preset-env', {targets: {ie: '9'}, modules: 'commonjs'}]], filename
+    }).code;
+    const module = {exports: {}};
+    require('node:vm').runInNewContext(code, {exports: module.exports});
+    return module.exports;
+}
+const dashboardSample = loadSource('src/dashboard/sample.js');
+
+// Fake firmware app API, answering like the ESP32 /a?api=1 handler.
 function fakeFirmware() {
     const schema = JSON.parse(fs.readFileSync(path.join(__dirname, 'src/setup/schema.json'), 'utf8'));
     let config = JSON.parse(JSON.stringify(schema.sample));
     let offset = 0;
     const requests = [];
+    const firmware = {requests, carstate: JSON.parse(JSON.stringify(dashboardSample.car)),
+        fuel: JSON.parse(JSON.stringify(dashboardSample.fuel)), handle};
     function clock() {
         const d = new Date(Date.now() + offset);
         return {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(),
             minute: d.getMinutes(), second: d.getSeconds(), firmware_version: 'test'};
     }
-    return {requests, handle(request) {
+    return firmware;
+    function handle(request) {
         requests.push(request);
         const data = request.data;
         switch (request.method + ' ' + request.path) {
@@ -117,9 +132,16 @@ function fakeFirmware() {
             // A synthetic VIN as if read from the radio; never a real vehicle identifier.
             config.VIN = 'VF3DEMVNX00000042'.split('').map(c => c.charCodeAt(0));
             return {ok: true, data: null};
+        case 'GET carstate.json': return {ok: true, data: firmware.carstate};
+        case 'GET fuel_tracker.json': return {ok: true, data: firmware.fuel};
+        case 'DELETE fuel_tracker.json': {
+            const deleted = firmware.fuel !== null;
+            firmware.fuel = null;
+            return {ok: true, data: {deleted}};
+        }
         default: return {ok: false, error: 'Unknown command.'};
         }
-    }};
+    }
 }
 
 function browser(endpoint = 'ws://0xc0a86403/a') {
@@ -583,7 +605,7 @@ test('Telecoding validates definitions and preserves masks, offsets, tails and l
     assert.equal(m.fieldValue(ascii, padded), 'X.');
 });
 
-test('Bridge dashboard navigates all sections using sample data without native or network activity', async () => {
+test('Bridge dashboard reads the bridge, navigates every section, goes live and deletes fuel history', async () => {
     const b = browser();
     b.w.Car = b.w.Device = new Proxy({}, {get() { throw new Error('Unexpected native API'); }});
     const q = selector => b.w.document.querySelector(selector);
@@ -594,14 +616,18 @@ test('Bridge dashboard navigates all sections using sample data without native o
         Object.defineProperty(b.w, 'innerWidth', {value, configurable: true, writable: true});
         b.w.dispatchEvent(new b.w.Event('resize')); await tick();
     };
+    const commands = () => b.state.firmware.requests.map(r => r.method + ' ' + r.path);
     try {
         await resize(800);
         await b.start();
         const sockets = b.sockets.length;
         await b.click('Dashboard');
-        // Narrow: the section list with live summaries comes first.
+        // Narrow: the section list with live summaries comes first; values arrive from the bridge.
         assert.equal(q('.st-title').textContent, 'Dashboard');
-        assert.match(b.text('dashboard-status'), /SAMPLE.*No device connection/);
+        assert.match(b.text('dashboard-status'), /Reading/);
+        await until(() => /Read at/.test(b.text('dashboard-status')), 'dashboard read');
+        assert.doesNotMatch(b.text('dashboard-status'), /SAMPLE/);
+        assert.deepEqual(commands(), ['GET carstate.json', 'GET fuel_tracker.json']);
         assert.equal(q('.app-header'), null);
         assert.equal(b.w.document.querySelectorAll('.st-item').length, 7);
         assert.match(item('Overview').textContent, /0 km\/h · P · Fuel 64 %/);
@@ -628,34 +654,61 @@ test('Bridge dashboard navigates all sections using sample data without native o
         assert.match(b.text('dashboard-light-handbrake_signal'), /Off/);
         await press(q('.st-back')); await press(item('Alerts'));
         assert.match(b.text('dashboard-washer_low'), /Warning/);
-        await press(q('.st-back')); await press(item('Fuel tracker'));
-        assert.match(b.text('dashboard-refill-change'), /20% to 90%/);
-        assert.equal(b.button('Delete').disabled, true);
-        // Cleared sample: missing data stays Unavailable rather than zero or "no alerts".
-        await b.click('Clear sample');
-        assert.match(b.text('dashboard-checkpoint-fuel'), /Unavailable/);
-        assert.match(b.text('dashboard-status'), /SAMPLE.*cleared/);
+        // Live reads the car state again every 2 s, and stops when switched off.
         await press(q('.st-back'));
-        assert.equal(item('Alerts').querySelector('.st-isum').textContent, 'Unavailable');
+        await b.click('Live off');
+        assert.match(b.text('dashboard-status'), /Live every 2 s/);
+        b.state.firmware.carstate = Object.assign({}, b.state.firmware.carstate, {Speed: 5000});
+        await until(() => /50/.test(item('Overview').textContent), 'live read');
+        await b.click('Live on');
+        const reads = commands().filter(c => c === 'GET carstate.json').length;
+        await new Promise(resolve => setTimeout(resolve, 2300));
+        assert.equal(commands().filter(c => c === 'GET carstate.json').length, reads);
+        // Fuel history: Delete asks first, sends one DELETE, then reads the (now empty) history.
+        await press(item('Fuel tracker'));
+        assert.match(b.text('dashboard-refill-change'), /20% to 90%/);
+        await b.click('Delete');
+        assert.equal(q('.st-title').textContent, 'Delete fuel history');
+        await b.click('Cancel');
+        assert.equal(q('.st-title').textContent, 'Fuel tracker');
+        assert.equal(commands().indexOf('DELETE fuel_tracker.json'), -1);
+        await b.click('Delete'); await b.click('Delete history');
+        await until(() => /Fuel history deleted/.test(b.text('dashboard-status')), 'delete');
+        await until(() => /Unavailable/.test(b.text('dashboard-refill-change')), 'empty history');
+        assert.equal(commands().filter(c => c === 'DELETE fuel_tracker.json').length, 1);
+        assert.equal(b.button('Delete').disabled, true);
+        // Missing data stays Unavailable rather than zero or "no alerts"; errors are shown.
+        await press(q('.st-back'));
+        b.state.firmware.carstate = {};
+        await b.click('Refresh');
+        await until(() => /Read at/.test(b.text('dashboard-status')) &&
+            /Unavailable/.test(item('Alerts').querySelector('.st-isum').textContent), 'empty car state');
         await press(item('Alerts'));
         assert.match(b.text('dashboard-alerts-unknown-0'), /Unavailable/);
         assert.equal(q('[data-testid="dashboard-no-alerts"]'), null);
-        await press(q('.st-back')); await press(item('Overview'));
-        assert.match(b.text('dashboard-Speed'), /Unavailable/);
-        await b.click('Show sample');
-        assert.match(b.text('dashboard-Speed'), /0/);
+        b.state.firmware.carstate = JSON.parse(JSON.stringify(dashboardSample.car));
+        b.state.firmware.handle = request => ({ok: false, error: 'Car state is not available.'});
+        await b.click('Refresh');
+        await until(() => /not read: Car state is not available/.test(b.text('dashboard-status')), 'read error');
+        b.state.firmware = fakeFirmware();
+        await b.click('Refresh');
+        await until(() => /Read at/.test(b.text('dashboard-status')), 'recovered read');
         // Wide: sidebar plus detail, keeping the selected section.
+        await press(q('.st-back')); await press(item('Overview'));
         await resize(1280);
         assert.ok(q('.st-wide .st-side .st-nav'));
         assert.equal(q('.st-title').textContent, 'Overview');
+        assert.match(b.text('dashboard-Speed'), /0/);
         await press(item('Lights'));
         assert.equal(q('.st-item.on').textContent.indexOf('Lights'), 0);
-        assert.equal(b.sockets.length, sockets);
+        // Every read used its own closed ?api=1 socket; nothing was uploaded.
+        assert.ok(b.sockets.slice(sockets).every(socket => /\?api=1$/.test(socket.url) && socket.readyState === 3));
         assert.equal(b.reports.length, 0);
         // Back from the wide view returns Home; reopening resets the page.
         await press(q('.st-back'));
         await b.click('Dashboard');
         assert.equal(q('.st-title').textContent, 'Overview');
+        await until(() => /Read at/.test(b.text('dashboard-status')), 'reopened read');
         assert.match(b.text('dashboard-Speed'), /0/);
     } finally { b.close(); }
 });

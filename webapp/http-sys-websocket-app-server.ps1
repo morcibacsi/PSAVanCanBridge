@@ -4,8 +4,9 @@ param(
     [string]$Prefix = 'http://0xc0a86403:80/a/',
     [string]$AppScript = (Join-Path $PSScriptRoot 'bootloader.js'),
     [string]$ReportDirectory = (Join-Path $PSScriptRoot 'browser-evidence\live-reports'),
-    # Configuration answered to Setup's GET config.json (PC testing; read-only).
-    [string]$SetupConfig = (Join-Path $PSScriptRoot 'data\api\config.json')
+    # Files answered to the app API reads (PC testing; read-only): config.json,
+    # carstate.json and fuel_tracker.json.
+    [string]$ApiDirectory = (Join-Path $PSScriptRoot 'data\api')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -89,9 +90,10 @@ function Get-NacAppBundle {
     }
 }
 
-# Setup API for PC testing: answers GET config.json from -SetupConfig and GET time from
-# the PC clock. Saving, clock changes, VIN reads and restarts need the ESP32 bridge.
-function Receive-NacSetupRequest {
+# App API for PC testing (Setup and Dashboard): answers the reads from fixed files in
+# -ApiDirectory and GET time from the PC clock. Saving, clock changes, VIN reads, restarts
+# and fuel-history deletion need the ESP32 bridge.
+function Receive-NacApiRequest {
     param(
         [Net.WebSockets.WebSocket]$ApiSocket,
         [Threading.CancellationToken]$CancellationToken
@@ -114,9 +116,18 @@ function Receive-NacSetupRequest {
         $utf8 = [Text.UTF8Encoding]::new($false, $true)
         $request = $utf8.GetString($stream.ToArray()) | ConvertFrom-Json
         $command = "$($request.method) $($request.path)"
-        Write-Host "SETUP REQUEST $command"
-        if ($command -ceq 'GET config.json') {
-            $text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $SetupConfig).Path, $utf8)
+        Write-Host "API REQUEST $command"
+        # Fixed allowlist: requests never select filesystem paths.
+        $files = @{'GET config.json' = 'config.json'; 'GET carstate.json' = 'carstate.json'
+            'GET fuel_tracker.json' = 'fuel_tracker.json'}
+        if ($files.ContainsKey($command) -and $command -cin @($files.Keys)) {
+            $file = Join-Path $ApiDirectory $files[$command]
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+                # Like the firmware: no stored fuel history is data null, not an error.
+                if ($command -ceq 'GET fuel_tracker.json') { return '{"ok":true,"data":null}' }
+                throw "Missing test file $($files[$command])."
+            }
+            $text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $file).Path, $utf8)
             $text | ConvertFrom-Json | Out-Null
             return '{"ok":true,"data":' + $text.Trim() + '}'
         }
@@ -128,7 +139,7 @@ function Receive-NacSetupRequest {
         }
         return (@{ok = $false; error = "PC test server is read-only: $command needs the bridge."} | ConvertTo-Json -Compress)
     } catch {
-        Write-Warning "Setup request failed: $($_.Exception.Message)"
+        Write-Warning "API request failed: $($_.Exception.Message)"
         return (@{ok = $false; error = 'The PC test server could not answer. Check its log.'} | ConvertTo-Json -Compress)
     } finally {
         $stream.Dispose()
@@ -263,7 +274,7 @@ socket.onerror = function () { document.body.textContent = 'WebSocket failed'; }
             $isResource = $null -ne $context.Request.QueryString['resource']
             $isApi = $context.Request.QueryString['api'] -eq '1'
             if ($isApi) {
-                $source = Receive-NacSetupRequest -ApiSocket $socket -CancellationToken $timeout.Token
+                $source = Receive-NacApiRequest -ApiSocket $socket -CancellationToken $timeout.Token
             } elseif ($isReport) {
                 $source = Receive-NacReport -ReportSocket $socket -CancellationToken $timeout.Token `
                     -Peer $context.Request.RemoteEndPoint.ToString()
@@ -283,7 +294,7 @@ socket.onerror = function () { document.body.textContent = 'WebSocket failed'; }
             if ($isResource) {
                 Write-Host "RESOURCE SENT id=$($context.Request.QueryString['resource']) bytes=$($bytes.Length)"
             } elseif ($isApi) {
-                Write-Host "SETUP REPLY SENT bytes=$($bytes.Length)"
+                Write-Host "API REPLY SENT bytes=$($bytes.Length)"
             } elseif (-not $isReport) {
                 Write-Host "APPLICATION SENT bytes=$($bytes.Length)"
             }

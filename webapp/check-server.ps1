@@ -66,12 +66,17 @@ try {
         $reply = Invoke-CheckTransfer -Query ('?resource=' + [Uri]::EscapeDataString($id)) | ConvertFrom-Json
         if ($reply.ok -ne $false) { throw "Invalid resource was accepted: $id" }
     }
-    # Setup API: GET answered from the sample configuration and the PC clock; writes refused.
+    # App API: reads answered from data/api and the PC clock; writes and unknown paths refused.
     $config = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"config.json","data":null}' | ConvertFrom-Json
     if ($config.ok -ne $true -or $null -eq $config.data.SOURCE_PROTOCOL) { throw 'Setup GET config.json failed.' }
     $time = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"time","data":null}' | ConvertFrom-Json
     if ($time.ok -ne $true -or $time.data.year -ne (Get-Date).Year) { throw 'Setup GET time failed.' }
-    foreach ($write in @('{"method":"POST","path":"config","data":{}}', '{"method":"GET","path":"reboot","data":null}')) {
+    $car = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"carstate.json","data":null}' | ConvertFrom-Json
+    if ($car.ok -ne $true -or $null -eq $car.data.Odometer) { throw 'Dashboard GET carstate.json failed.' }
+    $fuel = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"fuel_tracker.json","data":null}' | ConvertFrom-Json
+    if ($fuel.ok -ne $true -or $null -eq $fuel.data.checkpoint) { throw 'Dashboard GET fuel_tracker.json failed.' }
+    foreach ($write in @('{"method":"POST","path":"config","data":{}}', '{"method":"GET","path":"reboot","data":null}',
+        '{"method":"DELETE","path":"fuel_tracker.json","data":null}', '{"method":"GET","path":"../AGENTS.md","data":null}')) {
         $refused = Invoke-CheckTransfer -Query '?api=1' -Report $write | ConvertFrom-Json
         if ($refused.ok -ne $false) { throw "PC test server accepted a write: $write" }
     }
@@ -80,7 +85,7 @@ try {
     if ($ack.ok -ne $true -or -not (Test-Path -LiteralPath (Join-Path $reportPath 'latest.txt'))) {
         throw 'Report acknowledgement or latest.txt missing.'
     }
-    Write-Output 'Server checks passed: HTTP smoke page, bootloader, fixed app bundle, invalid IDs, read-only Setup API, report acknowledgement and latest.txt.'
+    Write-Output 'Server checks passed: HTTP smoke page, bootloader, fixed app bundle, invalid IDs, read-only app API (Setup and Dashboard), report acknowledgement and latest.txt.'
 } finally {
     Stop-Job $job
     $log = Receive-Job $job -ErrorAction Continue
