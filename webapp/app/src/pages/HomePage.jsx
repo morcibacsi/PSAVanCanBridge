@@ -1,18 +1,26 @@
-import {Frame, Nav} from '../components/ui';
+import {Frame, Button} from '../components/ui';
 
 const TOOLS = [
     ['dashboard', 'Dashboard', 'Live car state and fuel history.'],
     ['multimedia', 'Multimedia', 'Now playing: media or radio.'],
     ['setup', 'Setup', 'Bridge settings.'],
-    ['telecoding', 'Telecoding', 'Read, edit and write ECU zones.'],
-    // Car status and Diagnostics are opened from the Reload app page.
-    ['reload', 'Reload app', 'Load the latest code; more tools.']
+    ['telecoding', 'Telecoding', 'Read, edit and write ECU zones.']
 ];
 
-// Home uses the Setup frame: a top bar and a grid of tools that fits 800 × 363 without paging
-// (two columns from 600 px, three from 900 px); the Scroller rail covers smaller screens.
+// Home: the four tools as large tiles filling the screen (2 × 2, one column on phones; see
+// home/styles.js). Reload app sits in the top bar; Car status and Diagnostics open from it.
 export default function HomePage({open, preview}) {
-    return <Frame mods="hm" label="Home" title="NAC tools" status={preview ? 'PC preview · no device connection' : 'Choose a tool'}>
-        <Nav label="Tools" grid onOpen={open} items={TOOLS.map(tool => ({key: tool[0], title: tool[1], summary: tool[2]}))} />
+    return <Frame mods="hm" label="Home" title="NAC tools" status={preview ? 'PC preview · no device connection' : 'Choose a tool'}
+        actions={<Button onClick={() => open('reload')}>Reload app</Button>}>
+        <nav className="hm-tiles" aria-label="Tools">{TOOLS.map((tool, index) =>
+            <div key={tool[0]} className={'hm-cell hm-c' + index}>
+                <button type="button" className={'hm-tile hm-' + tool[0]} data-key={tool[0]} onClick={() => open(tool[0])}>
+                    <span className="hm-in"><span className="hm-mid">
+                        <span className="hm-icon" aria-hidden="true" />
+                        <span className="hm-txt"><span className="st-ititle">{tool[1]}</span>
+                            <span className="st-isum">{tool[2]}</span></span>
+                    </span></span>
+                </button>
+            </div>)}</nav>
     </Frame>;
 }

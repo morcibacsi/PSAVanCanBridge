@@ -250,8 +250,9 @@ test('Home navigates to Preact pages and resets page state on returning', async 
     try {
         await b.start();
         assert.equal(b.w.NacApp, undefined);
-        assert.deepEqual(Array.from(b.w.document.querySelectorAll('.hm .st-item .st-ititle')).map(e => e.textContent),
-            ['Dashboard', 'Multimedia', 'Setup', 'Telecoding', 'Reload app']);
+        assert.deepEqual(Array.from(b.w.document.querySelectorAll('.hm .hm-tile .st-ititle')).map(e => e.textContent),
+            ['Dashboard', 'Multimedia', 'Setup', 'Telecoding']);
+        assert.equal(b.w.document.querySelector('.hm .st-acts button').textContent, 'Reload app');
         assert.equal(b.w.document.querySelector('.app-header'), null);
         await b.click('Diagnostics');
         assert.match(b.text('browser-details'), /WebSocket: function/);
