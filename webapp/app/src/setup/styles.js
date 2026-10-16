@@ -64,6 +64,8 @@ export default css([
     ['.st .st-dot.st-bad', 'background:#ff8a80;color:#2a0d0b;'],
     // Setting rows: label and help on the left, control on the right.
     ['.st-desc', 'font-size:14px;line-height:19px;color:#9fb2c3;margin:2px 4px 10px;'],
+    // Small uppercase heading between groups on a page.
+    ['.st .st-sec', 'font-size:13px;line-height:18px;letter-spacing:1px;text-transform:uppercase;color:#9fb2c3;margin:14px 4px 8px;'],
     ['.st-card', 'background:#1e2c39;border:1px solid #2c3e4f;border-radius:8px;margin:0 0 10px;overflow:hidden;'],
     ['.st-row', 'display:table;width:100%;height:58px;border-top:1px solid #2c3e4f;box-sizing:border-box;'],
     ['.st-row:first-child', 'border-top:0;'],

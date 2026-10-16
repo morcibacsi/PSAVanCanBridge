@@ -1,13 +1,12 @@
 import {Frame, Nav} from '../components/ui';
 
 const TOOLS = [
-    ['telecoding', 'Telecoding', 'Load an ECU JSON; edit local drafts.'],
-    ['dashboard', 'Dashboard', 'Bridge dashboard sample.'],
-    ['setup', 'Setup', 'Bridge settings sample editor.'],
+    ['dashboard', 'Dashboard', 'Live car state and fuel history.'],
     ['multimedia', 'Multimedia', 'Now playing: media or radio.'],
-    ['carStatus', 'Car status', 'Fuel, range, mileage and VIN.'],
-    ['diagnostics', 'Diagnostics', 'Native bridges and browser tests.'],
-    ['reload', 'Reload app', 'Load the latest code.']
+    ['setup', 'Setup', 'Bridge settings.'],
+    ['telecoding', 'Telecoding', 'Read, edit and write ECU zones.'],
+    // Car status and Diagnostics are opened from the Reload app page.
+    ['reload', 'Reload app', 'Load the latest code; more tools.']
 ];
 
 // Home uses the Setup frame: a top bar and a grid of tools that fits 800 × 363 without paging

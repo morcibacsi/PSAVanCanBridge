@@ -10,6 +10,8 @@ const bundle = fs.readFileSync(path.join(__dirname, 'dist/app.js'), 'utf8');
 // Allow Preact's timer-based rendering when Promise/rAF are unavailable.
 const tick = () => new Promise(resolve => setTimeout(resolve, 60));
 // The demo bridge answers after a short delay, like a device would.
+// Car status and Diagnostics are not on Home: they open from the Reload app page.
+const RELOAD_TOOLS = ['Car status', 'Diagnostics'];
 // Home tools are titled list items: match their title, other buttons by their text.
 function buttonLabel(button) {
     const title = button.querySelector('.st-ititle');
@@ -31,8 +33,10 @@ test('index.html opens the full PC preview with navigation and no network or nat
     let requests = 0;
     w.WebSocket = w.XMLHttpRequest = w.fetch = function () { requests += 1; throw new Error('Unexpected request'); };
     const label = buttonLabel;
+    const find = name => Array.from(w.document.querySelectorAll('button')).find(e => label(e) === name);
     const click = async name => {
-        const button = Array.from(w.document.querySelectorAll('button')).find(e => label(e) === name);
+        if (!find(name) && RELOAD_TOOLS.indexOf(name) !== -1) { await click('Reload app'); }
+        const button = find(name);
         assert.ok(button, 'Missing preview button: ' + name);
         button.click();
         await tick();
@@ -57,7 +61,7 @@ test('index.html opens the full PC preview with navigation and no network or nat
         assert.match(w.document.querySelector('[data-testid="diagnostics-output"]').textContent, /Device member names/);
         assert.match(w.document.querySelector('[data-testid="report-status"]').textContent, /Local preview/);
         assert.doesNotMatch(w.document.querySelector('[data-testid="report-status"]').textContent, /Saved on PC/);
-        await click('Back'); await click('Reload app');
+        await click('Back'); // Back from Diagnostics returns to Reload app.
         assert.match(w.document.querySelector('.st-bar').textContent, /Reload local app/);
         assert.match(w.document.querySelector('.st-main').textContent, /Rebuild the bundle/);
         w.document.querySelector('.st-back').click(); await tick();
@@ -230,7 +234,11 @@ function browser(endpoint = 'ws://0xc0a86403/a') {
             onmessage.call({url: endpoint}, {data: loader});
             await tick();
         },
-        click: async label => { button(label).click(); await tick(); },
+        click: async label => {
+            const visible = Array.from(w.document.querySelectorAll('button')).some(el => buttonLabel(el) === label);
+            if (!visible && RELOAD_TOOLS.indexOf(label) !== -1) { button('Reload app').click(); await tick(); }
+            button(label).click(); await tick();
+        },
         text: id => w.document.querySelector('[data-testid="' + id + '"]').textContent,
         expire: async () => { Array.from(timers.values()).forEach(fn => fn()); await tick(); },
         close: () => { if (w.NacBoot) { w.NacBoot.dispose(); } dom.window.close(); }
@@ -243,16 +251,24 @@ test('Home navigates to Preact pages and resets page state on returning', async 
         await b.start();
         assert.equal(b.w.NacApp, undefined);
         assert.deepEqual(Array.from(b.w.document.querySelectorAll('.hm .st-item .st-ititle')).map(e => e.textContent),
-            ['Telecoding', 'Dashboard', 'Setup', 'Multimedia', 'Car status', 'Diagnostics', 'Reload app']);
+            ['Dashboard', 'Multimedia', 'Setup', 'Telecoding', 'Reload app']);
         assert.equal(b.w.document.querySelector('.app-header'), null);
         await b.click('Diagnostics');
         assert.match(b.text('browser-details'), /WebSocket: function/);
         await b.click('Inspect');
         assert.match(b.text('report-status'), /Saved on PC: test-report.txt/);
         assert.equal(b.reports[0].kind, 'bridge-inspection');
+        // Diagnostics and Car status are listed on Reload app, and back returns there.
         await b.click('Back');
+        assert.equal(b.w.document.querySelector('.st-title').textContent, 'Reload app');
+        assert.deepEqual(Array.from(b.w.document.querySelectorAll('.st-item .st-ititle')).map(e => e.textContent),
+            ['Car status', 'Diagnostics']);
         await b.click('Diagnostics');
         assert.match(b.text('diagnostics-output'), /Choose a bridge/);
+        await b.click('Back'); await b.click('Car status');
+        assert.ok(b.w.document.querySelector('[aria-label="Car status page"]'));
+        await b.click('Back'); await b.click('Back');
+        assert.ok(b.w.document.querySelector('.hm'));
         assert.equal(b.timers.size, 0);
     } finally { b.close(); }
 });
@@ -267,9 +283,9 @@ for (const endpoint of ['ws://localhost:18765/custom/path/', 'wss://nac.example:
             await b.click('Diagnostics'); await b.click('Inspect');
             assert.equal(b.sockets.at(-1).url, base + '?report=1');
             assert.match(b.text('report-status'), /Saved on PC/);
-            await b.click('Back'); await b.click('Reload app'); await b.click('Load latest app');
+            await b.click('Back'); await b.click('Load latest app');
             assert.equal(b.sockets.at(-1).url, base + '?resource=app-bundle');
-            b.button('Car status');
+            b.button('Dashboard');
         } finally { b.close(); }
     });
 }
@@ -874,7 +890,7 @@ test('Setup uses list-detail on narrow screens, a sidebar on wide ones, and guar
         assert.equal(s.title(), 'Bridge setup');
         await s.back();
         await s.press(s.buttonIn(s.q('.st-main'), 'Discard and leave'));
-        b.button('Car status');
+        b.button('Dashboard');
         await b.click('Setup');
         await until(() => s.item('Protocol'), 'settings');
         assert.equal(s.item('Parking distances'), undefined);
@@ -1291,7 +1307,7 @@ failures.forEach(([mode, source], index) => {
             b.state.resource = 'success'; b.state.source = bundle;
             await b.click('Retry reload');
             assert.notEqual(b.w.document.body.firstChild, root);
-            b.button('Diagnostics'); b.button('Reload app');
+            b.button('Dashboard'); b.button('Reload app');
             assert.equal(b.timers.size, 0);
         } finally { b.close(); }
     });
@@ -1302,7 +1318,7 @@ test('Initial load failure displays Retry and recovers', async () => {
     try {
         b.state.resource = 'timeout'; await b.start(); await b.expire();
         assert.match(b.w.document.body.textContent, /App loading failed/);
-        b.state.resource = 'success'; await b.click('Retry'); b.button('Diagnostics');
+        b.state.resource = 'success'; await b.click('Retry'); b.button('Dashboard');
     } finally { b.close(); }
 });
 
