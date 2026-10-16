@@ -4,7 +4,7 @@
 
 **Dashboard** adapts the firmware dashboard with metrics, trips, doors/parking, lights, alerts and fuel history. It reads the bridge's live car state and fuel history over the same WebSocket API as Setup (Refresh, or Live every 2 s), and can delete the fuel history after a confirmation. The PC server answers the reads from `data/api/`; the no-server preview shows labelled synthetic sample data. See [Dashboard implementation and requests](DASHBOARD_PAGE.md).
 
-**Telecoding** loads an ECU definition through a local PC JSON file picker, reads zones from the ECU through the bridge's diagnostic WebSocket (`ws://192.168.100.1/ws` by default), edits them field by field and writes edited zones back after confirmation. The definition catalogue is deferred. Try [demo-ecu.json](app/fixtures/demo-ecu.json); see [Telecoding behavior and file format](TELECODING_PAGE.md).
+**Telecoding** loads an ECU definition through a local PC JSON file picker, reads zones from the ECU through the bridge's diagnostic WebSocket (`/ws` on the host the app was opened from by default), edits them field by field and writes edited zones back after confirmation. The definition catalogue is deferred. Try [demo-ecu.json](app/fixtures/demo-ecu.json); see [Telecoding behavior and file format](TELECODING_PAGE.md).
 
 Home, Telecoding, Dashboard, Setup, Multimedia, Car status, Reload app and Diagnostics are Preact components written in JSX with familiar React imports. The calibration page receives an ES5 bootloader over WebSocket, then downloads one bundled app over WebSocket. All device traffic uses WebSocket, including reports; no XHR or external HTTP assets are needed.
 

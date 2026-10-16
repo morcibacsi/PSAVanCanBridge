@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {PROTOCOLS, SEED_ATTEMPTS, computeResponse, unlockResponse, readZones, writeZones}
     from './src/telecoding/diagnostic.js';
-import {openLink} from './src/telecoding/transport.js';
+import {openLink, defaultBridgeUrl, DEFAULT_URL} from './src/telecoding/transport.js';
 
 // The original page's algorithm, verbatim apart from formatting, as the reference.
 function originalTransform(dataMsb, dataLsb, sec) {
@@ -187,4 +187,13 @@ test('Transport reports a failed connection once', () => {
     openLink('ws://bridge/ws', {WebSocket: Socket}, error => results.push(error.message));
     sockets[0].onerror({}); sockets[0].onclose && sockets[0].onclose({});
     assert.deepEqual(results, ['Cannot connect to the bridge.']);
+});
+
+test('The default bridge URL is /ws on the host the app was opened from', () => {
+    assert.equal(defaultBridgeUrl('ws://192.168.100.25/', null), 'ws://192.168.100.25/ws');
+    assert.equal(defaultBridgeUrl('ws://0xc0a86403/a', {protocol: 'data:', host: ''}), 'ws://0xc0a86403/ws');
+    assert.equal(defaultBridgeUrl('WSS://bridge.local:8443/a/', null), 'wss://bridge.local:8443/ws');
+    assert.equal(defaultBridgeUrl(undefined, {protocol: 'http:', host: '192.168.4.1'}), 'ws://192.168.4.1/ws');
+    assert.equal(defaultBridgeUrl(undefined, {protocol: 'https:', host: 'bridge'}), 'wss://bridge/ws');
+    assert.equal(defaultBridgeUrl(undefined, {protocol: 'file:', host: ''}), DEFAULT_URL);
 });

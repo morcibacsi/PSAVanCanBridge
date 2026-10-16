@@ -456,10 +456,10 @@ test('Telecoding reads and writes zones through the bridge diagnostic socket', a
         input.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
         await press(item('ECU definition'));
         assert.equal(b.button('Read').disabled, true);
-        assert.equal(q('#telecoding-url').value, 'ws://192.168.100.1/ws');
+        assert.equal(q('#telecoding-url').value, 'ws://0xc0a86403/ws');
         await b.click('Connect');
         await until(() => /Connected/.test(b.text('telecoding-status')), 'bridge connection');
-        assert.equal(b.sockets.at(-1).url, 'ws://192.168.100.1/ws');
+        assert.equal(b.sockets.at(-1).url, 'ws://0xc0a86403/ws');
         assert.equal(b.button('Write').disabled, true);
         await b.click('Read');
         await until(() => /^Read 2 zones; 1 failed: 2300/.test(b.text('telecoding-status')), 'zone reads');

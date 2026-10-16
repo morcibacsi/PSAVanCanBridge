@@ -3,6 +3,19 @@
 // no Promises: every operation reports through a node-style `done(error, value)` callback.
 
 export const DEFAULT_URL = 'ws://192.168.100.1/ws';
+
+// Diagnostic socket on the host the app came from, like the original page's
+// 'ws://' + location.host + '/ws'. On the NAC the page is a data: URL, so the host comes
+// from the app's WebSocket endpoint; a plain http(s) page uses its own location.
+// Falls back to DEFAULT_URL when neither names a host (file:// preview).
+export function defaultBridgeUrl(endpoint, location) {
+    const app = /^(wss?):\/\/([^/?#]+)/i.exec(endpoint || '');
+    if (app) { return app[1].toLowerCase() + '://' + app[2] + '/ws'; }
+    if (location && /^https?:$/.test(location.protocol) && location.host) {
+        return (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/ws';
+    }
+    return DEFAULT_URL;
+}
 export const COMMAND_TIMEOUT = 5000;
 export const CONNECT_TIMEOUT = 10000;
 

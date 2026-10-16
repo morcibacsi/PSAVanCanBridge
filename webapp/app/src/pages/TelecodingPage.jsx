@@ -3,7 +3,7 @@ import {MAX_FILE_BYTES, parseDefinition, initialZones, visibleFields, hex, bytes
     from '../telecoding/model';
 import {plural, clip} from '../format';
 import {useWide, Frame, Nav, Dot, Row, Switch, Choice, Options, Stepper, Buttons, Button, Chip} from '../components/ui';
-import {DEFAULT_URL} from '../telecoding/transport';
+import {defaultBridgeUrl} from '../telecoding/transport';
 import useDiagnostics from '../telecoding/useDiagnostics';
 
 const LINK_STATUS = {closed: 'Not connected · Local drafts only', connecting: 'Connecting to the bridge…', open: 'Connected to the bridge'};
@@ -12,7 +12,7 @@ const spaced = list => hex(list).replace(/(..)(?!$)/g, '$1 ');
 
 // Definition-driven ECU editor in the Setup layout. Many zones are reached in steps:
 // group (definition tab) -> zone -> setting rows, plus Find across every setting name.
-export default function TelecodingPage({onExit}) {
+export default function TelecodingPage({platform, onExit}) {
     const [definition, setDefinition] = useState(null);
     const [zones, setZones] = useState([]);
     const [section, setSection] = useState(null);
@@ -22,7 +22,7 @@ export default function TelecodingPage({onExit}) {
     const [focus, setFocus] = useState(null);
     const [key, setKey] = useState(0);
     const [message, setMessage] = useState(null);
-    const [url, setUrl] = useState(DEFAULT_URL);
+    const [url, setUrl] = useState(() => defaultBridgeUrl(platform && platform.endpoint, window.location));
     const diag = useDiagnostics();
     const loaded = useRef(null);
     loaded.current = definition;
@@ -261,7 +261,7 @@ export default function TelecodingPage({onExit}) {
     function connection() {
         const open = diag.state === 'open';
         return <div className="st-card">
-            <Row label="Bridge WebSocket" stack tip="Diagnostic socket of the bridge, for example ws://192.168.100.1/ws.">
+            <Row label="Bridge WebSocket" stack tip="Diagnostic socket of the bridge; defaults to /ws on the host this app was opened from.">
                 <input type="text" id="telecoding-url" className="st-in" aria-label="Bridge WebSocket URL" value={url} autoComplete="off"
                     spellCheck={false} disabled={diag.state !== 'closed'} onInput={event => setUrl(event.target.value)} /></Row>
             <Row label="Connection" tip={LINK_STATUS[diag.state]}>

@@ -37,7 +37,7 @@ Files are limited to 2 MiB, 128 zones and 2048 controls, with bounded nesting an
 
 ## ECU connection
 
-Ported from the `DiagnosticClient` and `WebSocketTransport` classes of `data/telecoding.html`. The bridge exposes a text WebSocket, `ws://192.168.100.1/ws` by default (editable on the ECU definition page while disconnected). **Connect** opens it; leaving Telecoding or **Disconnect** closes it. Each command waits for one reply (5 s timeout); CR/LF are stripped from replies.
+Ported from the `DiagnosticClient` and `WebSocketTransport` classes of `data/telecoding.html`. The bridge exposes a text WebSocket at `/ws`. The address defaults to `/ws` on the host the app was opened from (taken from the app's WebSocket endpoint, or the page location in an ordinary browser; `ws://192.168.100.1/ws` for the file:// preview) and is editable on the ECU definition page while disconnected. When the app is loaded from the PC server, change it to the bridge's address. **Connect** opens it; leaving Telecoding or **Disconnect** closes it. Each command waits for one reply (5 s timeout); CR/LF are stripped from replies.
 
 | Step | UDS | KWP-HAB | Expected reply |
 |---|---|---|---|
