@@ -1,10 +1,13 @@
-import React, {useLayoutEffect, useRef, useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 import {bridgeNames, collectBrowserDetails, collectBridgeReport, collectDeviceInfo,
     collectBridgeSnapshot, collectCapabilities, collectWrapperExport} from '../diagnostics';
-import TapChoice from '../components/TapChoice';
+import {Frame, Row, Choice, Options, Button} from '../components/ui';
 
-export default function DiagnosticsPage({platform}) {
+const BRIDGES = bridgeNames.map(name => ({value: name, label: name}));
+
+export default function DiagnosticsPage({platform, onExit}) {
     const [selected, setSelected] = useState('Device');
+    const [picking, setPicking] = useState(false);
     const [details] = useState(collectBrowserDetails);
     const [output, setOutput] = useState('Choose a bridge, then Inspect. Reports are sent to PC.');
     const [sending, setSending] = useState(false);
@@ -33,44 +36,33 @@ export default function DiagnosticsPage({platform}) {
         });
     }
     function inspect(name) { upload({kind: 'bridge-inspection', text: collectBridgeReport(name)}); }
+    // [button, row label, help, run]
+    const actions = [
+        ['Inspect', 'Selected bridge', "Bridge types and the selected bridge's member names.", () => inspect(selected)],
+        ['Device info', 'Device getters', 'Brand, hardware and software release.',
+            () => upload({kind: 'device-info', text: collectDeviceInfo()})],
+        ['Send bridges', 'All bridges', 'Member names of every bridge.', () => upload({kind: 'bridge-snapshot', text: collectBridgeSnapshot()})],
+        ['Capabilities', 'Browser capabilities', 'Browser and JavaScript feature checks.',
+            () => upload({kind: 'bridge-inspection', text: collectCapabilities()})],
+        ['Export JS', 'Bridge wrappers', 'Accessible wrapper sources. Factory files are unavailable.', () => upload(collectWrapperExport())]
+    ];
 
-    return (
-        <section aria-label="Diagnostics page">
-            <h1>Diagnostics</h1>
-            <div className="diagnostics-columns">
-                <div className="diagnostics-tools">
-                    <div className="app-panel">
-                        <label>
-                            Native bridge
-                            <TapChoice label="Native bridge" value={selected} disabled={sending}
-                                options={bridgeNames.map(name => ({value: name, label: name}))}
-                                onChange={name => { setSelected(name); inspect(name); }} />
-                        </label>
-                        <div>
-                            <button type="button" onClick={() => inspect(selected)} disabled={sending}>Inspect</button>
-                            <button type="button" onClick={() => upload({kind: 'device-info', text: collectDeviceInfo()})}
-                                disabled={sending}>Device info</button>
-                            <button type="button" onClick={() => upload({kind: 'bridge-snapshot', text: collectBridgeSnapshot()})}
-                                disabled={sending}>Send bridges</button>
-                            <button type="button" onClick={() => upload({kind: 'bridge-inspection', text: collectCapabilities()})}
-                                disabled={sending}>Capabilities</button>
-                            <button type="button" onClick={() => upload(collectWrapperExport())} disabled={sending}>Export JS</button>
-                        </div>
-                        <p className="app-muted">Export JS saves accessible bridge wrappers. Factory files are unavailable.</p>
-                        <div className="report-status" role="status" aria-live="polite">
-                            <p data-testid="report-status">{status}</p>
-                            {failed && <button type="button" onClick={() => upload(lastReport.current)} disabled={sending}>Retry report</button>}
-                        </div>
-                        <pre data-testid="diagnostics-output">{output}</pre>
-                    </div>
-                </div>
-                <div className="diagnostics-details">
-                    <div className="app-panel">
-                        <h2>Browser details</h2>
-                        <pre data-testid="browser-details">{details}</pre>
-                    </div>
-                </div>
+    return <Frame label="Diagnostics page" title={picking ? 'Native bridge' : 'Diagnostics'} status={status} kind={failed && 'error'}
+        statusId="report-status" onBack={picking ? () => setPicking(false) : onExit} resetKey={picking}
+        actions={failed ? <Button primary disabled={sending} onClick={() => upload(lastReport.current)}>Retry report</Button> : null}>
+        {picking ? <Options choices={BRIDGES} value={selected} onPick={name => {
+            setPicking(false); setSelected(name); inspect(name);
+        }} /> : <div>
+            <div className="st-card">
+                <Row label="Native bridge" tip="Choosing a bridge inspects it and sends the report." stack>
+                    <Choice label="Native bridge" choices={BRIDGES} value={selected} onPick={setSelected}
+                        onOpen={() => { if (!sending) { setPicking(true); } }} /></Row>
+                {actions.map(action => <Row key={action[0]} label={action[1]} tip={action[2]}>
+                    <Button disabled={sending} onClick={action[3]}>{action[0]}</Button></Row>)}
             </div>
-        </section>
-    );
+            <pre data-testid="diagnostics-output">{output}</pre>
+            <p className="st-desc">Browser details</p>
+            <pre data-testid="browser-details">{details}</pre>
+        </div>}
+    </Frame>;
 }

@@ -1,4 +1,4 @@
-import React, {useLayoutEffect, useRef, useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 
 // Native scrolling for desktop and phones, plus a tall up/down tap rail for screens
 // without swipe scrolling (NAC). The rail appears only when the content overflows.

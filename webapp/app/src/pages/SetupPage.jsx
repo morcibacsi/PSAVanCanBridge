@@ -1,29 +1,18 @@
 import {useEffect, useRef, useState} from 'react';
 import {copy, getValue, setValue, sections, options, label, range, vinText, validate, parseDraft, display,
     changes} from '../setup/model';
-import Scroller from '../components/Scroller';
-import useWide from '../components/useWide';
+import {stamp, plural} from '../format';
+import {useWide, Frame, Nav, Dot, Row, Switch, Choice, Options, Stepper, Buttons, Button} from '../components/ui';
 
-const pad = n => (n < 10 ? '0' : '') + n;
-function stamp(ms) {
-    const d = new Date(ms);
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
-        pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
-}
 function timeData(d) {
     return {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(),
         hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds()};
 }
-const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 // Two-space JSON with number arrays (VIN bytes, distances) kept on one line.
 function pretty(config) {
     return JSON.stringify(config, null, 2).replace(/\[\s+([\d.,\s-]*?)\s+\]/g, (all, list) => '[' + list.replace(/\s+/g, ' ') + ']');
 }
 function number(text) { return /^\s*\d+\s*$/.test(text) ? Number(text) : null; }
-// Short option sets become inline segments; long ones open a full-view picker.
-function segmented(choices) {
-    return choices.length <= 4 && choices.reduce((sum, choice) => sum + choice.label.length, 0) <= 40;
-}
 
 // Responsive settings editor: list -> detail on narrow screens (NAC SD, phones),
 // sidebar + detail on wide screens (NAC HD/WHD, desktop). One set of rows for all sizes.
@@ -37,8 +26,7 @@ export default function SetupPage({bridge, onExit}) {
     const [clock, setClock] = useState(null);
     const [now, setNow] = useState(Date.now());
     const [manual, setManual] = useState('');
-    const root = useRef(null);
-    const wide = useWide(root);
+    const [wide, root] = useWide();
     const pending = useRef([]);
     const alive = useRef(true);
 
@@ -154,102 +142,72 @@ export default function SetupPage({bridge, onExit}) {
         setOverlay({type: 'confirm', title, text, action, run, back: previous || null});
     }
 
-    function row(key, title, sub, control, flags) {
-        flags = flags || {};
-        return <div key={key} data-path={key} onClick={flags.tap}
-            className={'st-row' + (flags.changed ? ' st-changed' : '') + (flags.tap ? ' st-tap' : '') +
-                (flags.stack ? ' st-stack' : '') + (flags.indent ? ' st-indent' : '')}>
-            <div className="st-txt"><span className="st-lbl">{title}</span>
-                {sub ? <span className={'st-tip' + (flags.bad ? ' st-bad' : '')}>{sub}</span> : null}</div>
-            <div className="st-ctl">{control}</div>
-        </div>;
-    }
     function stepper(path, value, title) {
         const limits = range(path.replace(/\.\d+$/, ''));
         const n = typeof value === 'number' ? value : null;
-        return <span className="st-step">
-            <button type="button" aria-label={'Decrease ' + title} disabled={n === null || n <= limits[0]}
-                onClick={() => change(path, n - 1)}>-</button>
-            <input type="text" pattern="[0-9]*" aria-label={title} value={n === null ? '' : String(n)}
-                onInput={event => change(path, number(event.target.value))} />
-            <button type="button" aria-label={'Increase ' + title} disabled={n !== null && limits[1] !== null && n >= limits[1]}
-                onClick={() => change(path, n === null ? limits[0] : n + 1)}>+</button>
-        </span>;
+        return <Stepper numeric label={title} text={n === null ? '' : String(n)} down={n !== null && n > limits[0]}
+            up={n === null || limits[1] === null || n < limits[1]} onInput={text => change(path, number(text))}
+            onStep={step => change(path, n === null ? limits[0] : n + step)} />;
     }
     function field(path) {
         if (path.charAt(0) === '@') { return action(path); }
         const value = getValue(draft, path);
         const info = label(path);
         const issue = issueFor(path);
-        const sub = issue ? issue.message : info.tip;
-        const flags = {changed: isChanged(path), bad: !!issue};
+        const tip = issue ? issue.message : info.tip;
         const choices = options(draft, path);
         if (Array.isArray(value) && path !== 'VIN') {
-            return [row(path, info.label, sub, null, flags)].concat(value.map((item, index) => {
-                const title = info.label + ' ' + (index + 1);
-                return row(path + '.' + index, 'Threshold ' + (index + 1), '', stepper(path + '.' + index, item, title),
-                    {changed: isChanged(path + '.' + index), indent: true});
-            }));
+            return [<Row key={path} path={path} label={info.label} tip={tip} bad={!!issue} changed={isChanged(path)} />]
+                .concat(value.map((item, index) => <Row key={path + '.' + index} path={path + '.' + index} mods="st-indent"
+                    label={'Threshold ' + (index + 1)} changed={isChanged(path + '.' + index)}>
+                    {stepper(path + '.' + index, item, info.label + ' ' + (index + 1))}</Row>));
         }
+        const flags = {key: path, path, label: info.label, tip, bad: !!issue, changed: isChanged(path)};
         if (typeof value === 'boolean') {
-            flags.tap = () => change(path, !value); // The whole row toggles, not only the switch.
-            return row(path, info.label, sub, <button type="button" role="switch" aria-checked={value ? 'true' : 'false'}
-                aria-label={info.label} className={'st-sw' + (value ? ' on' : '')}
-                onClick={event => { event.stopPropagation(); change(path, !value); }} />,
-            flags);
+            // The whole row toggles, not only the switch.
+            return <Row {...flags} onTap={() => change(path, !value)}>
+                <Switch on={value} label={info.label} onToggle={() => change(path, !value)} /></Row>;
         }
-        flags.stack = true; // On phones these controls move below the label.
         if (choices) {
-            const current = choices.filter(choice => choice.value === value)[0];
-            return row(path, info.label, sub, segmented(choices) ? <span className={'st-seg st-seg' + choices.length}>
-                {choices.map(choice => <button type="button" key={choice.value} aria-pressed={choice === current ? 'true' : 'false'}
-                    className={choice === current ? 'on' : ''} onClick={() => change(path, choice.value)}>{choice.label}</button>)}
-            </span> : <button type="button" className="st-pick" aria-label={info.label + ': ' + (current ? current.label : value)}
-                onClick={() => setOverlay({type: 'pick', path})}>{current ? current.label : 'Unknown: ' + value}</button>,
-            flags);
+            return <Row {...flags} stack><Choice label={info.label} choices={choices} value={value}
+                onPick={next => change(path, next)} onOpen={() => setOverlay({type: 'pick', path})} /></Row>;
         }
-        if (typeof value === 'number' || value === null) {
-            flags.stack = false;
-            return row(path, info.label, sub, stepper(path, value, info.label), flags);
-        }
+        if (typeof value === 'number' || value === null) { return <Row {...flags}>{stepper(path, value, info.label)}</Row>; }
         const vin = path === 'VIN';
-        return row(path, info.label, sub, <input type={/PASSWORD/.test(path) ? 'password' : 'text'} aria-label={info.label}
+        return <Row {...flags} stack><input type={/PASSWORD/.test(path) ? 'password' : 'text'} aria-label={info.label}
             className={'st-in' + (vin ? ' st-vin' : '')} maxLength={vin ? 17 : 64} autoComplete="off" spellCheck={false}
             value={vin ? vinText(value) : value} onInput={event => change(path, vin ?
-                event.target.value.toUpperCase().split('').map(char => char.charCodeAt(0)) : event.target.value)} />,
-        flags);
-    }
-    function button(text, run, primary) {
-        return <button type="button" className={primary ? 'st-primary' : ''} disabled={!!busy} onClick={run}>{text}</button>;
+                event.target.value.toUpperCase().split('').map(char => char.charCodeAt(0)) : event.target.value)} /></Row>;
     }
     function action(key) {
+        const button = (text, run) => <Button disabled={busy} onClick={run}>{text}</Button>;
         const rows = {
-            '@readVin': () => row(key, 'Read VIN from radio', 'Uses the radio type set in Protocol.',
+            '@readVin': ['Read VIN from radio', 'Uses the radio type set in Protocol.',
                 button('Read VIN', () => confirm('Read VIN', 'The bridge asks the radio for its VIN. After changing the ' +
                     'destination protocol, save and restart the bridge first.' +
-                    (changed.length ? ' Your unsaved changes will be saved first.' : ''), 'Read VIN', readVin))),
-            '@rtc': () => row(key, 'Bridge clock', 'This device: ' + stamp(now),
-                <span className="st-val">{clock ? stamp(clock.rtc + now - clock.at) : 'Unknown'}</span>),
-            '@syncTime': () => row(key, 'Set from this device', 'Copies this device\'s current time to the bridge.',
-                button('Sync now', () => setTime(new Date()))),
-            '@manualTime': () => row(key, 'Set manually', 'YYYY-MM-DD HH:MM', <span className="st-pair">
+                    (changed.length ? ' Your unsaved changes will be saved first.' : ''), 'Read VIN', readVin))],
+            '@rtc': ['Bridge clock', 'This device: ' + stamp(now),
+                <span className="st-val">{clock ? stamp(clock.rtc + now - clock.at) : 'Unknown'}</span>],
+            '@syncTime': ['Set from this device', 'Copies this device\'s current time to the bridge.',
+                button('Sync now', () => setTime(new Date()))],
+            '@manualTime': ['Set manually', 'YYYY-MM-DD HH:MM', <span className="st-pair">
                 <input type="text" className="st-in st-time" aria-label="Manual time" placeholder="2026-01-31 08:30"
                     value={manual} onInput={event => setManual(event.target.value)} />
-                {button('Set', setManualTime)}</span>, {stack: true}),
-            '@firmware': () => row(key, 'Firmware version', '', <span className="st-val">{clock ? clock.fw : 'Unknown'}</span>),
-            '@reload': () => row(key, 'Reload from bridge', changed.length ? 'Discards unsaved changes.' : '',
+                {button('Set', setManualTime)}</span>, true],
+            '@firmware': ['Firmware version', '', <span className="st-val">{clock ? clock.fw : 'Unknown'}</span>],
+            '@reload': ['Reload from bridge', changed.length ? 'Discards unsaved changes.' : '',
                 button('Reload', () => changed.length ? confirm('Reload settings', 'Discard ' + plural(changed.length, 'unsaved change') +
                     ' and reload from the bridge?', 'Reload', () => { setOverlay(null); load('Settings reloaded.'); }) :
-                    load('Settings reloaded.'))),
-            '@restart': () => row(key, 'Restart bridge', 'Needed after protocol or RTC changes.',
+                    load('Settings reloaded.'))],
+            '@restart': ['Restart bridge', 'Needed after protocol or RTC changes.',
                 button('Restart', () => confirm('Restart bridge', 'The bridge restarts and is unavailable for a moment.' +
-                    (changed.length ? ' Unsaved changes are not included.' : ''), 'Restart', restart))),
-            '@update': () => row(key, 'Firmware update', 'Not available over this connection yet.',
-                <button type="button" disabled>Update</button>),
-            '@backup': () => row(key, 'Backup & restore', 'Copy or paste all settings as JSON.',
-                button('Open', () => setOverlay({type: 'json', text: pretty(draft), message: ''})))
+                    (changed.length ? ' Unsaved changes are not included.' : ''), 'Restart', restart))],
+            '@update': ['Firmware update', 'Not available over this connection yet.', <Button disabled>Update</Button>],
+            '@backup': ['Backup & restore', 'Copy or paste all settings as JSON.',
+                button('Open', () => setOverlay({type: 'json', text: pretty(draft), message: ''}))]
         };
-        return rows[key] ? rows[key]() : null;
+        const item = rows[key];
+        return item ? <Row key={key} path={key} label={item[0]} tip={item[1]} stack={item[3]}>{item[2]}</Row> : null;
     }
     function summary(group) {
         if (group.key === 'clock') { return clock ? 'RTC ' + stamp(clock.rtc + now - clock.at).slice(0, 16) : 'RTC time unknown'; }
@@ -265,42 +223,33 @@ export default function SetupPage({bridge, onExit}) {
             .filter((text, index, list) => list.indexOf(text) === index).slice(0, 3).join(' · ');
     }
     function nav() {
-        return <nav className={'st-nav' + (wide ? '' : ' st-grid')} aria-label="Setup sections">
-            {groups.map(group => {
-                const count = changed.filter(path => sectionOf(path) === group).length;
-                const bad = issues.some(issue => sectionOf(issue.path) === group);
-                return <button type="button" key={group.key} onClick={() => open(group.key)}
-                    className={'st-item' + (active === group ? ' on' : '')} aria-current={active === group ? 'page' : undefined}>
-                    <span className="st-ititle">{group.title}
-                        {count || bad ? <span className={'st-dot' + (bad ? ' st-bad' : '')}>{bad ? '!' : count}</span> : null}</span>
-                    <span className="st-isum">{summary(group)}</span>
-                </button>;
-            })}
-        </nav>;
+        return <Nav label="Setup sections" grid={!wide} active={active && active.key} onOpen={open} items={groups.map(group => {
+            const count = changed.filter(path => sectionOf(path) === group).length;
+            const bad = issues.some(issue => sectionOf(issue.path) === group);
+            return {key: group.key, title: group.title, summary: summary(group),
+                badge: count || bad ? <Dot kind={bad ? 'st-bad' : ''}>{bad ? '!' : count}</Dot> : null};
+        })} />;
     }
     function buttons(list) {
-        return <div className="st-btns">{list.filter(Boolean).map(item => <button type="button" key={item[0]}
-            className={item[2] ? 'st-primary' : ''} disabled={!!busy} onClick={item[1]}>{item[0]}</button>)}</div>;
+        return <Buttons list={list.map(item => item && [item[0], item[1], item[2], !!busy])} />;
     }
     function overlayView() {
         if (overlay.type === 'pick') {
-            const value = getValue(draft, overlay.path);
             return <div>
                 {label(overlay.path).tip ? <p className="st-msg">{label(overlay.path).tip}</p> : null}
-                <div className="st-opts">{options(draft, overlay.path).map(choice => <button type="button" key={choice.value}
-                    className={'st-opt' + (choice.value === value ? ' on' : '')} aria-pressed={choice.value === value ? 'true' : 'false'}
-                    onClick={() => { change(overlay.path, choice.value); setOverlay(null); }}>{choice.label}</button>)}</div>
+                <Options choices={options(draft, overlay.path)} value={getValue(draft, overlay.path)}
+                    onPick={value => { change(overlay.path, value); setOverlay(null); }} />
             </div>;
         }
         if (overlay.type === 'review') {
             const review = {type: 'review'};
             return <div>
                 {issues.length ? <p className="st-msg st-bad">Fix {issues.length === 1 ? 'this' : 'these'} before saving:</p> : null}
-                {issues.length ? <div className="st-card">{issues.map((issue, index) => row('issue' + index,
-                    label(issue.path).label, issue.message, null, {bad: true, tap: jump(issue.path)}))}</div> : null}
-                {changed.length ? <div className="st-card">{changed.map(path => row(path, label(path).label,
-                    display(saved, path) + ' → ' + display(draft, path), null,
-                    {changed: true, tap: jump(path)}))}</div> : <p className="st-msg">No unsaved changes.</p>}
+                {issues.length ? <div className="st-card">{issues.map((issue, index) => <Row key={'issue' + index} path={'issue' + index}
+                    label={label(issue.path).label} tip={issue.message} bad onTap={jump(issue.path)} />)}</div> : null}
+                {changed.length ? <div className="st-card">{changed.map(path => <Row key={path} path={path} label={label(path).label}
+                    tip={display(saved, path) + ' → ' + display(draft, path)} changed onTap={jump(path)} />)}</div> :
+                    <p className="st-msg">No unsaved changes.</p>}
                 {buttons([changed.length && ['Discard changes', () => confirm('Discard changes', 'All unsaved changes will be lost.',
                     'Discard', () => { setDraft(copy(saved)); setOverlay(null); }, review)],
                 ['Save', () => save(() => setOverlay(null)), true]])}
@@ -334,27 +283,20 @@ export default function SetupPage({bridge, onExit}) {
     const titles = {review: 'Review changes', leave: 'Unsaved changes', json: 'Backup & restore'};
     const title = overlay ? (overlay.type === 'pick' ? label(overlay.path).label : overlay.title || titles[overlay.type]) :
         active ? active.title : 'Bridge setup';
-    const status = busy || (notice ? notice.text : bridge.demo ? 'Demo bridge · not connected to a device' : 'Bridge connected');
     let content;
     if (!draft) {
-        content = busy ? <p className="st-msg">{busy}</p> : <div>{buttons([['Try again', () => load(), true]])}</div>;
+        content = busy ? <p className="st-msg">{busy}</p> : buttons([['Try again', () => load(), true]]);
     } else if (overlay) { content = overlayView(); }
     else if (active) {
         content = <div><p className="st-desc">{active.description}</p><div className="st-card">{active.fields.map(field)}</div></div>;
     } else { content = nav(); }
-    return <section ref={root} className={'st' + (wide ? ' st-wide' : '')} aria-label="Setup page">
-        <div className="st-bar">
-            <button type="button" className="st-back" aria-label="Back" onClick={back} />
-            <span className="st-acts">{changed.length ? <span>
-                <button type="button" className={'st-chip' + (issues.length ? ' st-bad' : '')} onClick={() => setOverlay({type: 'review'})}>
-                    {issues.length ? issues.length + ' to fix' : changed.length + ' unsaved'}</button>
-                <button type="button" className="st-primary" disabled={!!busy} onClick={() => save()}>Save</button>
-            </span> : null}</span>
-            <div className="st-head"><h1 className="st-title">{title}</h1>
-                <div className={'st-sub' + (busy ? '' : notice ? ' st-' + notice.kind : '')} role="status" data-testid="setup-status">{status}</div></div>
-        </div>
-        {wide && draft ? <div className="st-side"><Scroller label="sections">{nav()}</Scroller></div> : null}
-        <div className="st-main"><Scroller label="settings" resetKey={(overlay ? overlay.type + overlay.path : '') + (active ? active.key : '')}>
-            {content}</Scroller></div>
-    </section>;
+    return <Frame root={root} wide={wide} label="Setup page" title={title} statusId="setup-status" onBack={back}
+        status={busy || (notice ? notice.text : bridge.demo ? 'Demo bridge · not connected to a device' : 'Bridge connected')}
+        kind={busy ? '' : notice && notice.kind} nav={draft && nav()}
+        resetKey={(overlay ? overlay.type + overlay.path : '') + (active ? active.key : '')}
+        actions={changed.length ? <span>
+            <button type="button" className={'st-chip' + (issues.length ? ' st-bad' : '')} onClick={() => setOverlay({type: 'review'})}>
+                {issues.length ? issues.length + ' to fix' : changed.length + ' unsaved'}</button>
+            <Button primary disabled={busy} onClick={() => save()}>Save</Button>
+        </span> : null}>{content}</Frame>;
 }

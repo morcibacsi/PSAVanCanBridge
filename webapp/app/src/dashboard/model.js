@@ -29,10 +29,10 @@ export function decode(raw, fields) {
     let offset = 0;
     fields.forEach(field => {
         let value = 0;
-        // A plain name is a 1-bit field; wider fields are [name, width].
-        const width = typeof field === 'string' ? 1 : field[1];
+        // A name is a 1-bit field, [name, width] a wider one and a number skips unused bits.
+        const width = typeof field === 'number' ? field : typeof field === 'string' ? 1 : field[1];
         for (let bit = 0; bit < width; bit += 1) { value += binary[offset + bit] * Math.pow(2, bit); }
-        result[typeof field === 'string' ? field : field[0]] = value;
+        if (typeof field !== 'number') { result[typeof field === 'string' ? field : field[0]] = value; }
         offset += width;
     });
     return result;
@@ -101,12 +101,13 @@ export function lights(data) {
     const result = [];
     [metadata.SIGNAL_DISPLAY, metadata.WARNING_DISPLAY].forEach((definitions, group) => {
         Object.keys(definitions).forEach(key => {
+            // Signal lamps: [label, colour, flashes]; warning lamps: [label, colour, source, flash bit].
             const definition = definitions[key];
-            const source = sources[group === 0 ? 'signal' : definition.source];
+            const source = sources[group === 0 ? 'signal' : definition[2]];
             const active = source && (key === 'hazard' ? source.left_turn_indicator && source.right_turn_indicator : source[key]);
-            const flashing = source && (definition.flash || source[definition.flashKey]);
-            result.push(card('light-' + key, definition.label, source ? active ? flashing ? 'On (flashing)' : 'On' : 'Off' : 'Unavailable',
-                '', active ? definition.severity === 'red' ? 'critical' : definition.severity === 'amber' ? 'warning' : 'normal' : ''));
+            const flashing = source && (group === 0 ? definition[2] : source[definition[3]]);
+            result.push(card('light-' + key, definition[0], source ? active ? flashing ? 'On (flashing)' : 'On' : 'Off' : 'Unavailable',
+                '', active ? definition[1] === 'red' ? 'critical' : definition[1] === 'amber' ? 'warning' : 'normal' : ''));
         });
     });
     return result;

@@ -55,7 +55,7 @@ module.exports = {
     optimization: {
         splitChunks: false,
         runtimeChunk: false,
-        minimizer: [new TerserPlugin({terserOptions: {ecma: 5, format: {ascii_only: true}}})]
+        minimizer: [new TerserPlugin({terserOptions: {ecma: 5, compress: {passes: 3}, format: {ascii_only: true}}})]
     },
     performance: {hints: false}
 };

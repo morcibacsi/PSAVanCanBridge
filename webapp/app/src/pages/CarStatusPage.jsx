@@ -1,36 +1,21 @@
-import React, {useState} from 'react';
+import {useState} from 'react';
 import {collectCarStatus} from '../carStatus';
+import {time} from '../format';
+import {Frame, Row, Value, Button} from '../components/ui';
 
-export default function CarStatusPage() {
+// Read-only native readings, only on Refresh status. onExit is absent in carstate.html.
+export default function CarStatusPage({onExit}) {
     const [readings, setReadings] = useState(() => collectCarStatus(false));
     const [updated, setUpdated] = useState('Press Refresh status to read the available APIs.');
-
     function refresh() {
         setReadings(collectCarStatus(true));
-        setUpdated('Last read: ' + new Date().toLocaleTimeString());
+        setUpdated('Last read: ' + time(new Date()));
     }
-
-    return (
-        <section aria-label="Car status page">
-            <h1>Car status</h1>
-            <div className="status-toolbar">
-                <button type="button" onClick={refresh}>Refresh status</button>
-                <span role="status" aria-live="polite" data-testid="status-updated">{updated}</span>
-            </div>
-            <p className="app-muted">Snapshot readings. Range and mileage are always in km; the display unit is shown separately.</p>
-            <div className="status-cards" aria-live="polite">
-                {readings.map(reading => (
-                    <div className="status-card" key={reading.id}>
-                        <div className="app-panel">
-                            <h2>{reading.label}</h2>
-                            <p className={'status-value status-' + reading.status}
-                                data-testid={'car-' + reading.id}>{reading.value}</p>
-                            <p className="app-muted">{reading.api}</p>
-                        </div>
-                    </div>
-                ))}
-            </div>
-            <p className="app-muted">Availability depends on vehicle and firmware. Missing readings are not zero values.</p>
-        </section>
-    );
+    return <Frame label="Car status page" title="Car status" status={updated} statusId="status-updated" onBack={onExit}
+        actions={<Button primary onClick={refresh}>Refresh status</Button>}>
+        <p className="st-desc">Snapshot readings. Range and mileage are always in km; the display unit is shown separately.</p>
+        <div className="st-card">{readings.map(reading => <Row key={reading.id} label={reading.label} tip={reading.api}>
+            <Value id={'car-' + reading.id} status={reading.status}>{reading.value}</Value></Row>)}</div>
+        <p className="st-desc">Availability depends on vehicle and firmware. Missing readings are not zero values.</p>
+    </Frame>;
 }

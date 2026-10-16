@@ -5,7 +5,7 @@
 This repository contains a Preact NAC diagnostics app and an ES5 WebSocket bootloader.
 
 - `bootloader.js`: loads one app bundle and owns app replacement and reload recovery.
-- `app/src/`: JSX Home, Car status, Reload app and Diagnostics pages, embedded CSS and report transport.
+- `app/src/`: JSX pages (`pages/`), the shared UI kit (`components/ui.jsx`, `components/Scroller.jsx`), text helpers (`format.js`), embedded CSS and report transport.
 - `app/dist/app.js`: checked-in ES5 build served through `app-bundle`.
 - `carstate.html`: local testing entry that loads the bundle directly and renders only Car status, without mocks.
 - `index.html`: local full-app PC preview with no server requirement or native mocks.
@@ -51,7 +51,7 @@ The server serves only the fixed `app/dist/app.js` build output for `?resource=a
 
 Use block/inline-block CSS, simple scoped selectors, wrapping text and touch-friendly buttons. Avoid flexbox, grid, CSS variables and modern selectors. PC tests do not prove NAC compatibility.
 
-The target touchscreen supports taps but not swipe scrolling. Design for SD first and keep one layout for all sizes: Setup, Dashboard and Telecoding use list → detail below 900 px and a sidebar above, rows with label/help left and control right, switches, segmented buttons for short option sets, a full-view picker for long ones and steppers for numbers. Dashboard reuses that frame with big-number tiles, meters, state chips and rows. Their `Scroller` scrolls natively and shows a tall up/down tap rail whenever content overflows. Other pages use `TapPanel` and `TapChoice`. Do not add gesture-only scrolling, draggable scrollbars or hidden unreachable controls. Verify all content is reachable with taps at 800 × 363, including final items, and check phone and desktop widths for Setup, Dashboard and Telecoding.
+The target touchscreen supports taps but not swipe scrolling. Design for SD first and keep one layout for all sizes. Every page uses the shared `Frame` from `app/src/components/ui.jsx` (top bar with back, title, status and actions; content in a `Scroller`). Pages with sections (Setup, Dashboard, Telecoding) use list → detail below 900 px and a sidebar above, rows with label/help left and control right, switches, segmented buttons for short option sets, a full-view picker for long ones and steppers for numbers. Dashboard reuses that frame with big-number tiles, meters, state chips and rows. The `Scroller` scrolls natively and shows a tall up/down tap rail whenever content overflows. Do not add gesture-only scrolling, draggable scrollbars or hidden unreachable controls. Verify all content is reachable with taps at 800 × 363, including final items, and check phone and desktop widths for every page.
 
 ## Validation
 

@@ -75,6 +75,9 @@ export default css([
     ['.st-changed', 'box-shadow:inset 4px 0 0 #4aa3f0;'],
     ['.st-tap', 'cursor:pointer;'],
     ['.st-val', 'font-size:15px;color:#cfe0ee;'],
+    // Native reading states (Value): missing values are muted, failures amber.
+    ['.st .v-unavailable,.st .v-empty,.st .v-unread', 'color:#6f8294;'],
+    ['.st .v-invalid,.st .v-error', 'color:#f2c46b;'],
     ['.st .st-sw', 'position:relative;width:56px;height:32px;padding:0;border:0;border-radius:16px;background:#3a4b5b;'],
     ['.st-sw:after', 'content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:13px;background:#dfe7ee;'],
     ['.st .st-sw.on', 'background:#2f7fc4;'],

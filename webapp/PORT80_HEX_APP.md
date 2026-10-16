@@ -34,7 +34,7 @@ Reload renders the replacement before removing the current app, returning to Hom
 
 For a read-only API example, open **Car status** from Home and tap **Refresh status**. It displays fuel/battery level and range, mileage, VIN and display distance unit when their APIs are exposed. These readings remain on the device and are not included in PC reports. Missing, failed or invalid readings are labelled explicitly. Range and mileage are always shown in km, as specified by their API contracts.
 
-Home opens Diagnostics. **Back to Home** cancels pending page reports. Actions:
+Home opens Diagnostics. The back button returns Home and cancels pending page reports. Actions:
 
 - **Inspect** enumerates the selected bridge; selecting another bridge also inspects it.
 - **Device info** reads only `GetCarBrand`, `GetHardwareRelease`, `GetSoftwareRelease`.

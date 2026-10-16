@@ -1,9 +1,8 @@
-import {useRef, useState} from 'react';
+import {useState} from 'react';
 import {dashboard} from '../dashboard/model';
 import {car, fuel} from '../dashboard/sample';
 import metadata from '../dashboard/metadata.json';
-import Scroller from '../components/Scroller';
-import useWide from '../components/useWide';
+import {useWide, Frame, Nav, Dot, Row, Chip} from '../components/ui';
 
 const NA = 'Unavailable';
 const VIEWS = [
@@ -34,8 +33,7 @@ function worst(items) {
 export default function DashboardPage({onExit}) {
     const [sample, setSample] = useState(true);
     const [section, setSection] = useState(null);
-    const root = useRef(null);
-    const wide = useWide(root);
+    const [wide, root] = useWide();
     const model = dashboard(sample ? car : {}, sample ? fuel : null);
     const all = {};
     model.status.concat.apply(model.status, model.sections.map(group => group.cards)).forEach(item => { all[item.key] = item; });
@@ -70,11 +68,8 @@ export default function DashboardPage({onExit}) {
         </div>;
     }
     function row(item, label, sub) {
-        return <div key={item.key} className={'st-row db-s' + (item.state || 'plain')}>
-            <div className="st-txt"><span className="st-lbl">{label || item.label}</span>
-                {sub ? <span className="st-tip">{sub}</span> : null}</div>
-            <div className="st-ctl">{value(item, item.unit)}</div>
-        </div>;
+        return <Row key={item.key} mods={'db-s' + (item.state || 'plain')} label={label || item.label} tip={sub}>
+            {value(item, item.unit)}</Row>;
     }
     function chip(item, label) {
         return <span key={item.key} className={'db-chip db-s' + (item.state || 'plain') +
@@ -241,31 +236,19 @@ export default function DashboardPage({onExit}) {
             lights: lamps.filter(item => item.state === 'warning' || item.state === 'critical'),
             alerts: alertList.filter(item => item.state === 'warning' || item.state === 'critical')}[key];
         const flagged = items ? items.filter(item => item.state === 'warning' || item.state === 'critical') : [];
-        return flagged.length ? <span className={'st-dot db-d' + worst(flagged)}>{flagged.length}</span> : null;
+        return flagged.length ? <Dot kind={'db-d' + worst(flagged)}>{flagged.length}</Dot> : null;
     }
     function nav() {
-        return <nav className={'st-nav' + (wide ? '' : ' st-grid')} aria-label="Dashboard sections">
-            {VIEWS.map(view => <button type="button" key={view.key} onClick={() => setSection(view.key)}
-                className={'st-item' + (active === view ? ' on' : '')} aria-current={active === view ? 'page' : undefined}>
-                <span className="st-ititle">{view.title}{badge(view.key)}</span>
-                <span className="st-isum">{summary(view.key)}</span>
-            </button>)}
-        </nav>;
+        return <Nav label="Dashboard sections" grid={!wide} active={active && active.key} onOpen={setSection}
+            items={VIEWS.map(view => ({key: view.key, title: view.title, badge: badge(view.key), summary: summary(view.key)}))} />;
     }
 
     const views = {overview, engine, trips, body, lights, alerts, fuel: fuelView};
-    return <section ref={root} className={'st db' + (wide ? ' st-wide' : '')} aria-label="Bridge dashboard">
-        <div className="st-bar">
-            <button type="button" className="st-back" aria-label="Back" onClick={back} />
-            <span className="st-acts"><button type="button" className="st-chip" onClick={() => setSample(!sample)}>
-                {sample ? 'Clear sample' : 'Show sample'}</button></span>
-            <div className="st-head"><h1 className="st-title">{active ? active.title : 'Dashboard'}</h1>
-                <div className="st-sub" data-testid="dashboard-status"><span className="db-tag">SAMPLE</span>
-                    {sample ? 'Invented values · No device connection' : 'Sample cleared · No device connection'}</div></div>
-        </div>
-        {wide ? <div className="st-side"><Scroller label="sections">{nav()}</Scroller></div> : null}
-        <div className="st-main"><Scroller label="dashboard" resetKey={active ? active.key : ''}>
-            {active ? <div aria-label={active.title}><p className="st-desc">{active.description}</p>{views[active.key]()}</div> : nav()}
-        </Scroller></div>
-    </section>;
+    return <Frame root={root} wide={wide} mods="db" label="Bridge dashboard" title={active ? active.title : 'Dashboard'}
+        statusId="dashboard-status" onBack={back} nav={nav()} resetKey={active ? active.key : ''}
+        status={<span><span className="db-tag">SAMPLE</span>{sample ? 'Invented values · No device connection' :
+            'Sample cleared · No device connection'}</span>}
+        actions={<Chip onClick={() => setSample(!sample)}>{sample ? 'Clear sample' : 'Show sample'}</Chip>}>
+        {active ? <div aria-label={active.title}><p className="st-desc">{active.description}</p>{views[active.key]()}</div> : nav()}
+    </Frame>;
 }

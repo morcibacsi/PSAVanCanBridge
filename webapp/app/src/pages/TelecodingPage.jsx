@@ -1,16 +1,12 @@
 import {useLayoutEffect, useRef, useState} from 'react';
 import {MAX_FILE_BYTES, parseDefinition, initialZones, visibleFields, hex, bytes, fieldValue, editField, zoneTitle, stepValue}
     from '../telecoding/model';
-import Scroller from '../components/Scroller';
-import useWide from '../components/useWide';
+import {plural, clip} from '../format';
+import {useWide, Frame, Nav, Dot, Row, Switch, Choice, Options, Stepper, Buttons, Button, Chip} from '../components/ui';
 
 const OFFLINE = 'Offline · Local drafts only, no ECU connection';
 const RESULTS = 40;
-const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : /h$/.test(word) ? 'es' : 's');
 const spaced = list => hex(list).replace(/(..)(?!$)/g, '$1 ');
-const clip = (text, length) => text.length > length ? text.slice(0, length - 1) + '…' : text;
-// Short option sets become inline segments; long ones open a full-view picker (as in Setup).
-const segmented = choices => choices.length <= 4 && choices.reduce((sum, choice) => sum + choice.label.length, 0) <= 40;
 
 // Definition-driven ECU editor in the Setup layout. Many zones are reached in steps:
 // group (definition tab) -> zone -> setting rows, plus Find across every setting name.
@@ -24,11 +20,10 @@ export default function TelecodingPage({onExit}) {
     const [focus, setFocus] = useState(null);
     const [key, setKey] = useState(0);
     const [message, setMessage] = useState(null);
-    const root = useRef(null);
     const reader = useRef(null);
     const edited = useRef(0);
     const alive = useRef(true);
-    const wide = useWide(root);
+    const [wide, root] = useWide();
     useLayoutEffect(() => () => {
         alive.current = false;
         if (reader.current && reader.current.readyState === 1) { reader.current.abort(); }
@@ -142,71 +137,44 @@ export default function TelecodingPage({onExit}) {
         } catch (error) { setOverlay({type: 'raw', text: overlay.text, error: error.message}); note(error.message, 'error'); }
     }
 
-    function row(id, title, sub, control, flags) {
-        flags = flags || {};
-        return <div key={id} data-path={id} onClick={flags.tap}
-            className={'st-row' + (flags.changed ? ' st-changed' : '') + (flags.tap ? ' st-tap' : '') +
-                (flags.stack ? ' st-stack' : '') + (flags.hit ? ' tc-hit' : '')}>
-            <div className="st-txt"><span className="st-lbl">{title}</span>
-                {sub ? <span className={'st-tip' + (flags.bad ? ' st-bad' : '')}>{sub}</span> : null}</div>
-            <div className="st-ctl">{control}</div>
-        </div>;
-    }
-    function button(text, run, disabled, primary) {
-        return <button type="button" className={primary ? 'st-primary' : ''} disabled={!!disabled} onClick={run}>{text}</button>;
-    }
-    function buttons(list) {
-        return <div className="st-btns">{list.map(item => <button type="button" key={item[0]} className={item[2] ? 'st-primary' : ''}
-            onClick={item[1]}>{item[0]}</button>)}</div>;
-    }
     function pick(title, choices, value, choose) {
         setOverlay({type: 'pick', title, choices, value, choose});
     }
     function choice(title, choices, value, choose) {
-        const selected = choices.filter(option => option.value === value)[0];
-        return segmented(choices) ? <span className={'st-seg st-seg' + choices.length}>{choices.map(option =>
-            <button type="button" key={option.value} className={option === selected ? 'on' : ''}
-                aria-pressed={option === selected ? 'true' : 'false'} onClick={() => choose(option.value)}>{option.label}</button>)}</span> :
-            <button type="button" className="st-pick" aria-label={title + ': ' + (selected ? selected.label : 'unknown')}
-                onClick={() => pick(title, choices, value, choose)}>{selected ? selected.label : 'Unknown: ' + value.toString(16).toUpperCase()}</button>;
+        return <Choice label={title} choices={choices} value={value} unknown={value.toString(16).toUpperCase()} onPick={choose}
+            onOpen={() => pick(title, choices, value, choose)} />;
     }
     function field(item) {
         const value = fieldValue(item, state.draft);
-        const changed = state.baseline.length === state.draft.length ? fieldValue(item, state.baseline) !== value : true;
         const entry = texts[item.key];
         const id = 'telecoding-field-' + item.key;
-        const flags = {changed, bad: !!(entry && entry.error), hit: focus === 'f' + item.key};
-        const tip = entry && entry.error ? entry.error : 'Byte ' + item.byte + (item.masked ? ' · mask ' +
-            item.mask.toString(16).toUpperCase() : item.range > 1 ? '–' + (item.byte + item.range - 1) : '');
-        if (!item.supported) { return row('f' + item.key, item.name, 'Unsupported type "' + item.type + '"; use Raw bytes.', null, flags); }
+        const flags = {key: item.key, path: 'f' + item.key, label: item.name, bad: !!(entry && entry.error),
+            changed: state.baseline.length === state.draft.length ? fieldValue(item, state.baseline) !== value : true,
+            mods: focus === 'f' + item.key ? 'tc-hit' : '',
+            tip: entry && entry.error ? entry.error : 'Byte ' + item.byte + (item.masked ? ' · mask ' +
+                item.mask.toString(16).toUpperCase() : item.range > 1 ? '–' + (item.byte + item.range - 1) : '')};
+        if (!item.supported) { return <Row {...flags} tip={'Unsupported type "' + item.type + '"; use Raw bytes.'} />; }
         if (item.type === 'checkbox') {
-            flags.tap = () => update(item, !value);
-            return row('f' + item.key, item.name, tip, <button type="button" role="switch" id={id} aria-checked={value ? 'true' : 'false'}
-                aria-label={item.name} className={'st-sw' + (value ? ' on' : '')}
-                onClick={event => { event.stopPropagation(); update(item, !value); }} />, flags);
+            return <Row {...flags} onTap={() => update(item, !value)}>
+                <Switch id={id} on={value} label={item.name} onToggle={() => update(item, !value)} /></Row>;
         }
-        flags.stack = true;
-        if (item.type === 'combobox') { return row('f' + item.key, item.name, tip, choice(item.name, item.choices, value, next => update(item, next)), flags); }
+        if (item.type === 'combobox') { return <Row {...flags} stack>{choice(item.name, item.choices, value, next => update(item, next))}</Row>; }
         const text = entry ? entry.text : value;
         if (item.masked && !item.ascii) {
             const down = stepValue(item, state.draft, -1);
             const up = stepValue(item, state.draft, 1);
-            flags.stack = false;
-            return row('f' + item.key, item.name, tip, <span className="st-step">
-                <button type="button" aria-label={'Decrease ' + item.name} disabled={down === null} onClick={() => update(item, down)}>-</button>
-                <input type="text" id={id} aria-label={item.name} value={text} autoComplete="off" onInput={event => type(item, event.target.value)} />
-                <button type="button" aria-label={'Increase ' + item.name} disabled={up === null} onClick={() => update(item, up)}>+</button>
-            </span>, flags);
+            return <Row {...flags}><Stepper id={id} label={item.name} text={text} down={down !== null} up={up !== null}
+                onStep={step => update(item, step < 0 ? down : up)} onInput={next => type(item, next)} /></Row>;
         }
-        return row('f' + item.key, item.name, tip, <input type="text" id={id} aria-label={item.name} value={text} autoComplete="off"
-            spellCheck={false} className={'st-in' + (item.ascii ? '' : ' tc-hex')} onInput={event => type(item, event.target.value)} />, flags);
+        return <Row {...flags} stack><input type="text" id={id} aria-label={item.name} value={text} autoComplete="off"
+            spellCheck={false} className={'st-in' + (item.ascii ? '' : ' tc-hex')} onInput={event => type(item, event.target.value)} /></Row>;
     }
 
     function fileRow(title) {
-        return row('@file', title, available ? 'Choose a JSON file on this PC. Nothing is uploaded or sent to an ECU.' :
-            'File selection is unavailable here. Load definitions on a PC for now.',
-        <input type="file" id="telecoding-file" className="tc-file" accept=".json,application/json" disabled={!available}
-            onChange={load} />, {stack: true});
+        return <Row path="@file" label={title} stack tip={available ? 'Choose a JSON file on this PC. Nothing is uploaded or sent to an ECU.' :
+            'File selection is unavailable here. Load definitions on a PC for now.'}>
+            <input type="file" id="telecoding-file" className="tc-file" accept=".json,application/json" disabled={!available}
+                onChange={load} /></Row>;
     }
     function ecu() {
         if (!definition) {
@@ -218,31 +186,20 @@ export default function TelecodingPage({onExit}) {
         const keys = definition.keys.map((item, index) => ({label: item.label, value: index}));
         return <div><p className="st-desc">Zones start zero-filled: they are local previews, never ECU readings.</p>
             <div className="st-card">
-                {row('@name', 'ECU', definition.protocol.toUpperCase() + ' · TX ' + definition.tx + ' / RX ' + definition.rx,
-                    <span className="st-val">{clip(definition.name, 40)}</span>)}
-                {row('@size', 'Content', definition.external ? 'External includes are not loaded.' : '',
+                <Row label="ECU" tip={definition.protocol.toUpperCase() + ' · TX ' + definition.tx + ' / RX ' + definition.rx}>
+                    <span className="st-val">{clip(definition.name, 40)}</span></Row>
+                <Row label="Content" tip={definition.external ? 'External includes are not loaded.' : ''}>
                     <span className="st-val">{plural(definition.zones.length, 'zone')} · {plural(definition.zones
-                        .reduce((sum, item) => sum + item.controls.length, 0), 'setting')}</span>)}
-                {keys.length ? row('@key', 'ECU key', 'Selecting a key does not unlock anything yet.',
-                    choice('ECU key', keys, key, setKey), {stack: true}) : null}
+                        .reduce((sum, item) => sum + item.controls.length, 0), 'setting')}</span></Row>
+                {keys.length ? <Row label="ECU key" tip="Selecting a key does not unlock anything yet." stack>
+                    {choice('ECU key', keys, key, setKey)}</Row> : null}
             </div>
             <div className="st-card">
-                {row('@read', 'Read all zones', 'No ECU connection yet.', button('Read', null, true))}
-                {row('@write', 'Write modified zones', 'No ECU connection yet.', button('Write', null, true))}
+                <Row label="Read all zones" tip="No ECU connection yet."><Button disabled>Read</Button></Row>
+                <Row label="Write modified zones" tip="No ECU connection yet."><Button disabled>Write</Button></Row>
             </div>
             <div className="st-card">{fileRow('Load another definition')}</div>
         </div>;
-    }
-    function zoneItems(list) {
-        return <nav className="st-nav st-grid" aria-label="Zones">{list.map(index => {
-            const item = definition.zones[index];
-            return <button type="button" key={item.id} data-zone={item.id} className="st-item" onClick={() => openZone(index)}>
-                <span className="st-ititle"><span className="tc-id">{item.id}</span>{zoneTitle(item)}
-                    {dirty(index) ? <span className="st-dot">✎</span> : null}</span>
-                <span className="st-isum">{plural(item.controls.length, 'setting')}{item.controls.length ? ' · ' +
-                    item.controls.slice(0, 3).map(control => control.name).join(' · ') : ''}</span>
-            </button>;
-        })}</nav>;
     }
     function zoneView() {
         const controls = visibleFields(zone, state.draft);
@@ -253,10 +210,11 @@ export default function TelecodingPage({onExit}) {
             {controls.length ? <div className="st-card">{controls.map(field)}</div> :
                 <p className="st-msg">No settings apply to this byte length. Use Raw bytes to edit the local draft.</p>}
             <div className="st-card">
-                {row('@raw', 'Raw bytes', clip(spaced(state.draft), 48), button('Edit', () => setOverlay({type: 'raw', text: spaced(state.draft)})))}
-                {row('@reset', 'Reset zone', 'Return to the local baseline.', button('Reset', () => {
+                <Row label="Raw bytes" tip={clip(spaced(state.draft), 48)}>
+                    <Button onClick={() => setOverlay({type: 'raw', text: spaced(state.draft)})}>Edit</Button></Row>
+                <Row label="Reset zone" tip="Return to the local baseline."><Button disabled={!dirty(zoneIndex)} onClick={() => {
                     replace(state.baseline.slice()); note('Zone reset to its local baseline.');
-                }, !dirty(zoneIndex)))}
+                }}>Reset</Button></Row>
             </div>
         </div>;
     }
@@ -278,17 +236,15 @@ export default function TelecodingPage({onExit}) {
                 plural(hits.length, 'match') + (hits.length > RESULTS ? ' · showing ' + RESULTS + '; refine the search' : '') : 'No matches.'}</p>
             {hits.length ? <div className="st-card">{hits.slice(0, RESULTS).map((hit, n) => {
                 const item = definition.zones[hit.index];
-                return row('hit' + n, hit.field ? hit.field.name : zoneTitle(item) + ' (zone)',
-                    item.id + ' · ' + zoneTitle(item) + ' · ' + item.tab, null, {tap: () => openZone(hit.index, hit.field && hit.field.key)});
+                return <Row key={n} path={'hit' + n} label={hit.field ? hit.field.name : zoneTitle(item) + ' (zone)'}
+                    tip={item.id + ' · ' + zoneTitle(item) + ' · ' + item.tab} onTap={() => openZone(hit.index, hit.field && hit.field.key)} />;
             })}</div> : null}
         </div>;
     }
     function overlayView() {
         if (overlay.type === 'find') { return find(); }
         if (overlay.type === 'pick') {
-            return <div className="st-opts">{overlay.choices.map(option => <button type="button" key={option.value}
-                className={'st-opt' + (option.value === overlay.value ? ' on' : '')} aria-pressed={option.value === overlay.value ? 'true' : 'false'}
-                onClick={() => { setOverlay(null); overlay.choose(option.value); }}>{option.label}</button>)}</div>;
+            return <Options choices={overlay.choices} value={overlay.value} onPick={value => { setOverlay(null); overlay.choose(value); }} />;
         }
         if (overlay.type === 'raw') {
             const lines = Math.ceil(overlay.text.length / 48) + 1;
@@ -298,7 +254,7 @@ export default function TelecodingPage({onExit}) {
                 <textarea id="telecoding-raw" className="tc-hex" aria-label="Raw bytes" rows={Math.max(3, lines)} value={overlay.text}
                     spellCheck={false} onInput={event => setOverlay({type: 'raw', text: event.target.value})} />
                 {overlay.error ? <p className="st-msg st-bad" role="alert">{overlay.error}</p> : null}
-                {buttons([['Apply draft', () => applyRaw(false), true], ['Set local baseline', () => applyRaw(true)]])}
+                <Buttons list={[['Apply draft', () => applyRaw(false), true], ['Set local baseline', () => applyRaw(true)]]} />
             </div>;
         }
         if (overlay.type === 'review') {
@@ -306,58 +262,54 @@ export default function TelecodingPage({onExit}) {
                 <p className="st-msg">Edited zones differ from their local baseline. Nothing has been written to an ECU.</p>
                 {modified.length ? <div className="st-card">{modified.map(index => {
                     const item = definition.zones[index];
-                    return row('z' + item.id, item.id + ' · ' + zoneTitle(item), clip(spaced(zones[index].baseline), 26) + ' → ' +
-                        clip(spaced(zones[index].draft), 26), null, {changed: true, tap: () => openZone(index)});
+                    return <Row key={item.id} path={'z' + item.id} label={item.id + ' · ' + zoneTitle(item)} changed
+                        tip={clip(spaced(zones[index].baseline), 26) + ' → ' + clip(spaced(zones[index].draft), 26)}
+                        onTap={() => openZone(index)} />;
                 })}</div> : <p className="st-msg">No edited zones.</p>}
-                {modified.length ? buttons([['Discard all edits', () => confirm('Discard edits', 'Return every zone to its local baseline?',
+                <Buttons list={[modified.length && ['Discard all edits', () => confirm('Discard edits', 'Return every zone to its local baseline?',
                     'Discard', () => {
                         setZones(zones.map(item => ({baseline: item.baseline, draft: item.baseline.slice()})));
                         setOverlay(null); setTexts({}); note('All zones returned to their local baseline.');
-                    })]]) : null}
+                    })]]} />
             </div>;
         }
         return <div><p className="st-msg">{overlay.text}</p>
-            {buttons([[overlay.action, overlay.run, true], [overlay.cancel, () => {
+            <Buttons list={[[overlay.action, overlay.run, true], [overlay.cancel, () => {
                 setOverlay(overlay.back || null);
                 if (overlay.cancel === 'Keep current') { note('Kept the current draft.'); }
-            }]])}</div>;
+            }]]} /></div>;
     }
     function nav() {
-        const items = [{key: 'ecu', title: 'ECU definition', summary: definition ? definition.name : 'No definition loaded'}]
-            .concat(groups.map(entry => ({key: entry.key, title: entry.key, count: entry.zones.filter(dirty).length,
+        return <Nav label="Telecoding sections" grid={!wide} active={current} onOpen={open} items={[{key: 'ecu', title: 'ECU definition',
+            summary: definition ? definition.name : 'No definition loaded'}].concat(groups.map(entry => {
+            const count = entry.zones.filter(dirty).length;
+            return {key: entry.key, title: entry.key, badge: count ? <Dot>{count}</Dot> : null,
                 summary: plural(entry.zones.length, 'zone') + ' · ' + plural(entry.zones.reduce((sum, index) =>
-                    sum + definition.zones[index].controls.length, 0), 'setting')})));
-        return <nav className={'st-nav' + (wide ? '' : ' st-grid')} aria-label="Telecoding sections">{items.map(item =>
-            <button type="button" key={item.key} onClick={() => open(item.key)} className={'st-item' + (current === item.key ? ' on' : '')}
-                aria-current={current === item.key ? 'page' : undefined}>
-                <span className="st-ititle">{item.title}{item.count ? <span className="st-dot">{item.count}</span> : null}</span>
-                <span className="st-isum">{item.summary}</span>
-            </button>)}</nav>;
+                    sum + definition.zones[index].controls.length, 0), 'setting')};
+        }))} />;
     }
 
     const titles = {find: 'Find setting', review: 'Edited zones'};
-    const title = overlay ? overlay.title || titles[overlay.type] || 'Raw bytes · ' + zone.id :
-        zone ? zoneTitle(zone) : current === 'ecu' ? 'ECU definition' : group ? group.key : 'Telecoding';
     let content;
     if (overlay) { content = overlayView(); }
     else if (zone) { content = zoneView(); }
     else if (current === 'ecu') { content = ecu(); }
-    else if (group) { content = <div><p className="st-desc">{plural(group.zones.length, 'zone')} in this group.</p>{zoneItems(group.zones)}</div>; }
-    else { content = nav(); }
-    return <section ref={root} className={'st' + (wide ? ' st-wide' : '')} aria-label="Telecoding page">
-        <div className="st-bar">
-            <button type="button" className="st-back" aria-label="Back" onClick={back} />
-            <span className="st-acts">
-                {modified.length ? <button type="button" className="st-chip" onClick={() => setOverlay({type: 'review'})}>
-                    {modified.length + ' edited'}</button> : null}
-                {definition ? <button type="button" className="st-chip" onClick={() => setOverlay({type: 'find', query: ''})}>Find</button> : null}
-            </span>
-            <div className="st-head"><h1 className="st-title">{title}</h1>
-                <div className={'st-sub' + (message ? ' st-' + message.kind : '')} role="status" data-testid="telecoding-status">
-                    {message ? message.text : OFFLINE}</div></div>
-        </div>
-        {wide ? <div className="st-side"><Scroller label="sections">{nav()}</Scroller></div> : null}
-        <div className="st-main"><Scroller label="telecoding" resetKey={(overlay ? overlay.type : '') + current + (zone ? zone.id : '')}>
-            {content}</Scroller></div>
-    </section>;
+    else if (group) {
+        content = <div><p className="st-desc">{plural(group.zones.length, 'zone')} in this group.</p>
+            <Nav label="Zones" grid onOpen={id => openZone(definition.zones.map(item => item.id).indexOf(id))}
+                items={group.zones.map(index => {
+                    const item = definition.zones[index];
+                    return {key: item.id, title: <span><span className="tc-id">{item.id}</span>{zoneTitle(item)}</span>,
+                        badge: dirty(index) ? <Dot>✎</Dot> : null, summary: plural(item.controls.length, 'setting') +
+                            (item.controls.length ? ' · ' + item.controls.slice(0, 3).map(control => control.name).join(' · ') : '')};
+                })} /></div>;
+    } else { content = nav(); }
+    return <Frame root={root} wide={wide} label="Telecoding page" onBack={back} nav={nav()}
+        title={overlay ? overlay.title || titles[overlay.type] || 'Raw bytes · ' + zone.id :
+            zone ? zoneTitle(zone) : current === 'ecu' ? 'ECU definition' : group ? group.key : 'Telecoding'}
+        status={message ? message.text : OFFLINE} kind={message && message.kind} statusId="telecoding-status"
+        resetKey={(overlay ? overlay.type : '') + current + (zone ? zone.id : '')}
+        actions={<span>{modified.length ? <Chip onClick={() => setOverlay({type: 'review'})}>{modified.length + ' edited'}</Chip> : null}
+            {definition ? <Chip onClick={() => setOverlay({type: 'find', query: ''})}>Find</Chip> : null}</span>}>
+        {content}</Frame>;
 }

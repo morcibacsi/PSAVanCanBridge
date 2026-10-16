@@ -9,9 +9,9 @@ const amber = '#f2c46b';
 const red = '#ff8a80';
 const ellipsis = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 const box = 'display:inline-block;vertical-align:top;position:relative;box-sizing:border-box;border:1px solid #2c3e4f;';
-// One rule per state, e.g. tint('.db-chip.db-s', ' .db-dot', 'background:') colours chip dots.
-const tint = (prefix, suffix, property) => [[green, 'normal'], [amber, 'warning'], [red, 'critical'], ['#77c8f2', 'cold']]
-    .map(pair => [prefix + pair[1] + suffix, property + pair[0] + ';']);
+// One rule per state for each property; `%` in a selector is replaced by the state name.
+const tint = (property, selectors) => [[green, 'normal'], [amber, 'warning'], [red, 'critical'], ['#77c8f2', 'cold']]
+    .map(pair => [selectors.map(selector => selector.replace('%', pair[1])).join(','), property + pair[0] + ';']);
 
 export default css([
     ['.db-tag', 'display:inline-block;margin-right:8px;padding:0 5px;border:1px solid #a38b68;border-radius:3px;' +
@@ -83,16 +83,11 @@ export default css([
     ['.db-fl.db-open,.db-rl.db-open', 'left:-22px;'],
     ['.db-fr.db-open,.db-rr.db-open,.db-flap.db-open', 'right:-22px;']
 ].concat(
-    tint('.db-tile.db-s', '', 'box-shadow:inset 0 3px 0 '),
-    tint('.db .st-row.db-s', '', 'box-shadow:inset 4px 0 0 '),
-    tint('.db-s', ' .db-tsub', 'color:'),
-    tint('.db-s', '>.st-ctl .db-v', 'color:'),
-    tint('.db-pill.db-s', '', 'color:'),
-    tint('.db-pill.db-s', '', 'border-color:'),
-    tint('.db-chip.db-s', '', 'border-color:'),
-    tint('.db-s', ' .db-dot', 'background:'),
-    tint('.db-f', '', 'background:'),
-    tint('.db-zone.db-s', ' .on', 'background:')
+    tint('box-shadow:inset 0 3px 0 ', ['.db-tile.db-s%']),
+    tint('box-shadow:inset 4px 0 0 ', ['.db .st-row.db-s%']),
+    tint('color:', ['.db-s% .db-tsub', '.db-s%>.st-ctl .db-v', '.db-pill.db-s%']),
+    tint('border-color:', ['.db-pill.db-s%', '.db-chip.db-s%']),
+    tint('background:', ['.db-s% .db-dot', '.db-f%', '.db-zone.db-s% .on'])
 )) +
 // Phones: two tiles per row, the car above its list.
 '@media screen and (max-width:560px){' + css([

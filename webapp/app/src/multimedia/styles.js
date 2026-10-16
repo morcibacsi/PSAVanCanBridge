@@ -21,6 +21,4 @@ export default '.mm-top{margin:0 0 10px;font-size:0;}' +
     '.mm-title{display:block;font-size:22px;line-height:28px;font-weight:bold;}' +
     '.mm-line{display:block;font-size:15px;line-height:21px;color:#cfe0ee;}' +
     '.mm-dim{color:#9fb2c3;}' +
-    '.mm-track{display:block;margin-top:6px;font-size:13px;color:#9fb2c3;}' +
-    '.st .mm-unavailable,.st .mm-empty{color:#6f8294;}' +
-    '.st .mm-invalid,.st .mm-error{color:#f2c46b;}';
+    '.mm-track{display:block;margin-top:6px;font-size:13px;color:#9fb2c3;}';

@@ -74,7 +74,8 @@ The original page polls the clock every second. This page reads the clock when t
 - `app/src/setup/model.js`: sections and visibility, validation (per path), change tracking, display text and backup import.
 - `app/src/setup/schema.json`: sections, index-valued option lists, labels (`"Label"` or `["Label", "help"]`), ranges, units and the sample configuration.
 - `app/src/setup/bridge.js`: bridge contract and demo bridge.
-- `app/src/setup/styles.js`: Setup and Scroller CSS (block/inline-block/table layout only).
+- `app/src/setup/styles.js`: the shared frame, row, control and Scroller CSS (block/inline-block/table layout only), used by every page.
+- `app/src/components/ui.jsx`: the shared components (`Frame`, `Nav`, `Row`, `Switch`, `Choice`, `Options`, `Stepper`, `Buttons`, ...) that Setup and the other pages are built from.
 - `app/src/components/Scroller.jsx`: native scrolling plus the tap rail.
 
 ## Checks

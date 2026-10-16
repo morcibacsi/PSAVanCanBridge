@@ -3,4 +3,3 @@
 // Without compat, onChange is the native change event: use onInput for text fields.
 export {useState, useEffect, useLayoutEffect, useRef} from 'preact/hooks';
 export {render} from 'preact';
-export default {};

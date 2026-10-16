@@ -1,5 +1,5 @@
-import React, {useState} from 'react';
-import Scroller from '../components/Scroller';
+import {useState} from 'react';
+import {Frame, Row, Button} from '../components/ui';
 
 // Reload uses the Setup frame: back, title, status and the reload action in the top bar,
 // with what the reload does listed below. Back stays disabled while a reload is pending.
@@ -29,22 +29,11 @@ export default function ReloadPage({platform, onExit}) {
         ['On success', 'The new app replaces this one and opens Home'],
         ['On failure', 'This app is kept and Retry reload appears']
     ];
-    return <section className="st" aria-label="Reload app page">
-        <div className="st-bar">
-            <button type="button" className="st-back" aria-label="Back" onClick={onExit} disabled={busy} />
-            <span className="st-acts"><button type="button" className="st-primary" onClick={reload} disabled={busy}>
-                {busy ? 'Loading...' : (failed ? 'Retry reload' : (platform.preview ? 'Reload local app' : 'Load latest app'))}
-            </button></span>
-            <div className="st-head"><h1 className="st-title">Reload app</h1>
-                <div className={'st-sub' + (failed ? ' st-error' : '')} role="status" aria-live="polite"
-                    data-testid="reload-status">{status}</div></div>
-        </div>
-        <div className="st-main"><Scroller label="reload">
-            <p className="st-desc">{platform.preview ? 'Reload this local preview page after a rebuild.' :
-                'Download the latest app bundle from the PC and replace the running app.'}</p>
-            <div className="st-card">{rows.map(row => <div key={row[0]} className="st-row">
-                <div className="st-txt"><span className="st-lbl">{row[0]}</span><span className="st-tip">{row[1]}</span></div>
-            </div>)}</div>
-        </Scroller></div>
-    </section>;
+    return <Frame label="Reload app page" title="Reload app" status={status} kind={failed && 'error'} statusId="reload-status"
+        onBack={onExit} backDisabled={busy} actions={<Button primary disabled={busy} onClick={reload}>
+            {busy ? 'Loading...' : (failed ? 'Retry reload' : (platform.preview ? 'Reload local app' : 'Load latest app'))}</Button>}>
+        <p className="st-desc">{platform.preview ? 'Reload this local preview page after a rebuild.' :
+            'Download the latest app bundle from the PC and replace the running app.'}</p>
+        <div className="st-card">{rows.map(row => <Row key={row[0]} label={row[0]} tip={row[1]} />)}</div>
+    </Frame>;
 }

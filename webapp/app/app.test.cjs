@@ -13,7 +13,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 60));
 // Home tools are titled list items: match their title, other buttons by their text.
 function buttonLabel(button) {
     const title = button.querySelector('.st-ititle');
-    return title ? title.textContent : button.textContent;
+    return title ? title.textContent : button.textContent || button.getAttribute('aria-label');
 }
 async function until(check, label) {
     for (let step = 0; step < 100; step += 1) {
@@ -44,7 +44,7 @@ test('index.html opens the full PC preview with navigation and no network or nat
         w.eval(fs.readFileSync(path.resolve(path.dirname(htmlPath), scripts[0].getAttribute('src')), 'utf8'));
         w.eval(scripts[1].textContent);
         await tick();
-        assert.match(w.document.querySelector('header').textContent, /PC preview/);
+        assert.match(w.document.querySelector('.st-bar').textContent, /PC preview/);
         assert.equal(w.NacBoot, undefined);
         assert.equal(w.Car, undefined);
         await click('Setup');
@@ -53,11 +53,11 @@ test('index.html opens the full PC preview with navigation and no network or nat
         w.document.querySelector('.st-back').click(); await tick();
         await click('Car status'); await click('Refresh status');
         assert.equal(w.document.querySelector('[data-testid="car-vin"]').textContent, 'Not exposed');
-        await click('Back to Home'); await click('Diagnostics'); await click('Inspect');
+        await click('Back'); await click('Diagnostics'); await click('Inspect');
         assert.match(w.document.querySelector('[data-testid="diagnostics-output"]').textContent, /Device member names/);
         assert.match(w.document.querySelector('[data-testid="report-status"]').textContent, /Local preview/);
         assert.doesNotMatch(w.document.querySelector('[data-testid="report-status"]').textContent, /Saved on PC/);
-        await click('Back to Home'); await click('Reload app');
+        await click('Back'); await click('Reload app');
         assert.match(w.document.querySelector('.st-bar').textContent, /Reload local app/);
         assert.match(w.document.querySelector('.st-main').textContent, /Rebuild the bundle/);
         w.document.querySelector('.st-back').click(); await tick();
@@ -173,7 +173,7 @@ test('Home navigates to Preact pages and resets page state on returning', async 
         await b.click('Inspect');
         assert.match(b.text('report-status'), /Saved on PC: test-report.txt/);
         assert.equal(b.reports[0].kind, 'bridge-inspection');
-        await b.click('Back to Home');
+        await b.click('Back');
         await b.click('Diagnostics');
         assert.match(b.text('diagnostics-output'), /Choose a bridge/);
         assert.equal(b.timers.size, 0);
@@ -190,7 +190,7 @@ for (const endpoint of ['ws://localhost:18765/custom/path/', 'wss://nac.example:
             await b.click('Diagnostics'); await b.click('Inspect');
             assert.equal(b.sockets.at(-1).url, base + '?report=1');
             assert.match(b.text('report-status'), /Saved on PC/);
-            await b.click('Back to Home'); await b.click('Reload app'); await b.click('Load latest app');
+            await b.click('Back'); await b.click('Reload app'); await b.click('Load latest app');
             assert.equal(b.sockets.at(-1).url, base + '?resource=app-bundle');
             b.button('Car status');
         } finally { b.close(); }
@@ -236,10 +236,8 @@ test('Diagnostics preserves getters, inspection, capabilities and wrapper export
         assert.deepEqual(exported.files.map(file => file.name), ['navigation-wrappers.txt']);
         assert.match(exported.files[0].text, /DangerousAction/);
         assert.match(exported.files[0].text, /continentalGetPosition/);
-        const select = b.w.document.querySelector('select');
-        select.value = 'Navigation';
-        select.dispatchEvent(new b.w.Event('change', {bubbles: true}));
-        await tick();
+        b.w.document.querySelector('[aria-label="Native bridge: Device"]').click(); await tick();
+        await b.click('Navigation');
         assert.equal(b.reports.at(-1).kind, 'bridge-inspection');
         assert.match(b.text('diagnostics-output'), /Navigation member names/);
     } finally { b.close(); }
@@ -291,7 +289,7 @@ test('Telecoding imports local JSON, edits drafts, handles replacement and never
         await press(item('ECU definition'));
         assert.equal(b.button('Read').disabled, true);
         assert.equal(b.button('Write').disabled, true);
-        await back(); await press(item('Comfort')); await press(q('[data-zone="2100"]'));
+        await back(); await press(item('Comfort')); await press(q('[data-key="2100"]'));
         assert.equal(q('.st-title').textContent, 'Demonstration options');
         await press(q('#telecoding-field-0'));
         assert.equal(q('#telecoding-field-0').getAttribute('aria-checked'), 'true');
@@ -342,7 +340,7 @@ test('Telecoding imports local JSON, edits drafts, handles replacement and never
         assert.equal(q('#telecoding-file').disabled, true);
         // Leaving with edits asks first; reopening starts empty.
         b.w.FileReader = function () {};
-        await back(); await press(item('Comfort')); await press(q('[data-zone="2100"]'));
+        await back(); await press(item('Comfort')); await press(q('[data-key="2100"]'));
         await press(q('#telecoding-field-0'));
         await back(); await back(); await back();
         await b.click('Discard and leave');
@@ -373,9 +371,9 @@ test('Telecoding groups large definitions by tab and caps Find results', async (
         assert.ok(q('.st-wide .st-side'));
         assert.equal(b.w.document.querySelectorAll('.st-side .st-item').length, 4);
         Array.from(b.w.document.querySelectorAll('.st-side .st-item')).find(e => /^Beta/.test(e.textContent)).click(); await tick();
-        assert.equal(b.w.document.querySelectorAll('[data-zone]').length, 40);
-        assert.match(q('[data-zone="2101"]').textContent, /Z1.*2 settings/);
-        q('[data-zone="2101"]').click(); await tick();
+        assert.equal(b.w.document.querySelectorAll('[aria-label="Zones"] .st-item').length, 40);
+        assert.match(q('[data-key="2101"]').textContent, /Z1.*2 settings/);
+        q('[data-key="2101"]').click(); await tick();
         assert.equal(q('#telecoding-field-1').value, '0.0');
         await b.click('+');
         assert.equal(q('#telecoding-field-1').value, '0.5');
@@ -860,8 +858,8 @@ test('Scroller rail reaches both ends and disappears when content fits', async (
         Object.defineProperty(body, 'clientHeight', {get: () => height});
         Object.defineProperty(body, 'scrollHeight', {get: () => Math.max(560, height)});
         await s.resize(800);
-        const up = () => s.q('[aria-label="Scroll settings up"]');
-        const down = () => s.q('[aria-label="Scroll settings down"]');
+        const up = () => s.q('[aria-label="Scroll content up"]');
+        const down = () => s.q('[aria-label="Scroll content down"]');
         assert.equal(up().disabled, true);
         for (let step = 0; step < 12 && !down().disabled; step += 1) { await s.press(down()); }
         assert.equal(down().disabled, true);
@@ -875,31 +873,6 @@ test('Scroller rail reaches both ends and disappears when content fits', async (
         height = 800;
         await s.resize(800);
         assert.equal(s.q('.sc-rail'), null);
-    } finally { b.close(); }
-});
-
-test('Tap paging reaches both boundaries and disappears when content fits after resize', async () => {
-    const b = browser();
-    try {
-        await b.start(); await b.click('Car status');
-        const root = b.w.document.querySelector('main>.tap-panel');
-        const body = root.querySelector('.tap-body');
-        let height = 193;
-        Object.defineProperty(root, 'clientHeight', {get: () => height});
-        Object.defineProperty(body, 'clientHeight', {get: () => height - (root.classList.contains('tap-paged') ? 48 : 0)});
-        Object.defineProperty(body, 'scrollHeight', {get: () => Math.max(432, body.clientHeight)});
-        b.w.dispatchEvent(new b.w.Event('resize')); await tick();
-        const next = () => root.querySelector('[aria-label="Next page"]');
-        const previous = () => root.querySelector('[aria-label="Previous page"]');
-        assert.equal(previous().disabled, true);
-        for (let step = 0; step < 12 && !next().disabled; step += 1) { next().click(); await tick(); }
-        assert.equal(next().disabled, true);
-        assert.equal(body.scrollTop + body.clientHeight, body.scrollHeight);
-        for (let step = 0; step < 12 && !previous().disabled; step += 1) { previous().click(); await tick(); }
-        assert.equal(body.scrollTop, 0);
-        height = 500;
-        b.w.dispatchEvent(new b.w.Event('resize')); await tick();
-        assert.equal(root.querySelector('.tap-controls'), null);
     } finally { b.close(); }
 });
 
@@ -945,7 +918,7 @@ test('Car status reads only the selected APIs on refresh and keeps values on the
         assert.equal(calls.length, 14);
         assert.equal(b.sockets.length, socketCount);
         assert.equal(b.reports.length, 0);
-        await b.click('Back to Home'); await b.click('Car status');
+        await b.click('Back'); await b.click('Car status');
         assert.equal(b.text('car-fuelLevel'), 'Not read yet');
         assert.equal(calls.length, 14);
     } finally { b.close(); }
@@ -1098,7 +1071,7 @@ test('Leaving Diagnostics cancels a pending report and closes its socket', async
         await b.click('Inspect');
         assert.equal(b.button('Inspect').disabled, true);
         const socket = b.sockets.at(-1);
-        await b.click('Back to Home');
+        await b.click('Back');
         assert.equal(socket.readyState, 3);
         assert.equal(socket.onmessage, null);
         assert.equal(b.timers.size, 0);

@@ -1,10 +1,9 @@
 import {useEffect, useRef, useState} from 'react';
 import {readMultimedia} from '../multimedia/model';
-import Scroller from '../components/Scroller';
+import {time} from '../format';
+import {Frame, Row, Value, Segments, Switch, Button} from '../components/ui';
 
 export const LIVE_INTERVAL = 3000;
-const pad = n => (n < 10 ? '0' : '') + n;
-const clock = date => pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
 const ok = reading => reading.status === 'ok';
 const shown = reading => ok(reading) ? reading.value : '';
 
@@ -33,12 +32,6 @@ export default function MultimediaPage({onExit}) {
     }, [live]);
 
     const source = view || (data ? data.source : 'media');
-    function row(key, reading) {
-        return <div key={key} className="st-row">
-            <div className="st-txt"><span className="st-lbl">{reading.label}</span><span className="st-tip">{reading.api}</span></div>
-            <div className="st-ctl"><span className={'st-val mm-' + reading.status} data-testid={'mm-' + key}>{reading.value}</span></div>
-        </div>;
-    }
     function hero() {
         if (!data) { return <div className="mm-hero"><p className="st-msg">Reading…</p></div>; }
         if (source === 'radio') {
@@ -77,28 +70,19 @@ export default function MultimediaPage({onExit}) {
     }
 
     const domain = data ? data[source] : null;
-    return <section className="st mm" aria-label="Multimedia page">
-        <div className="st-bar">
-            <button type="button" className="st-back" aria-label="Back" onClick={onExit} />
-            <span className="st-acts"><button type="button" className="st-primary" onClick={refresh}>Refresh</button></span>
-            <div className="st-head"><h1 className="st-title">Multimedia</h1>
-                <div className="st-sub" role="status" data-testid="mm-status">{read ? 'Read at ' + clock(read) +
-                    (live ? ' · Live every ' + LIVE_INTERVAL / 1000 + ' s' : '') : 'Not read yet'}
-                {data ? ' · Active source: ' + (data.source === 'radio' ? 'Radio' : 'Media') : ''}</div></div>
+    return <Frame label="Multimedia page" title="Multimedia" statusId="mm-status" onBack={onExit} resetKey={source}
+        status={(read ? 'Read at ' + time(read) + (live ? ' · Live every ' + LIVE_INTERVAL / 1000 + ' s' : '') : 'Not read yet') +
+            (data ? ' · Active source: ' + (data.source === 'radio' ? 'Radio' : 'Media') : '')}
+        actions={<Button primary onClick={refresh}>Refresh</Button>}>
+        <div className="mm-top">
+            <Segments choices={[{value: 'media', label: 'Media'}, {value: 'radio', label: 'Radio'}]} value={source} onPick={setView} />
+            <span className="mm-live st-tap" onClick={() => setLive(!live)}>Live
+                <Switch on={live} label="Live update" onToggle={() => setLive(!live)} /></span>
         </div>
-        <div className="st-main"><Scroller label="multimedia" resetKey={source}>
-            <div className="mm-top">
-                <span className="st-seg st-seg2">{[['media', 'Media'], ['radio', 'Radio']].map(item => <button type="button"
-                    key={item[0]} className={source === item[0] ? 'on' : ''} aria-pressed={source === item[0] ? 'true' : 'false'}
-                    onClick={() => setView(item[0])}>{item[1]}</button>)}</span>
-                <span className="mm-live st-tap" onClick={() => setLive(!live)}>Live
-                    <button type="button" role="switch" aria-checked={live ? 'true' : 'false'} aria-label="Live update"
-                        className={'st-sw' + (live ? ' on' : '')} onClick={event => { event.stopPropagation(); setLive(!live); }} /></span>
-            </div>
-            {hero()}
-            {domain ? <div className="st-card">{Object.keys(domain).map(key => row(key, domain[key]))}</div> : null}
-            <p className="st-desc">Values come from the NAC native {source === 'radio' ? 'Radio' : 'Media'} API and stay on this
-                device. Availability depends on firmware; missing values are not zeros.</p>
-        </Scroller></div>
-    </section>;
+        {hero()}
+        {domain ? <div className="st-card">{Object.keys(domain).map(key => <Row key={key} label={domain[key].label} tip={domain[key].api}>
+            <Value id={'mm-' + key} status={domain[key].status}>{domain[key].value}</Value></Row>)}</div> : null}
+        <p className="st-desc">Values come from the NAC native {source === 'radio' ? 'Radio' : 'Media'} API and stay on this
+            device. Availability depends on firmware; missing values are not zeros.</p>
+    </Frame>;
 }
