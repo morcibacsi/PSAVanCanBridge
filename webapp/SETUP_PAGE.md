@@ -35,6 +35,7 @@ Changed rows get a blue edge. Invalid values show their message in red in place 
 | AEE2010 display | Units, language, ambience, speed sign options (AEE2010 destination only) | |
 | Clock | RTC available, send time (AEE2010 destination or AEE2004 source) | Live bridge clock, sync from this device, set manually |
 | Wi-Fi | Station SSID and password | |
+| NAC app | Current NAC start-up URL, address, URL preview (saved radio type NAC only) | Read, write to NAC, restore factory page, restart NAC |
 | Other settings | Any setting the firmware reports that has no section yet | |
 | Device | Firmware version | Reload, restart, firmware update (not yet available), backup & restore |
 
@@ -61,8 +62,10 @@ The page talks to a *bridge* object: `request(method, path, data, done) → canc
 | Restart | `GET reboot` | – | – |
 | Read VIN from radio | `GET getVin` | `{radioType}` (query parameter in HTTP) | – |
 | Firmware update | `POST /api/update` | raw binary | not wired yet |
+| Start NAC app job | `POST nacUrl` | `{action: 'read'\|'set'\|'restore'\|'restart', ip?}` | – (starts the job and answers at once) |
+| NAC app job status | `GET nacUrl` | – | `{state, action, step, steps, error?, result?, apIp, staIp?}` |
 
-The page never retries automatically: reboot and VIN reads have side effects.
+The page never retries automatically: reboot, VIN reads and NAC jobs have side effects.
 
 ### WebSocket transport
 
@@ -75,8 +78,23 @@ The NAC has no working XHR, so the commands travel over WebSocket. `app/src/setu
 ```
 
 - **ESP32 firmware** (`PSAVanCanBridgeNext`, `src/Platform/Esp/Helpers/WebServer/Endpoints/AppWebSocketEndpoint.cpp`): `/a?api=1` marks the session as an API socket; `HandleApiFrame` accepts one JSON text frame up to 16 KiB, looks the command up in `API_COMMANDS` and runs the same code as the HTTP API (`DeviceApi` for configuration, time, VIN and restart after the reply; Dashboard's car state and fuel tracker, see `DASHBOARD_PAGE.md`), replies and closes. Frames on other `/a` sockets are still rejected and never reach the diagnostic library. The HTTP `/api/*` endpoints are unchanged.
-- **PC test server** (`http-sys-websocket-app-server.ps1`): answers `GET config.json` with `config.json` from `-ApiDirectory` (default `data/api/`) and `GET time` with the PC clock (firmware version "PC test server"). Every other command is refused with an explicit read-only error, so Save, clock changes, VIN reads and restart fail visibly and the draft stays. Open `http://192.168.100.3/a/` in a PC browser, or load the app on the NAC from the PC, to test Setup reads. `check-server.ps1` covers both reads and the refusals.
+- **PC test server** (`http-sys-websocket-app-server.ps1`): answers `GET config.json` with `config.json` from `-ApiDirectory` (default `data/api/`) and `GET time` with the PC clock (firmware version "PC test server"). Every other command (including `POST`/`GET nacUrl`) is refused with an explicit read-only error, so Save, clock changes, VIN reads, restart and NAC app jobs fail visibly and the draft stays. Open `http://192.168.100.3/a/` in a PC browser, or load the app on the NAC from the PC, to test Setup reads. `check-server.ps1` covers both reads and the refusals.
 - **No-server preview** (`index.html`): `createDemoBridge()` in `app/src/setup/bridge.js` answers every command in memory after a short delay. The status line says **Demo bridge · not connected to a device** while it is in use. Saved values persist only until the app is reloaded.
+
+## NAC app
+
+To make the NAC open this app at start-up, the bridge firmware telecodes the NAC start-up URL (`URL_PSA`, zone 0110) as a scripted diagnostic job and verifies it by reading it back; the page only starts jobs and shows their progress. Files: `app/src/setup/NacApp.jsx` (hook and section view), `app/src/setup/nacUrl.js` (URL builder and IPv4 checks), `nacApp()` in `app/src/setup/model.js` (visibility).
+
+- **Visibility:** shown before Device when the **saved** radio type is NAC. With a saved destination protocol other than AEE2010 the section still shows, with its actions disabled and a line saying why. Unsaved drafts do not count; save (and restart the bridge) first.
+- **Read:** opening the section reads once (`POST nacUrl {action: 'read'}`); **Read** reads again. **Current URL** shows *This bridge (ip)*, *Factory page* or *Other* with the URL text, *Unavailable* after a failed read, or *Not read yet*.
+- **Address:** segments **Bridge Wi-Fi** (`apIp` from the status, default 192.168.100.1), **Home network** (`staIp`, only when the bridge reports one; give the bridge a fixed address in the router) and **Custom** (text field with inline IPv4 validation).
+- **Preview:** the exact URL the firmware writes, in monospace, with its size (always 99/100 bytes, the hex host has eight digits):
+  `data:text/html,<body onload=new(WebSocket)('ws://0x<hex IPv4>/').onmessage=function(e){eval(e.data)}>`. The factory value is `file:///usr/share/brw/local/index.html`.
+- **Write to NAC** (`POST nacUrl {action: 'set', ip}`) and **Restore factory page** (`{action: 'restore'}`) confirm in the page first, naming the address (or the factory URL) and asking to keep the ignition on.
+- **Progress:** while a job runs the section shows *Step N of M* with a bar, the status line and the section summary show the step, and back is disabled. Failure shows the firmware's error (for example *Another NAC job is running.*, *The destination protocol must be AEE2010.*, *A diagnostic client is connected.*).
+- **After set/restore:** *Written and verified. The NAC uses the new page after a restart.* with **Restart NAC now** (confirms: the NAC screen turns off and restarts in about a minute; if this page runs on the NAC it closes; `{action: 'restart'}`, result `{restartRequested: true}`) or **Later**.
+
+**Polling exception:** this is the only polling in Setup. After a `POST nacUrl` is accepted the page sends `GET nacUrl` once per second (each after the previous reply) while `state` is `running`, and stops on `done`/`failed`, after three failed status reads in a row, and on unmount. `POST nacUrl` is never retried. The demo bridge simulates the jobs (one step per status read; needs a saved NAC radio and AEE2010 destination). The PC test server refuses both `nacUrl` commands as read-only.
 
 The original page polls the clock every second. This page reads the clock when the settings load and after setting it, then advances the displayed time locally while Clock is open.
 
@@ -93,4 +111,4 @@ The original page polls the clock every second. This page reads the clock when t
 
 ## Checks
 
-`npm.cmd test` covers loading and saving through the WebSocket bridge against a fake firmware (one `?api=1` socket per command), the bridge's error, timeout and cancel handling, visibility rules, list/sidebar switching on resize, switches/segments/picker/steppers, inline validation, review/discard, the leave guard, backup round-trips, clock/VIN/restart actions, the scroller rail and the model rules. On the NAC, check tap-only use at all three sizes, keyboard dismissal after editing the VIN, Wi-Fi and manual time fields, and that the rail reaches the last row of every section.
+`npm.cmd test` covers loading and saving through the WebSocket bridge against a fake firmware (one `?api=1` socket per command), the bridge's error, timeout and cancel handling, visibility rules, list/sidebar switching on resize, switches/segments/picker/steppers, inline validation, review/discard, the leave guard, backup round-trips, clock/VIN/restart actions, the NAC app section (visibility from saved settings, automatic read, address choice and preview, confirmations, polling and its end, success/failure/restart paths, no polling after the app closes) and the URL builder, the scroller rail and the model rules. On the NAC, check tap-only use at all three sizes, keyboard dismissal after editing the VIN, Wi-Fi and manual time fields, and that the rail reaches the last row of every section.

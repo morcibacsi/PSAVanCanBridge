@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {copy, getValue, setValue, sections, options, label, range, vinText, validate, parseDraft, display,
-    changes} from '../setup/model';
+    changes, nacApp} from '../setup/model';
+import {useNacApp, NacAppView, nacSummary, writeText, restoreText, RESTART_TEXT} from '../setup/NacApp';
 import {stamp, plural} from '../format';
 import {useWide, Frame, Nav, Dot, Row, Switch, Choice, Options, Stepper, Buttons, Button} from '../components/ui';
 
@@ -64,11 +65,17 @@ export default function SetupPage({bridge, onExit}) {
             pending.current.forEach(cancel => cancel());
         };
     }, []);
+    const nac = useNacApp(call);
+    // The NAC app section follows the saved settings, not the draft; it sits before Device.
+    const nacGroup = nacApp(saved);
     const groups = draft ? sections(draft) : [];
+    if (draft && nacGroup) { groups.splice(groups.length - 1, 0, nacGroup); }
     const active = groups.filter(group => group.key === (section || (wide && groups[0] ? groups[0].key : '')))[0];
     const changed = draft ? changes(saved, draft) : [];
     const issues = draft ? validate(draft) : [];
     const ticking = !!active && active.key === 'clock' && !overlay;
+    const nacOpen = !!active && active.key === 'nac-app' && !overlay;
+    useEffect(() => { if (nacOpen && nacGroup.allowed) { nac.autoRead(); } }, [nacOpen]);
     useEffect(() => {
         if (!ticking) { return undefined; }
         const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -86,6 +93,7 @@ export default function SetupPage({bridge, onExit}) {
     function change(path, value) { setDraft(current => setValue(current, path, value)); setNotice(null); }
     function open(key) { setSection(key); setOverlay(null); }
     function back() {
+        if (nac.running) { return; }
         if (overlay) { setOverlay(overlay.back || null); }
         else if (active && !wide) { setSection(null); }
         else if (changed.length) { setOverlay({type: 'leave'}); }
@@ -209,7 +217,11 @@ export default function SetupPage({bridge, onExit}) {
         const item = rows[key];
         return item ? <Row key={key} path={key} label={item[0]} tip={item[1]} stack={item[3]}>{item[2]}</Row> : null;
     }
+    function nacStart(title, text, verb, action, ip) {
+        confirm(title, text, verb, () => { setOverlay(null); setNotice(null); nac.start(action, ip); });
+    }
     function summary(group) {
+        if (group.key === 'nac-app') { return nacSummary(nac, group.allowed); }
         if (group.key === 'clock') { return clock ? 'RTC ' + stamp(clock.rtc + now - clock.at).slice(0, 16) : 'RTC time unknown'; }
         if (group.key === 'device') { return 'Firmware ' + (clock ? clock.fw : 'unknown'); }
         if (group.key === 'protocol') {
@@ -287,12 +299,20 @@ export default function SetupPage({bridge, onExit}) {
     if (!draft) {
         content = busy ? <p className="st-msg">{busy}</p> : buttons([['Try again', () => load(), true]]);
     } else if (overlay) { content = overlayView(); }
-    else if (active) {
+    else if (active && active.key === 'nac-app') {
+        content = <div><p className="st-desc">{active.description}</p>
+            <NacAppView nac={nac} allowed={active.allowed} reason={active.reason} busy={busy}
+                onWrite={() => nacStart('Write to NAC', writeText(nac.ip), 'Write', 'set', nac.ip)}
+                onRestore={() => nacStart('Restore factory page', restoreText(), 'Restore', 'restore')}
+                onRestart={() => nacStart('Restart NAC', RESTART_TEXT, 'Restart NAC', 'restart')} /></div>;
+    } else if (active) {
         content = <div><p className="st-desc">{active.description}</p><div className="st-card">{active.fields.map(field)}</div></div>;
     } else { content = nav(); }
+    const nacStatus = nac.running ? nacSummary(nac, true) : '';
     return <Frame root={root} wide={wide} label="Setup page" title={title} statusId="setup-status" onBack={back}
-        status={busy || (notice ? notice.text : bridge.demo ? 'Demo bridge · not connected to a device' : 'Bridge connected')}
-        kind={busy ? '' : notice && notice.kind} nav={draft && nav()}
+        backDisabled={nac.running}
+        status={busy || nacStatus || (notice ? notice.text : bridge.demo ? 'Demo bridge · not connected to a device' : 'Bridge connected')}
+        kind={busy || nacStatus ? '' : notice && notice.kind} nav={draft && nav()}
         resetKey={(overlay ? overlay.type + overlay.path : '') + (active ? active.key : '')}
         actions={changed.length ? <span>
             <button type="button" className={'st-chip' + (issues.length ? ' st-bad' : '')} onClick={() => setOverlay({type: 'review'})}>

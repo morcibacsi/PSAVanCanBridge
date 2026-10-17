@@ -114,7 +114,11 @@ function fakeFirmware() {
     let offset = 0;
     const requests = [];
     const firmware = {requests, carstate: JSON.parse(JSON.stringify(dashboardSample.car)),
-        fuel: JSON.parse(JSON.stringify(dashboardSample.fuel)), handle};
+        fuel: JSON.parse(JSON.stringify(dashboardSample.fuel)), handle, config: () => config,
+        // NAC start-up URL jobs: each GET advances one step; `fail` ends the job with that error,
+        // `refuse` rejects the start.
+        nac: {steps: 2, fail: null, refuse: null, staIp: '192.168.1.50', job: null,
+            current: {kind: 'factory', url: 'file:///usr/share/brw/local/index.html'}}};
     function clock() {
         const d = new Date(Date.now() + offset);
         return {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(),
@@ -138,6 +142,37 @@ function fakeFirmware() {
             return {ok: true, data: null};
         case 'GET carstate.json': return {ok: true, data: firmware.carstate};
         case 'GET fuel_tracker.json': return {ok: true, data: firmware.fuel};
+        case 'POST nacUrl': {
+            const nac = firmware.nac;
+            if (nac.refuse) { return {ok: false, error: nac.refuse}; }
+            if (nac.job && nac.job.state === 'running') { return {ok: false, error: 'Another NAC job is running.'}; }
+            if (config.DESTINATION_PROTOCOL !== 3) { return {ok: false, error: 'The destination protocol must be AEE2010.'}; }
+            nac.job = {state: 'running', action: data.action, ip: data.ip, step: 0, steps: nac.steps};
+            return {ok: true, data: null};
+        }
+        case 'GET nacUrl': {
+            const nac = firmware.nac;
+            const job = nac.job || {state: 'idle', action: null, step: 0, steps: 0};
+            if (job.state === 'running' && ++job.step >= job.steps) {
+                if (nac.fail) { job.state = 'failed'; job.error = nac.fail; }
+                else {
+                    job.state = 'done';
+                    if (job.action === 'set') {
+                        const host = '0x' + job.ip.split('.').map(n => ('0' + Number(n).toString(16)).slice(-2)).join('');
+                        nac.current = {kind: 'bridge', ip: job.ip,
+                            url: "data:text/html,<body onload=new(WebSocket)('ws://" + host + "/').onmessage=function(e){eval(e.data)}>"};
+                    }
+                    if (job.action === 'restore') { nac.current = {kind: 'factory', url: 'file:///usr/share/brw/local/index.html'}; }
+                    job.result = job.action === 'restart' ? {restartRequested: true} : nac.current;
+                }
+            }
+            // While running only the counter is given.
+            const status = {state: job.state, action: job.action, step: job.step, steps: job.steps, apIp: '192.168.100.1'};
+            if (job.error) { status.error = job.error; }
+            if (job.state === 'done') { status.result = job.result; }
+            if (nac.staIp) { status.staIp = nac.staIp; }
+            return {ok: true, data: JSON.parse(JSON.stringify(status))};
+        }
         case 'DELETE fuel_tracker.json': {
             const deleted = firmware.fuel !== null;
             firmware.fuel = null;
@@ -1003,6 +1038,173 @@ test('Setup clock, VIN and restart actions confirm first and use the bridge comm
         await s.idle();
         assert.match(s.status(), /Restart requested/);
         assert.equal(s.buttonIn(s.row('@update'), 'Update').disabled, true);
+    } finally { b.close(); }
+});
+
+test('NAC start-up URL builder matches the firmware format and validates addresses', () => {
+    const m = loadSource('src/setup/nacUrl.js');
+    const url = m.startUrl('192.168.100.1');
+    assert.equal(url, "data:text/html,<body onload=new(WebSocket)('ws://0xc0a86401/').onmessage=function(e){eval(e.data)}>");
+    assert.equal(m.byteLength(url), 99);
+    assert.ok(m.byteLength(url) <= m.URL_LIMIT);
+    // Leading zeros keep every host at eight hex digits, so every URL is 99 bytes.
+    assert.equal(m.hexHost('10.0.0.5'), '0x0a000005');
+    assert.equal(m.byteLength(m.startUrl('10.0.0.5')), 99);
+    assert.equal(m.hexHost('255.255.255.254'), '0xfffffffe');
+    assert.equal(m.startUrl(' 192.168.1.50 '), m.startUrl('192.168.1.50'));
+    ['', '192.168.1', '192.168.1.256', '192.168.01.5', '1.2.3.4.5', 'a.b.c.d', '0.1.2.3', '127.0.0.1', '224.0.0.1']
+        .forEach(text => assert.notEqual(m.ipError(text), '', text));
+    assert.equal(m.ipError('192.168.1.50'), '');
+    assert.equal(m.startUrl('300.1.1.1'), null);
+    assert.equal(m.FACTORY_URL, 'file:///usr/share/brw/local/index.html');
+});
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+function nacHelpers(b, s) {
+    const requests = (method) => b.state.firmware.requests.filter(r => r.method === method && r.path === 'nacUrl');
+    return {
+        posts: () => requests('POST'),
+        gets: () => requests('GET').length,
+        view: () => s.q('.st-main'),
+        finished: label => until(() => !s.q('[data-testid="nac-progress"]'), label),
+        confirm: text => s.press(s.buttonIn(s.q('.st-main'), text))
+    };
+}
+
+test('Setup NAC app section follows the saved settings, reads on open, writes, restores and restarts', async () => {
+    const plain = browser();
+    try {
+        // Hidden unless the saved radio type is NAC.
+        const p = setup(plain);
+        await p.start();
+        assert.equal(p.item('NAC app'), undefined);
+    } finally { plain.close(); }
+    const b = browser();
+    const s = setup(b);
+    const n = nacHelpers(b, s);
+    try {
+        b.state.firmware.config().RADIO_TYPE = 5;
+        await s.start();
+        // Shown with a saved NAC radio, but disabled without a saved AEE2010 destination; nothing is sent.
+        assert.match(s.item('NAC app').textContent, /Needs the AEE2010/);
+        assert.equal(s.all('.st-item').map(e => e.querySelector('.st-ititle').firstChild.textContent).slice(-2).join(), 'NAC app,Device');
+        await s.choose('DESTINATION_PROTOCOL', 'AEE2010');
+        await s.open('NAC app');
+        assert.match(b.text('nac-reason'), /must be AEE2010/);
+        assert.equal(s.buttonIn(n.view(), 'Write to NAC').disabled, true);
+        assert.equal(s.buttonIn(n.view(), 'Restore factory page').disabled, true);
+        assert.equal(s.buttonIn(s.row('nac.current'), 'Read').disabled, true);
+        assert.equal(n.posts().length, 0);
+        // Saving makes the section usable; it reads automatically once when opened.
+        await s.press(s.buttonIn(s.q('.st-acts'), 'Save'));
+        await s.idle();
+        await s.open('Protocol');
+        await s.open('NAC app');
+        assert.equal(s.q('[data-testid="nac-reason"]'), null);
+        // Effects run after paint (about 100 ms without requestAnimationFrame).
+        await until(() => n.posts().length, 'automatic read');
+        assert.deepEqual(n.posts().map(r => r.data), [{action: 'read'}]);
+        assert.ok(s.q('[data-testid="nac-progress"]'));
+        assert.equal(s.q('.st-back').disabled, true);
+        await until(() => /Step 1 of 2/.test(b.text('nac-step')), 'first step');
+        assert.match(s.status(), /Reading the NAC · step 1 of 2/);
+        assert.match(s.item('NAC app').textContent, /step 1 of 2/);
+        await n.finished('read');
+        assert.equal(s.q('.st-back').disabled, false);
+        assert.equal(b.text('nac-current'), 'Factory page');
+        assert.match(s.row('nac.current').textContent, /file:\/\/\/usr\/share\/brw\/local\/index\.html/);
+        // Reopening the section does not read again, and polling stopped with the job.
+        await s.open('Device');
+        await s.open('NAC app');
+        const polled = n.gets();
+        await pause(2300);
+        assert.equal(n.gets(), polled);
+        assert.equal(n.posts().length, 1);
+        // Address choice and preview.
+        const segment = text => s.buttonIn(s.row('nac.address'), text);
+        assert.equal(segment('Bridge Wi-Fi').getAttribute('aria-pressed'), 'true');
+        assert.match(b.text('nac-preview'), /'ws:\/\/0xc0a86401\/'/);
+        assert.equal(b.text('nac-bytes'), '99/100 bytes');
+        await s.press(segment('Home network'));
+        assert.match(s.row('nac.address').textContent, /192\.168\.1\.50.*fixed address in the router/);
+        assert.match(b.text('nac-preview'), /0xc0a80132/);
+        await s.press(segment('Custom'));
+        const input = () => s.row('nac.custom').querySelector('input');
+        await s.type(input(), '300.1.1.1');
+        assert.ok(s.row('nac.custom').querySelector('.st-tip.st-bad'));
+        assert.equal(b.text('nac-bytes'), '');
+        assert.equal(s.buttonIn(n.view(), 'Write to NAC').disabled, true);
+        await s.type(input(), '10.0.0.5');
+        assert.equal(s.row('nac.custom').querySelector('.st-bad'), null);
+        assert.match(b.text('nac-preview'), /0x0a000005/);
+        assert.equal(b.text('nac-bytes'), '99/100 bytes');
+        // Write confirms in the page first; Cancel sends nothing.
+        await s.press(s.buttonIn(n.view(), 'Write to NAC'));
+        assert.equal(s.title(), 'Write to NAC');
+        assert.match(n.view().textContent, /10\.0\.0\.5 \(0x0a000005\).*ignition on/);
+        await n.confirm('Cancel');
+        assert.equal(s.title(), 'NAC app');
+        assert.equal(n.posts().length, 1);
+        await s.press(s.buttonIn(n.view(), 'Write to NAC'));
+        await n.confirm('Write');
+        assert.deepEqual(n.posts()[1].data, {action: 'set', ip: '10.0.0.5'});
+        await n.finished('set');
+        assert.equal(b.text('nac-current'), 'This bridge (10.0.0.5)');
+        assert.match(b.text('nac-offer'), /Written and verified\. The NAC uses the new page after a restart\./);
+        await s.press(s.buttonIn(n.view(), 'Later'));
+        assert.equal(s.q('[data-testid="nac-offer"]'), null);
+        // Restore, then restart through its own confirmation.
+        await s.press(s.buttonIn(n.view(), 'Restore factory page'));
+        assert.match(n.view().textContent, /factory start-up page.*ignition on/);
+        await n.confirm('Restore');
+        assert.deepEqual(n.posts()[2].data, {action: 'restore'});
+        await n.finished('restore');
+        assert.equal(b.text('nac-current'), 'Factory page');
+        await s.press(s.buttonIn(n.view(), 'Restart NAC now'));
+        assert.equal(s.title(), 'Restart NAC');
+        assert.match(n.view().textContent, /turns off and restarts in about a minute.*closes/);
+        await n.confirm('Restart NAC');
+        assert.deepEqual(n.posts()[3].data, {action: 'restart'});
+        await n.finished('restart');
+        assert.match(b.text('nac-restarted'), /Restart requested/);
+        // A failed job shows the firmware's error; a refused start is shown and not retried.
+        b.state.firmware.nac.fail = 'The NAC did not answer.';
+        await s.press(s.buttonIn(s.row('nac.current'), 'Read'));
+        await n.finished('failed read');
+        assert.equal(b.text('nac-error'), 'Reading the NAC failed: The NAC did not answer.');
+        assert.equal(b.text('nac-current'), 'Unavailable');
+        b.state.firmware.nac.refuse = 'A diagnostic client is connected.';
+        const before = n.gets();
+        await s.press(s.buttonIn(n.view(), 'Restore factory page'));
+        await n.confirm('Restore');
+        await n.finished('refusal');
+        assert.equal(b.text('nac-error'), 'Restoring the factory page failed: A diagnostic client is connected.');
+        await pause(1300);
+        assert.equal(n.posts().length, 6);
+        assert.equal(n.gets(), before);
+        assert.equal(b.reports.length, 0);
+    } finally { b.close(); }
+});
+
+test('Setup NAC app keeps back disabled during a job and stops polling when the app closes', async () => {
+    const b = browser();
+    const s = setup(b, 800);
+    const n = nacHelpers(b, s);
+    try {
+        const config = b.state.firmware.config();
+        config.RADIO_TYPE = 5;
+        config.DESTINATION_PROTOCOL = 3;
+        b.state.firmware.nac.steps = 50;
+        await s.start();
+        assert.match(s.item('NAC app').textContent, /Not read yet/);
+        await s.open('NAC app');
+        await until(() => n.gets() > 0, 'first poll');
+        assert.equal(s.q('.st-back').disabled, true);
+        assert.equal(s.title(), 'NAC app');
+        b.w.NacBoot.dispose();
+        const polled = n.gets();
+        await pause(2300);
+        assert.equal(n.gets(), polled);
     } finally { b.close(); }
 });
 

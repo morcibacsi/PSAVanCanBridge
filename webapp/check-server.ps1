@@ -76,7 +76,8 @@ try {
     $fuel = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"fuel_tracker.json","data":null}' | ConvertFrom-Json
     if ($fuel.ok -ne $true -or $null -eq $fuel.data.checkpoint) { throw 'Dashboard GET fuel_tracker.json failed.' }
     foreach ($write in @('{"method":"POST","path":"config","data":{}}', '{"method":"GET","path":"reboot","data":null}',
-        '{"method":"DELETE","path":"fuel_tracker.json","data":null}', '{"method":"GET","path":"../AGENTS.md","data":null}')) {
+        '{"method":"DELETE","path":"fuel_tracker.json","data":null}', '{"method":"GET","path":"../AGENTS.md","data":null}',
+        '{"method":"POST","path":"nacUrl","data":{"action":"read"}}', '{"method":"GET","path":"nacUrl","data":null}')) {
         $refused = Invoke-CheckTransfer -Query '?api=1' -Report $write | ConvertFrom-Json
         if ($refused.ok -ne $false) { throw "PC test server accepted a write: $write" }
     }

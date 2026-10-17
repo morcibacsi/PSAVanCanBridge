@@ -22,6 +22,7 @@ export default css([
     ['.st-bar', 'position:absolute;top:0;left:0;right:0;height:52px;border-bottom:1px solid #2c3e4f;'],
     ['.st .st-back', 'float:left;position:relative;width:48px;margin:2px 10px 0 0;padding:0;'],
     ['.st-back:after', chevron + 'left:19px;top:15px;border-color:#eef3f7;' + turn(-135)],
+    ['.st-back:disabled:after', 'border-color:#4b5b6a;'],
     ['.st-acts', 'float:right;margin-top:2px;white-space:nowrap;'],
     ['.st-acts button', 'margin-left:8px;'],
     ['.st .st-chip', 'background:transparent;border-color:#4aa3f0;color:#9fd0ff;font-size:14px;padding:0 12px;'],
@@ -102,7 +103,14 @@ export default css([
     ['.st .st-opt', 'display:inline-block;width:32%;height:52px;margin:0 1% 8px 0;padding:0 14px;text-align:left;'],
     ['.st .st-opt.on', 'background:#2f7fc4;border-color:#4aa3f0;font-weight:bold;'],
     ['.st-btns', 'margin:12px 0 4px;'],
-    ['.st-btns button', 'margin:0 8px 8px 0;']
+    ['.st-btns button', 'margin:0 8px 8px 0;'],
+    // NAC app section: wrapped monospace URLs and the job progress bar.
+    ['.st .na-url', 'display:block;margin-top:4px;font:13px monospace;line-height:17px;color:#cfe0ee;word-wrap:break-word;word-break:break-all;'],
+    ['.st .na-ok', 'color:#6fd19a;'],
+    ['.na-prog', 'background:#1e2c39;border:1px solid #2c3e4f;border-radius:8px;padding:12px 16px;margin:0 0 10px;'],
+    ['.na-bar', 'height:18px;margin:8px 4px;background:#0f171f;border:1px solid #3b5368;border-radius:9px;overflow:hidden;'],
+    ['.na-fill', 'display:block;height:18px;background:#2f7fc4;'],
+    ['.st .na-step', 'font-size:20px;font-weight:bold;']
 ]) +
 // Narrow screens without the sidebar: two-column section grid where it fits (NAC SD).
 '@media screen and (min-width:600px){' + css([

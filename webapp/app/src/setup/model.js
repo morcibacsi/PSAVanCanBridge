@@ -41,6 +41,16 @@ export function visible(config, path) {
     };
     return Object.prototype.hasOwnProperty.call(rules, path) ? rules[path] : true;
 }
+// NAC app section: shown when the SAVED radio type is NAC, usable only with a saved AEE2010
+// destination (the firmware refuses otherwise). Returns null when hidden.
+export function nacApp(saved) {
+    if (!saved || saved.RADIO_TYPE !== schema.options.RADIO_TYPE.indexOf('NAC')) { return null; }
+    const allowed = matches(saved.DESTINATION_PROTOCOL, 3, 'AEE2010');
+    return {key: 'nac-app', title: 'NAC app', fields: [], allowed,
+        description: 'Makes the NAC open this app at start-up: the bridge telecodes the NAC start-up URL (zone 0110) ' +
+            'and verifies it. Uses the saved settings.',
+        reason: allowed ? '' : 'Unavailable: the saved destination protocol must be AEE2010. Save it and restart the bridge first.'};
+}
 export function paths(config, prefix) {
     let result = [];
     Object.keys(config).forEach(key => {
