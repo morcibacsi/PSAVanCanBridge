@@ -1165,6 +1165,8 @@ test('Setup NAC app section follows the saved settings, reads on open, writes, r
         await pause(2300);
         assert.equal(n.gets(), polled);
         assert.equal(n.posts().length, 1);
+        // Restart NAC is always available, not only after a write.
+        assert.equal(s.buttonIn(n.view(), 'Restart NAC').disabled, false);
         // Address choice and preview.
         const segment = text => s.buttonIn(s.row('nac.address'), text);
         assert.equal(segment('Bridge Wi-Fi').getAttribute('aria-pressed'), 'true');
@@ -1195,9 +1197,8 @@ test('Setup NAC app section follows the saved settings, reads on open, writes, r
         assert.deepEqual(n.posts()[1].data, {action: 'set', ip: '10.0.0.5'});
         await n.finished('set');
         assert.equal(b.text('nac-current'), 'This bridge (10.0.0.5)');
-        assert.match(b.text('nac-offer'), /Written and verified\. The NAC uses the new page after a restart\./);
-        await s.press(s.buttonIn(n.view(), 'Later'));
-        assert.equal(s.q('[data-testid="nac-offer"]'), null);
+        assert.match(b.text('nac-offer'), /Written and verified\. The NAC uses the new page after a restart/);
+        assert.equal(s.buttonIn(n.view(), 'Later'), undefined);
         // Restore, then restart through its own confirmation.
         await s.press(s.buttonIn(n.view(), 'Restore factory page'));
         assert.match(n.view().textContent, /factory start-up page.*ignition on/);
@@ -1205,7 +1206,7 @@ test('Setup NAC app section follows the saved settings, reads on open, writes, r
         assert.deepEqual(n.posts()[2].data, {action: 'restore'});
         await n.finished('restore');
         assert.equal(b.text('nac-current'), 'Factory page');
-        await s.press(s.buttonIn(n.view(), 'Restart NAC now'));
+        await s.press(s.buttonIn(n.view(), 'Restart NAC'));
         assert.equal(s.title(), 'Restart NAC');
         assert.match(n.view().textContent, /turns off and restarts in about a minute.*closes/);
         await n.confirm('Restart NAC');

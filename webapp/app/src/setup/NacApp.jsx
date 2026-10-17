@@ -76,8 +76,7 @@ export function useNacApp(call) {
     return {job, info, running, choice: picked, custom, error, ip, ap,
         setChoice, setCustom, start,
         // Reads once when the section first opens; Read reads again.
-        autoRead: () => { if (!readOnce.current) { start('read'); } },
-        later: () => setInfo(current => merge(current, {offer: false}))};
+        autoRead: () => { if (!readOnce.current) { start('read'); } }};
 }
 
 function currentText(current) {
@@ -117,10 +116,8 @@ export function NacAppView({nac, allowed, reason, busy, onWrite, onRestore, onRe
         {!allowed ? <p className="st-msg st-bad" data-testid="nac-reason">{reason}</p> : null}
         {job && job.state === 'failed' ? <p className="st-msg st-bad" role="alert" data-testid="nac-error">
             {nacVerb(job.action)} failed: {job.error}</p> : null}
-        {nac.info.offer ? <div data-testid="nac-offer">
-            <p className="st-msg na-ok">Written and verified. The NAC uses the new page after a restart.</p>
-            <Buttons list={[['Restart NAC now', onRestart, true, off], ['Later', nac.later]]} />
-        </div> : null}
+        {nac.info.offer ? <p className="st-msg na-ok" data-testid="nac-offer">
+            Written and verified. The NAC uses the new page after a restart: tap Restart NAC.</p> : null}
         {nac.info.restarted ? <p className="st-msg na-ok" data-testid="nac-restarted">
             Restart requested. The NAC screen turns off and comes back in about a minute.</p> : null}
         <div className="st-card">
@@ -142,7 +139,8 @@ export function NacAppView({nac, allowed, reason, busy, onWrite, onRestore, onRe
                 <span className="st-val" data-testid="nac-bytes">{url ? byteLength(url) + '/' + URL_LIMIT + ' bytes' : ''}</span>
             </Row>
         </div>
-        <Buttons list={[['Write to NAC', onWrite, true, off || !url], ['Restore factory page', onRestore, false, off]]} />
+        <Buttons list={[['Write to NAC', onWrite, true, off || !url], ['Restore factory page', onRestore, false, off],
+            ['Restart NAC', onRestart, false, off]]} />
     </div>;
 }
 
