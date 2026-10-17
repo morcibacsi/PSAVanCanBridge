@@ -280,6 +280,51 @@ function browser(endpoint = 'ws://0xc0a86403/a') {
     };
 }
 
+test('NAC ambience themes the app from the Device getters and follows themeSet', async () => {
+    const b = browser();
+    const calls = [];
+    let themeId = 2;
+    const listeners = [];
+    b.w.Device = {
+        GetCarBrand() { calls.push('GetCarBrand'); return 0; },
+        GetHMITheme() { calls.push('GetHMITheme'); return themeId; }
+    };
+    b.w.HMI = {Settings: {
+        addEventListener(name, fn) { listeners.push([name, fn]); },
+        removeEventListener(name, fn) { listeners.splice(listeners.findIndex(entry => entry[1] === fn), 1); }
+    }};
+    const root = () => b.w.document.querySelector('.nac-app');
+    const style = () => root().querySelector('style').textContent;
+    try {
+        await b.start();
+        // Peugeot ambience 2 (red): the blue accent family is gone from the stylesheet.
+        assert.equal(root().getAttribute('data-theme'), 'ap-2');
+        assert.match(style(), /#d31324/);
+        assert.doesNotMatch(style(), /#2f7fc4|#4aa3f0/);
+        assert.deepEqual(calls, ['GetCarBrand', 'GetHMITheme']);
+        await until(() => listeners.length === 1, 'themeSet listener');
+        assert.deepEqual(listeners.map(entry => entry[0]), ['themeSet']);
+        // The driver picks another ambience: the app recolours without a reload.
+        themeId = 9;
+        listeners[0][1](); await tick();
+        assert.equal(root().getAttribute('data-theme'), 'ap-9');
+        assert.match(style(), /#8a7468/);
+        // Replacing the app removes the old listener.
+        await b.click('Reload app'); await b.click('Load latest app');
+        await until(() => listeners.length === 1 && root() && root().getAttribute('data-theme') === 'ap-9', 'reloaded app');
+    } finally { b.close(); }
+});
+
+test('Without the Device bridge the app keeps its default blue theme', async () => {
+    const b = browser();
+    try {
+        await b.start();
+        const root = b.w.document.querySelector('.nac-app');
+        assert.equal(root.getAttribute('data-theme'), 'default');
+        assert.match(root.querySelector('style').textContent, /#2f7fc4/);
+    } finally { b.close(); }
+});
+
 test('Home navigates to Preact pages and resets page state on returning', async () => {
     const b = browser();
     try {
