@@ -24,10 +24,20 @@ JSON escaping is performed at build time. A normal PlatformIO firmware build
 regenerates `gzipped_webpage_data.h`; no filesystem upload is needed for these
 assets. Open `http://192.168.100.1/` in a browser to start the loader.
 
-## NACSocket artifact source
+## NAC app source
 
-Copy NACSocket's `bootloader.js` and built `app/dist/app.js` into
-`data/bootloader.js` and `data/app.js` before building firmware. The prebuild
+The app's source lives in `webapp/` (see `webapp/AGENTS.md`). The firmware embeds
+the committed `data/bootloader.js` and `data/app.js`, so firmware builds need no
+Node. After changing the app, run
+
+```powershell
+python scripts/update_webapp.py
+```
+
+which builds it (`npm ci` on first use, then `npm run build`) and copies
+`webapp/bootloader.js` and `webapp/app/dist/app.js` into `data/`; commit them with the
+app change. `python scripts/update_webapp.py --check` fails when `data/` does not
+match a fresh build. The prebuild
 script picks them up through its normal `data` directory scan, along with
 `data/wsloader.html`. It does not look outside `data` or impose file-size limits.
 The build fails if `app.js`, `bootloader.js` or `wsloader.html` is missing.
@@ -202,9 +212,9 @@ Run host-side transfer and asset generation checks with:
 C:\.platformio\penv\Scripts\python.exe test/websocket_app/run_tests.py
 ```
 
-After a firmware build, check the generated HTML, bootloader, actual NACSocket
-bundle, startup and reload in a simulated browser using NACSocket's installed
-`jsdom` dependency:
+After a firmware build, check the generated HTML, bootloader, actual app
+bundle, startup and reload in a simulated browser using the `jsdom` dependency
+installed in `webapp/`:
 
 ```powershell
 node test/websocket_app/browser_smoke.cjs

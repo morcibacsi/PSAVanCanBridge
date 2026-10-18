@@ -18,6 +18,7 @@ When modifying code, preserve real-time behavior, bus timing, message periodicit
 - `src/Protocol/*/Structs`: packed frame/bitfield layouts for bus messages.
 - `src/Helpers`: shared vehicle state, config, filesystem, time, CRC, web server, diagnostics helpers.
 - `src/lib`: low-level CAN/VAN sender and receiver implementations.
+- `webapp/`: the Preact NAC app served by the firmware; read `webapp/AGENTS.md` before changing it. Its build is embedded from `data/app.js`, updated with `scripts/update_webapp.py`.
 
 ## Core Architecture
 

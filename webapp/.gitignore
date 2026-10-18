@@ -1,4 +1,5 @@
 node_modules/
 .npm-cache/
 app/.test-output/
+app/dist/
 browser-evidence/

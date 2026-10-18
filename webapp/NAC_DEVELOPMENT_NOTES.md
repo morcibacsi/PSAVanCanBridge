@@ -51,7 +51,7 @@ The supplied documentation gives no Wave 3 threshold. Test preservation of exist
 
 ## Vehicle themes and native bridges
 
-The [local API reference](_webportal-nac-reference/README.md) provides a domain index for native methods, events and WebPortal messages. Read the individual entry's contract and firmware/privacy notes, then verify availability in the actual calibration page. It is reference documentation, not an automatically enabled set of app features.
+The [WebPortal API reference](https://github.com/Stellantis/stellantis.github.io/tree/master/_webportal-nac-reference) provides a domain index for native methods, events and WebPortal messages. Read the individual entry's contract and firmware/privacy notes, then verify availability in the actual calibration page. It is reference documentation, not an automatically enabled set of app features.
 
 Theme IDs are brand-dependent. For example, the documentation associates ID `0` with blue for Peugeot, orange for Citroën, gold for DS, and red/grey for Opel/Vauxhall. Do not interpret a numeric theme ID without its brand context or rely on color alone to convey state.
 

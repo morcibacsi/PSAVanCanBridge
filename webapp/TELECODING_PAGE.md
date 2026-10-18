@@ -1,6 +1,6 @@
 # Telecoding definition editor
 
-Open **Telecoding** on Home, then choose an ECU JSON through the **PC file picker**. This adapts the definition-driven editor from `data/telecoding.html` into Preact. The original firmware file is unchanged. File loading is local: nothing is uploaded to the PowerShell server. Zones are read from and written to the ECU through the bridge's diagnostic WebSocket (see **ECU connection**). The server definition catalogue is deferred.
+Open **Telecoding** on Home, then choose an ECU JSON through the **PC file picker**. This adapts the definition-driven editor from the firmware's former `data/telecoding.html` (removed in 6280e8f; `git show 6280e8f^:data/telecoding.html`) into Preact. File loading is local: nothing is uploaded to the PowerShell server. Zones are read from and written to the ECU through the bridge's diagnostic WebSocket (see **ECU connection**). The server definition catalogue is deferred.
 
 For a smoke test, select `app/fixtures/demo-ecu.json`. It is an invented UDS definition with three zones, not a definition for a real vehicle. The fixture is not embedded in the bundle. The full app can be opened using the root `index.html` without a server.
 

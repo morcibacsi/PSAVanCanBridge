@@ -1,14 +1,14 @@
 'use strict';
 
-// Run after a firmware build. Uses NACSocket's installed jsdom without
-// rebuilding or modifying that repository.
+// Run after a firmware build. Uses the jsdom installed in webapp/ (npm ci there)
+// without rebuilding the app.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const {createRequire} = require('node:module');
 const root = path.resolve(__dirname, '../..');
-const source = process.env.NACSOCKET_DIR || path.resolve(root, '../../Web/NACSocket');
+const source = process.env.WEBAPP_DIR || path.resolve(root, 'webapp');
 const {JSDOM} = createRequire(path.join(source, 'package.json'))('jsdom');
 const header = fs.readFileSync(path.join(root, 'src/Helpers/WebServer/gzipped_webpage_data.h'), 'utf8');
 function asset(name) {
@@ -66,6 +66,6 @@ async function main() {
             w.close();
         }
     }
-    console.log('Generated HTML -> bootloader -> NACSocket app startup and reload passed');
+    console.log('Generated HTML -> bootloader -> NAC app startup and reload passed');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -10,7 +10,7 @@ Home, Telecoding, Dashboard, Setup, Multimedia, Car status, Reload app and Diagn
 
 Read [NAC development notes](NAC_DEVELOPMENT_NOTES.md) for browser generations, app viewport sizes, virtual keyboard behavior, firmware differences and vehicle themes before starting device experiments.
 
-The [local JavaScript API reference](_webportal-nac-reference/README.md) indexes native methods, events and WebPortal messages. Check each entry's signature, firmware support and remarks before implementing a device feature.
+The [WebPortal JavaScript API reference](https://github.com/Stellantis/stellantis.github.io/tree/master/_webportal-nac-reference) indexes native methods, events and WebPortal messages. Check each entry's signature, firmware support and remarks before implementing a device feature.
 
 ## Run
 
