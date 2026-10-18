@@ -160,7 +160,7 @@ function fakeFirmware() {
                     if (job.action === 'set') {
                         const host = '0x' + job.ip.split('.').map(n => ('0' + Number(n).toString(16)).slice(-2)).join('');
                         nac.current = {kind: 'bridge', ip: job.ip,
-                            url: "data:text/html,<body onload=new(WebSocket)('ws://" + host + "/').onmessage=function(e){eval(e.data)}>"};
+                            url: "data:text/html,<body onclick=new(WebSocket)('ws://" + host + "').onmessage=function(e){eval(e.data)}>"};
                     }
                     if (job.action === 'restore') { nac.current = {kind: 'factory', url: 'file:///usr/share/brw/local/index.html'}; }
                     job.result = job.action === 'restart' ? {restartRequested: true} : nac.current;
@@ -183,8 +183,9 @@ function fakeFirmware() {
     }
 }
 
-function browser(endpoint = 'ws://0xc0a86403/a') {
-    const dom = new JSDOM('<body></body>', {url: 'http://192.168.100.3/a/', runScripts: 'outside-only'});
+// `page` is start-up page HTML whose inline handlers run (the NAC start-up URL's content).
+function browser(endpoint = 'ws://0xc0a86403/a', page) {
+    const dom = new JSDOM(page || '<body></body>', {url: 'http://192.168.100.3/a/', runScripts: page ? 'dangerously' : 'outside-only'});
     const w = dom.window;
     const sockets = [];
     const reports = [];
@@ -228,6 +229,9 @@ function browser(endpoint = 'ws://0xc0a86403/a') {
                 assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?api=1');
                 socket.api = true;
                 if (socket.onopen) { socket.onopen({}); }
+            } else if (url === endpoint && state.startup) {
+                // Start-up socket: sends the bootloader, as the bridge does.
+                deliver(socket, state.startup, loader);
             } else {
                 assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?resource=app-bundle');
                 deliver(socket, state.resource, JSON.stringify({ok: true, id: 'app-bundle', type: 'js', content: state.source}));
@@ -1089,7 +1093,7 @@ test('Setup clock, VIN and restart actions confirm first and use the bridge comm
 test('NAC start-up URL builder matches the firmware format and validates addresses', () => {
     const m = loadSource('src/setup/nacUrl.js');
     const url = m.startUrl('192.168.100.1');
-    assert.equal(url, "data:text/html,<body onload=new(WebSocket)('ws://0xc0a86401/').onmessage=function(e){eval(e.data)}>");
+    assert.equal(url, "data:text/html,<body onclick=new(WebSocket)('ws://0xc0a86401').onmessage=function(e){eval(e.data)}>");
     assert.equal(m.byteLength(url), 99);
     assert.ok(m.byteLength(url) <= m.URL_LIMIT);
     // Leading zeros keep every host at eight hex digits, so every URL is 99 bytes.
@@ -1102,6 +1106,29 @@ test('NAC start-up URL builder matches the firmware format and validates address
     assert.equal(m.ipError('192.168.1.50'), '');
     assert.equal(m.startUrl('300.1.1.1'), null);
     assert.equal(m.FACTORY_URL, 'file:///usr/share/brw/local/index.html');
+});
+
+test('NAC start-up page loads the bootloader on a tap, tries again on later taps and then leaves taps to the app', async () => {
+    const m = loadSource('src/setup/nacUrl.js');
+    const page = m.startUrl('192.168.100.1').slice('data:text/html,'.length);
+    const b = browser('ws://0xc0a86401', page);
+    try {
+        await tick();
+        assert.equal(b.sockets.length, 0, 'nothing connects before a tap');
+        // Wi-Fi not up yet: the tap's socket fails and the page stays as it is.
+        b.state.startup = 'error';
+        b.w.document.body.click(); await tick();
+        assert.equal(b.sockets.length, 1);
+        assert.equal(b.w.NacBoot, undefined);
+        b.state.startup = 'success';
+        b.w.document.body.click(); await tick();
+        assert.deepEqual(b.sockets.map(socket => socket.url),
+            ['ws://0xc0a86401', 'ws://0xc0a86401', 'ws://0xc0a86401?resource=app-bundle']);
+        b.button('Dashboard');
+        assert.equal(b.w.document.body.onclick, null);
+        b.w.document.body.click(); await tick();
+        assert.equal(b.sockets.length, 3, 'taps in the app open no start-up socket');
+    } finally { b.close(); }
 });
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -1170,7 +1197,7 @@ test('Setup NAC app section follows the saved settings, reads on open, writes, r
         // Address choice and preview.
         const segment = text => s.buttonIn(s.row('nac.address'), text);
         assert.equal(segment('Bridge Wi-Fi').getAttribute('aria-pressed'), 'true');
-        assert.match(b.text('nac-preview'), /'ws:\/\/0xc0a86401\/'/);
+        assert.match(b.text('nac-preview'), /'ws:\/\/0xc0a86401'/);
         assert.equal(b.text('nac-bytes'), '99/100 bytes');
         await s.press(segment('Home network'));
         assert.match(s.row('nac.address').textContent, /192\.168\.1\.50.*fixed address in the router/);

@@ -1,6 +1,8 @@
-// NAC start-up URL (zone 0110, URL_PSA) as the bridge firmware writes it: a data: page whose
-// WebSocket loads the app from the bridge's hexadecimal IPv4 host. Keep it byte for byte equal
-// to the firmware's builder; the preview shows exactly this text.
+// NAC start-up URL (zone 0110, URL_PSA) as the bridge firmware writes it: a data: page that opens
+// a WebSocket to the bridge's hexadecimal IPv4 host on every tap and evaluates the bootloader it
+// sends. Tap-to-load leaves no white screen when Wi-Fi was not up yet (a tap simply tries again);
+// automatic retry does not fit in 100 bytes. The bootloader clears the tap handler. Keep it byte
+// for byte equal to the firmware's builder; the preview shows exactly this text.
 export const URL_LIMIT = 100;
 export const FACTORY_URL = 'file:///usr/share/brw/local/index.html';
 export const DEFAULT_AP_IP = '192.168.100.1';
@@ -28,7 +30,7 @@ export function hexHost(ip) {
 }
 export function startUrl(ip) {
     const host = hexHost(ip);
-    return host ? 'data:text/html,<body onload=new(WebSocket)(\'ws://' + host + '/\').onmessage=function(e){eval(e.data)}>' : null;
+    return host ? 'data:text/html,<body onclick=new(WebSocket)(\'ws://' + host + '\').onmessage=function(e){eval(e.data)}>' : null;
 }
 // UTF-8 byte count (the URL is ASCII, so this equals its length).
 export function byteLength(text) {

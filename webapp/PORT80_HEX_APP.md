@@ -22,6 +22,8 @@ Use this exact 100-byte ASCII value without padding or percent-encoding:
 data:text/html,<body onload=new(WebSocket)('ws://0xc0a86403/a').onmessage=function(e){eval(e.data)}>
 ```
 
+This PC value loads on page start, so a NAC that opens Connected Apps before its Wi-Fi is up stays on a white page until restarted. The bridge firmware's URL (see [SETUP_PAGE.md](SETUP_PAGE.md#nac-app)) connects on every tap instead; that form needs the root path and would be 101 bytes with `/a`. The bootloader clears the tap handler, so it works with both.
+
 The initial socket receives `bootloader.js` and closes. The bootloader fetches one Preact ES5 bundle through another short-lived WebSocket. The app uses no XHR or external browser assets.
 
 The bootloader takes its endpoint from the startup WebSocket's `url`, so its code contains no fixed host, port or path. The direct `eval(e.data)` inside the regular `function(e)` handler preserves that socket as `this`; keep this handler structure. Bundle reloads and report uploads reuse the same endpoint. The calibration URL above remains unchanged for the documented PC address. For another server, change the startup WebSocket address and matching listener prefix together; respect the device's calibration URL length limit.

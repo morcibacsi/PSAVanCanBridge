@@ -7,6 +7,8 @@
         throw new Error('Run the bootloader from the startup WebSocket message handler.');
     }
     endpoint = endpoint.replace(/[?#].*$/, '');
+    // The start-up page connects on every tap; once loaded, taps belong to the app.
+    if (document.body) { document.body.onclick = null; }
     var previous = window.NacBoot;
     var active;
     var pending;
