@@ -73,7 +73,8 @@ no transfer work runs in the protocol tasks or allocates a 64 KiB RAM buffer.
 ## App API (`/?api=1`)
 
 The Setup and Dashboard pages send device commands over WebSocket because the NAC
-browser cannot use XHR. Each command opens its own socket at `/?api=1`, sends one
+browser cannot use XHR (the firmware update, which only phones and computers can
+run, posts the image to the HTTP route `POST /api/update` instead). Each command opens its own socket at `/?api=1`, sends one
 JSON text message `{"method", "path", "data"}` (up to 16 KiB) and receives one
 reply, `{"ok": true, "data": ...}` or `{"ok": false, "error": "..."}`, followed
 by a normal close. `AppApiWebSocket` looks the command up in the `ApiCommandGroup`s

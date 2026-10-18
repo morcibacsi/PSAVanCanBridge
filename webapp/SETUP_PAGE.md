@@ -37,7 +37,7 @@ Changed rows get a blue edge. Invalid values show their message in red in place 
 | Wi-Fi | Station SSID and password | |
 | NAC app | Current NAC start-up URL, address, URL preview (saved radio type NAC only) | Read, write to NAC, restore factory page, restart NAC |
 | Other settings | Any setting the firmware reports that has no section yet | |
-| Device | Firmware version | Reload, restart, firmware update (not yet available), backup & restore |
+| Device | Firmware version | Reload, restart, firmware update (phones and computers, not the NAC), backup & restore |
 
 Visibility follows `updateConditionalSections()` in the firmware page. Hidden settings keep their values and are still saved. `SUPPORTED_*_PROTOCOLS`, `MILEAGE_AT_CMB_TRIP_RESET` and `DATETIME` are kept but never edited.
 
@@ -57,17 +57,19 @@ The page talks to a *bridge* object: `request(method, path, data, done) → canc
 |---|---|---|---|
 | Read configuration | `GET config.json` | – | configuration object |
 | Save configuration | `POST config` | full configuration | – |
-| Read clock/version | `GET time` | – | `year, month, day, hour, minute, second, firmware_version` |
+| Read clock/version | `GET time` | – | `year, month, day, hour, minute, second, firmware_version, chip` (e.g. `ESP32-C6`) |
 | Set clock | `POST time` | `year, month, day, hour, minute, second` | – |
 | Restart | `GET reboot` | – | – |
 | Read VIN from radio | `GET getVin` | `{radioType}` (query parameter in HTTP) | – |
-| Firmware update | `POST /api/update` | raw binary | not wired yet |
+| Firmware update | `POST /api/update` over HTTP (XHR), not WebSocket | raw `.bin` body | text; the bridge restarts after 200 |
 | Start NAC app job | `POST nacUrl` | `{action: 'read'\|'set'\|'restore'\|'restart', ip?}` | – (starts the job and answers at once) |
 | NAC app job status | `GET nacUrl` | – | `{state, action, step, steps, error?, result?, apIp, staIp?}` |
 
 The page never retries automatically: reboot, VIN reads and NAC jobs have side effects.
 
 ### WebSocket transport
+
+**Firmware update** is the exception: the firmware accepts the image only as a raw HTTP body, so `app/src/setup/firmwareUpdate.js` posts the chosen `.bin` with XMLHttpRequest to `http(s)://<bridge host>/api/update`, the host of the app's WebSocket endpoint. Before uploading it checks the image header: the magic byte (0xE9) and the chip the image was built for (bytes 12-13) against the `chip` the bridge reports in `GET time`, so a wrong file is refused at once with, for example, "This firmware is for ESP32, but this bridge is ESP32-C6." It shows upload progress and reports the bridge's own refusal text. It is disabled with a reason on the NAC (`window.Device` present), in the demo preview and in browsers without XHR or FileReader. The bridge checks the header too; it reads the rest of a refused upload before answering 400, so the browser receives the message instead of a reset connection.
 
 The NAC has no working XHR, so the commands travel over WebSocket. `app/src/setup/socketBridge.js` (`createSocketBridge(endpoint)`, supplied as `platform.bridge`) opens one short-lived socket per command at the app's own endpoint plus `?api=1` (for example `ws://<bridge>/a?api=1`), sends one text message and waits for one reply (15 s timeout), after which the server closes the socket:
 

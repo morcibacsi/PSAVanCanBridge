@@ -78,6 +78,8 @@ export default css([
     ['.st-changed', 'box-shadow:inset 4px 0 0 #4aa3f0;'],
     ['.st-tap', 'cursor:pointer;'],
     ['.st-val', 'font-size:15px;color:#cfe0ee;'],
+    // The firmware file input is opened by its Update button.
+    ['.st-file', 'display:none;'],
     // Native reading states (Value): missing values are muted, failures amber.
     ['.st .v-unavailable,.st .v-empty,.st .v-unread', 'color:#6f8294;'],
     ['.st .v-invalid,.st .v-error', 'color:#f2c46b;'],

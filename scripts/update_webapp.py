@@ -9,7 +9,6 @@ updated data/ files together with the app sources. Requires Node.js and npm.
 """
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
@@ -45,7 +44,8 @@ def main():
             if not embedded.exists() or normalized(built) != normalized(embedded):
                 stale.append(embedded.relative_to(root).as_posix())
         else:
-            shutil.copyfile(built, embedded)
+            # LF line endings, so the embedded bytes do not depend on the checkout.
+            embedded.write_bytes(normalized(built))
             print("Copied {} -> {}".format(built.relative_to(root).as_posix(), embedded.relative_to(root).as_posix()))
 
     if stale:

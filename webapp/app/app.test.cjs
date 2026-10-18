@@ -122,7 +122,7 @@ function fakeFirmware() {
     function clock() {
         const d = new Date(Date.now() + offset);
         return {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: d.getHours(),
-            minute: d.getMinutes(), second: d.getSeconds(), firmware_version: 'test'};
+            minute: d.getMinutes(), second: d.getSeconds(), firmware_version: 'test', chip: 'ESP32-C6'};
     }
     return firmware;
     function handle(request) {
@@ -1086,7 +1086,86 @@ test('Setup clock, VIN and restart actions confirm first and use the bridge comm
         await s.press(s.buttonIn(s.q('.st-main'), 'Restart'));
         await s.idle();
         assert.match(s.status(), /Restart requested/);
+        // A phone or computer browser can update the firmware.
+        assert.equal(s.buttonIn(s.row('@update'), 'Update').disabled, false);
+        assert.match(s.row('@update').textContent, /Upload the firmware \.bin/);
+    } finally { b.close(); }
+});
+
+test('Firmware update posts the chosen image to the bridge over HTTP and reports progress', async () => {
+    const b = browser('ws://0xc0a86401/');
+    const s = setup(b);
+    const requests = [];
+    b.w.XMLHttpRequest = function () { this.upload = {}; requests.push(this); };
+    b.w.XMLHttpRequest.prototype.open = function (method, url) { this.method = method; this.url = url; };
+    b.w.XMLHttpRequest.prototype.send = function (body) { this.body = body; };
+    b.w.XMLHttpRequest.prototype.abort = function () { this.aborted = true; };
+    try {
+        await s.start();
+        await s.open('Device');
+        const input = s.row('@update').querySelector('input[type="file"]');
+        let opened = 0;
+        input.click = () => { opened += 1; };
+        await s.press(s.buttonIn(s.row('@update'), 'Update'));
+        assert.equal(opened, 1);
+        const choose = async bytes => {
+            const image = new b.w.File([new b.w.Uint8Array(bytes)], 'firmware.bin');
+            Object.defineProperty(input, 'files', {value: [image], configurable: true});
+            input.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
+            return image;
+        };
+        // ESP32 image header: magic, then the chip ID in bytes 12-13.
+        const header = chip => [0xE9, 0x05, 0x02, 0x20, 0, 0, 0, 0, 0xEE, 0, 0, 0, chip, 0, 0, 0, 1, 2, 3];
+        assert.match(s.row('@firmware').textContent, /Chip: ESP32-C6/);
+        // Not an ESP32 image, or one for another chip: refused without a request.
+        await choose([0x7B, 0x22, 0x6F]);
+        assert.match(s.q('.st-main .st-msg').textContent, /firmware\.bin \(1 KB\)/);
+        await s.press(s.buttonIn(s.q('.st-main'), 'Update'));
+        await until(() => /Firmware update failed/.test(s.status()), 'image check');
+        assert.match(s.status(), /This file is not a firmware image\./);
+        await choose(header(0));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Update'));
+        await until(() => /for ESP32,/.test(s.status()), 'chip check');
+        assert.match(s.status(), /Firmware update failed: This firmware is for ESP32, but this bridge is ESP32-C6\./);
+        assert.equal(requests.length, 0);
+
+        const image = await choose(header(13));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Update'));
+        await until(() => requests.length === 1, 'upload request');
+        const xhr = requests[0];
+        assert.equal(xhr.method, 'POST');
+        assert.equal(xhr.url, 'http://0xc0a86401/api/update');
+        assert.equal(xhr.body, image);
         assert.equal(s.buttonIn(s.row('@update'), 'Update').disabled, true);
+        xhr.upload.onprogress({lengthComputable: true, loaded: 1, total: 4}); await tick();
+        assert.match(s.status(), /Uploading firmware 25%/);
+        xhr.upload.onprogress({lengthComputable: true, loaded: 4, total: 4}); await tick();
+        assert.match(s.status(), /Installing firmware/);
+        // The bridge's own refusal is shown as it is.
+        xhr.status = 400; xhr.responseText = 'This firmware is for ESP32-C3, but this bridge is ESP32-C6.';
+        xhr.onload(); await tick();
+        assert.match(s.status(), /Firmware update failed: This firmware is for ESP32-C3, but this bridge is ESP32-C6\./);
+
+        await choose(header(13));
+        await s.press(s.buttonIn(s.q('.st-main'), 'Update'));
+        await until(() => requests.length === 2, 'second upload');
+        requests[1].status = 200; requests[1].responseText = 'Update successful, rebooting...';
+        requests[1].onload(); await tick();
+        assert.match(s.status(), /Firmware installed\. The bridge restarts/);
+        // Firmware update is the only HTTP request; the rest stays on WebSocket.
+        assert.ok(b.sockets.every(socket => /^ws:/.test(socket.url)));
+    } finally { b.close(); }
+});
+
+test('On the NAC the firmware update stays unavailable', async () => {
+    const b = browser();
+    const s = setup(b);
+    b.w.Device = {};
+    try {
+        await s.start();
+        await s.open('Device');
+        assert.equal(s.buttonIn(s.row('@update'), 'Update').disabled, true);
+        assert.match(s.row('@update').textContent, /the NAC cannot upload files/);
     } finally { b.close(); }
 });
 

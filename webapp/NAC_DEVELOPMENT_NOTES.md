@@ -59,7 +59,7 @@ The documentation names `Device.GetHMITheme()` as the theme lookup API. Its ment
 
 ## Transport and a repeatable experiment
 
-XHR is unavailable in this project's NAC environment. This is a project observation, not a claim about every WebPortal deployment. All browser network traffic here goes through short-lived WebSockets. Keep Preact, styles and assets inside the single bundle; do not add external script tags, fetch/XHR or HTTP-loaded chunks.
+XHR is unavailable in this project's NAC environment. This is a project observation, not a claim about every WebPortal deployment. All browser network traffic here goes through short-lived WebSockets; only the firmware update, which runs on phones and computers but not on the NAC, uses XHR. Keep Preact, styles and assets inside the single bundle; do not add external script tags, fetch/XHR or HTTP-loaded chunks.
 
 For a useful development cycle:
 

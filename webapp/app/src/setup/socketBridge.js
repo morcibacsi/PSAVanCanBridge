@@ -14,6 +14,8 @@ export function createSocketBridge(endpoint, options) {
     const timeout = settings.timeout || REQUEST_TIMEOUT;
     return {
         demo: false,
+        // The firmware update posts to the same host over HTTP (see firmwareUpdate.js).
+        endpoint,
         request(method, path, data, done) {
             let socket = null;
             let finished = false;

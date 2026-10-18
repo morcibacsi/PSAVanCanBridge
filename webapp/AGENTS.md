@@ -37,7 +37,7 @@ Target `Qt5WebKit.so.5.5.0`. Use strict-mode ES5, `var`, semicolons, single quot
 
 Read `NAC_DEVELOPMENT_NOTES.md` when changing layout, text input or device-facing behavior. Check the documented app viewports (800 × 363, 1280 × 582, 1280 × 620), account for virtual keyboard event interruptions and firmware-dependent input behavior, and distinguish documentation-based expectations from device observations.
 
-XHR does not work on NAC. Every browser network request must use WebSocket. Do not add fetch/XHR, CDNs, external scripts/styles/fonts/images, dynamic imports, HTTP code splitting or HMR. Embed CSS/assets in the bundle. Development-PC package installation is separate from device traffic.
+XHR does not work on NAC. Every browser network request must use WebSocket. The one exception is the firmware update in Setup (`app/src/setup/firmwareUpdate.js`): from a phone or computer that opened the bridge's page it posts the image to `POST /api/update` with XMLHttpRequest, since the firmware takes it only as a raw HTTP body. It is disabled on the NAC (`window.Device` present), which can neither pick files nor use XHR. `app/check-bundle.cjs` allows only that module's two `XMLHttpRequest` uses. Do not add other fetch/XHR, CDNs, external scripts/styles/fonts/images, dynamic imports, HTTP code splitting or HMR. Embed CSS/assets in the bundle. Development-PC package installation is separate from device traffic.
 
 The user-authorized local testing exception is `carstate.html`, which uses a relative script tag for the adjacent bundle and calls `NacApplication.mountCarStatus(container)`. It needs no server or WebSocket and does not change the NAC calibration loading path.
 

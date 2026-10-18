@@ -62,6 +62,6 @@ Reports use `?report=1` with `{kind, text, files}`. **Saved on PC** appears only
 
 ## Checks
 
-`npm.cmd test` checks navigation, native-call restrictions, report ACKs/retries, cleanup, reload failures/recovery and startup retry. Tests simulate missing Promise/Map/Set/Symbol/rAF support and forbid XHR/fetch. `check-server.ps1` checks actual HTTP.sys/WebSocket transfers, resource rejection and synthetic report saving without changing URL reservations.
+`npm.cmd test` checks navigation, native-call restrictions, report ACKs/retries, cleanup, reload failures/recovery and startup retry. Tests simulate missing Promise/Map/Set/Symbol/rAF support and forbid XHR/fetch, except the firmware update upload. `check-server.ps1` checks actual HTTP.sys/WebSocket transfers, resource rejection and synthetic report saving without changing URL reservations.
 
 NAC checks remain necessary: startup, Home/back navigation, layout, diagnostics, saved reports, reload and failure/timeout recovery. ES5 parsing and PC tests cannot establish Qt5WebKit compatibility.

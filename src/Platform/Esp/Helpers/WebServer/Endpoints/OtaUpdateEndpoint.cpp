@@ -1,9 +1,18 @@
 #include "OtaUpdateEndpoint.hpp"
 #include "Platform/Esp/Helpers/WebServer/HttpUtils.hpp"
+#include "Helpers/FirmwareImage.hpp"
 #include "esp_ota_ops.h"
 #include "esp_image_format.h"
 #include <cstdio>
 #include <cstdlib>
+
+#if CONFIG_IDF_TARGET_ESP32C6
+static_assert(FirmwareImage::RUNNING_CHIP_ID == ESP_CHIP_ID_ESP32C6, "Chip ID mismatch");
+#elif CONFIG_IDF_TARGET_ESP32
+static_assert(FirmwareImage::RUNNING_CHIP_ID == ESP_CHIP_ID_ESP32, "Chip ID mismatch");
+#elif CONFIG_IDF_TARGET_ESP32C3
+static_assert(FirmwareImage::RUNNING_CHIP_ID == ESP_CHIP_ID_ESP32C3, "Chip ID mismatch");
+#endif
 
 #ifndef MIN
 # define MIN(a,b) ((a) < (b) ? (a) : (b))
@@ -55,24 +64,40 @@ esp_err_t OtaUpdateEndpoint::PostUpdate(httpd_req_t *req)
 
         if (is_first_chunk)
         {
-            uint16_t expected_chip_id;
-            #if CONFIG_IDF_TARGET_ESP32C6
-                expected_chip_id = ESP_CHIP_ID_ESP32C6;
-            #elif CONFIG_IDF_TARGET_ESP32
-                expected_chip_id = ESP_CHIP_ID_ESP32;
-            #elif CONFIG_IDF_TARGET_ESP32C3
-                expected_chip_id = ESP_CHIP_ID_ESP32C3;
-            #endif
-
             esp_image_header_t *header = (esp_image_header_t *)buf;
+            char problem[96] = {};
 
-            if (header->magic != ESP_IMAGE_HEADER_MAGIC || header->chip_id != expected_chip_id)
+            if (recv_len < (int)sizeof(esp_image_header_t) || header->magic != FirmwareImage::MAGIC)
             {
-                printf("Validation failed! Magic: %02X, Chip ID: %d\n", header->magic, header->chip_id);
-                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid firmware architecture");
+                snprintf(problem, sizeof(problem), "This file is not a firmware image.");
+            }
+            else if (header->chip_id != FirmwareImage::RUNNING_CHIP_ID)
+            {
+                snprintf(problem, sizeof(problem), "This firmware is for %s, but this bridge is %s.",
+                    FirmwareImage::ChipName(header->chip_id), FirmwareImage::ChipName(FirmwareImage::RUNNING_CHIP_ID));
+            }
+
+            if (problem[0] != '\0')
+            {
+                printf("Firmware update refused: %s\n", problem);
+                // Read the rest of the upload before answering: a browser that is
+                // still sending reports a reset connection instead of the reply.
+                remaining -= recv_len;
+                while (remaining > 0)
+                {
+                    const int skipped = httpd_req_recv(req, buf, MIN(remaining, 1024));
+                    if (skipped <= 0)
+                    {
+                        free(buf);
+                        if (skipped == HTTPD_SOCK_ERR_TIMEOUT)
+                            httpd_resp_send_408(req);
+                        return ESP_FAIL;
+                    }
+                    remaining -= skipped;
+                }
                 free(buf);
-                // We return ESP_OK here to tell the server the handler is done,
-                // but the 400 error was already sent.
+                httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, problem);
+                // The handler is done; the 400 reply was sent.
                 return ESP_OK;
             }
 

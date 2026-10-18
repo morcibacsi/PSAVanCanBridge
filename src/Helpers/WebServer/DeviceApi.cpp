@@ -1,4 +1,5 @@
 #include "DeviceApi.hpp"
+#include "Helpers/FirmwareImage.hpp"
 
 #include <cstdio>
 
@@ -28,6 +29,8 @@ cJSON* DeviceApi::GetTime() const
     cJSON_AddNumberToObject(json, "month", _carState->Month);
     cJSON_AddNumberToObject(json, "year", _carState->Year);
     cJSON_AddStringToObject(json, "firmware_version", _carState->Version);
+    // The app checks a firmware image against this before uploading it.
+    cJSON_AddStringToObject(json, "chip", FirmwareImage::ChipName(FirmwareImage::RUNNING_CHIP_ID));
     return json;
 }
 
