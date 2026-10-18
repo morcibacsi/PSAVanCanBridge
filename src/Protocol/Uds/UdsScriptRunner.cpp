@@ -84,7 +84,7 @@ void UdsScriptRunner::BeginStep(uint64_t now)
     if (_closing)
     {
         _request[0] = 0x10;
-        _request[1] = 0x01;
+        _request[1] = _script.closeSession;
         Send(2, now);
         return;
     }
@@ -122,6 +122,12 @@ void UdsScriptRunner::BeginStep(uint64_t now)
             _request[1] = static_cast<uint8_t>(step.a >> 8);
             _request[2] = static_cast<uint8_t>(step.a);
             Send(3, now);
+            break;
+
+        case UdsOp::ReadLocalId:
+            _request[0] = 0x21;
+            _request[1] = static_cast<uint8_t>(step.a);
+            Send(2, now);
             break;
 
         case UdsOp::Patch:
@@ -165,7 +171,7 @@ void UdsScriptRunner::BeginStep(uint64_t now)
 
         case UdsOp::Close:
             _request[0] = 0x10;
-            _request[1] = 0x01;
+            _request[1] = _script.closeSession;
             Send(2, now);
             break;
     }
@@ -265,22 +271,29 @@ void UdsScriptRunner::HandleReply(const uint8_t* reply, size_t length, uint64_t 
             return;
 
         case UdsOp::ReadZone:
+        case UdsOp::ReadLocalId:
         case UdsOp::VerifyZone:
         {
-            if (length < 3 || reply[1] != zoneHigh || reply[2] != zoneLow)
+            // 62 <id high> <id low> data, or 61 <local id> data.
+            const size_t idLength = step.op == UdsOp::ReadLocalId ? 1 : 2;
+            const bool idMatches = step.op == UdsOp::ReadLocalId
+                ? length >= 2 && reply[1] == zoneLow
+                : length >= 3 && reply[1] == zoneHigh && reply[2] == zoneLow;
+            if (!idMatches)
             {
                 FailWithReply("unexpected reply", reply, length);
                 return;
             }
-            const size_t dataLength = length - 3;
-            if (step.op == UdsOp::ReadZone)
+            const uint8_t* data = reply + 1 + idLength;
+            const size_t dataLength = length - 1 - idLength;
+            if (step.op != UdsOp::VerifyZone)
             {
                 if ((step.b != 0 && dataLength != step.b) || dataLength > sizeof(_zone))
                 {
                     Fail("Read: zone has %u bytes, expected %u", static_cast<unsigned>(dataLength), static_cast<unsigned>(step.b));
                     return;
                 }
-                memcpy(_zone, reply + 3, dataLength);
+                memcpy(_zone, data, dataLength);
                 _zoneLength = dataLength;
                 Advance();
                 return;
@@ -292,7 +305,7 @@ void UdsScriptRunner::HandleReply(const uint8_t* reply, size_t length, uint64_t 
             }
             for (size_t i = 0; i < dataLength; i++)
             {
-                if (reply[3 + i] != _zone[i])
+                if (data[i] != _zone[i])
                 {
                     Fail("Verify: mismatch at byte %u", static_cast<unsigned>(i));
                     return;
@@ -375,6 +388,7 @@ const char* UdsScriptRunner::StepName() const
         case UdsOp::Session: return "Session";
         case UdsOp::Unlock: return _subStep == 0 ? "Unlock seed" : "Unlock key";
         case UdsOp::ReadZone: return "Read";
+        case UdsOp::ReadLocalId: return "Read";
         case UdsOp::Patch: return "Patch";
         case UdsOp::WriteZone: return "Write";
         case UdsOp::VerifyZone: return "Verify";

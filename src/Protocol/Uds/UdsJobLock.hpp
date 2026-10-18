@@ -2,8 +2,9 @@
 
 #include <atomic>
 
-// One diagnostic job owns the UDS channel at a time. While it is held, the
-// job receives the channel's frames and PsaDiagLib stays quiet.
+// One diagnostic job (NAC URL, head unit VIN read) owns the UDS channel at a
+// time. While it is held, the job receives the channel's frames and
+// PsaDiagLib stays quiet.
 class UdsJobLock
 {
   public:

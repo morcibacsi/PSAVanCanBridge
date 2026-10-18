@@ -34,7 +34,6 @@
 
 #include "Protocol/AEE2010/AEE2010ComfortBus.hpp"
 
-#include "Protocol/Diagnostics/DiagnosticsContainer.hpp"
 #include "Protocol/WebSocketSerial.hpp"
 
 #include "RgbLed.hpp"
@@ -48,6 +47,7 @@
 #include "Helpers/WebServer/WebServer.hpp"
 #include "Helpers/PSADiag/PsaDiagLib.h"
 #include "Helpers/NacUrl/NacUrlJob.hpp"
+#include "Helpers/HeadUnitVin/HeadUnitVinJob.hpp"
 #include "Protocol/Uds/UdsChannel.hpp"
 #include "Helpers/FuelRefillTracker.hpp"
 #include "Application/BridgeRuntime.hpp"
@@ -63,12 +63,12 @@ ITransportLayer* destinationTransportLayer = nullptr;
 
 IProtocolHandler* sourceProtocolHandler = nullptr;
 IProtocolHandler* destinationProtocolHandler = nullptr;
-IProtocolHandler* diagnosticsContainer = nullptr;
 
 PsaDiagLib* psaDiagLib = nullptr;
 UdsChannel* udsChannel = nullptr;
 UdsJobLock udsJobLock;
 NacUrlJob* nacUrlJob = nullptr;
+HeadUnitVinJob* headUnitVinJob = nullptr;
 EspDelayProvider isoTpDelayProvider;
 
 CarState* carState = nullptr;
@@ -128,9 +128,9 @@ void SendImmediateSignalToDestination(ImmediateSignal signal) {
     {
         destinationProtocolHandler->ProcessImmediateSignal(signal);
     }
-    if (diagnosticsContainer != nullptr)
+    if (signal == ImmediateSignal::StartVinRead && headUnitVinJob != nullptr)
     {
-        diagnosticsContainer->ProcessImmediateSignal(signal);
+        headUnitVinJob->Start(carState->RADIO_TYPE);
     }
 }
 
@@ -203,6 +203,7 @@ void ReadDestinationFunction(void * parameter)
         const bool received = bridgeRuntime->ProcessDestinationOnce();
         // The diagnostic jobs run on this task, which also passes them the frames.
         nacUrlJob->Process(millis());
+        headUnitVinJob->Process(millis());
         if (received)
         {
             taskYIELD();
@@ -258,6 +259,15 @@ bool RuntimeDestinationClaimHook(void*, uint64_t currentTime, const BusMessage& 
 bool IsUdsJobRunning(void*)
 {
     return udsJobLock.IsBusy();
+}
+
+void HandleHeadUnitVinFeedback(FeedbackSignal signal)
+{
+    if (signal == FeedbackSignal::VinReadComplete && carState->SAVE_CONFIG)
+    {
+        configFile->Write();
+        carState->SAVE_CONFIG = false;
+    }
 }
 
 void RuntimeSourceMessageHook(void*, const BusMessage& message)
@@ -471,15 +481,10 @@ extern "C" void app_main(void)
 
     udsChannel = new UdsChannel(destinationTransportLayer, isoTpDelayProvider);
     nacUrlJob = new NacUrlJob(*udsChannel, udsJobLock);
+    headUnitVinJob = new HeadUnitVinJob(*udsChannel, udsJobLock, carState, HandleHeadUnitVinFeedback);
     psaDiagLib->SetBusBusyCheck(IsUdsJobRunning, nullptr);
     webServer->SetNacUrlJob(nacUrlJob);
 
-    diagnosticsContainer = new DiagnosticsContainer(
-        carState,
-        destinationTransportLayer,
-        configFile,
-        isoTpDelayProvider
-    );
     crcStore = new CrcStore(crcStoreItems, automaticallyStoreNewIds);
 
     BridgeRuntime::Hooks runtimeHooks{};
@@ -492,7 +497,7 @@ extern "C" void app_main(void)
         &applicationClock,
         sourceProtocolHandler,
         destinationProtocolHandler,
-        diagnosticsContainer,
+        nullptr,
         runtimeHooks);
     if (!bridgeRuntime->Initialize())
     {

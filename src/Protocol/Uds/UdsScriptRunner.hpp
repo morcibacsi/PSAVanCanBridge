@@ -11,12 +11,13 @@ enum class UdsOp : uint8_t
     Session,      // a = diagnostic session (10 a)
     Unlock,       // a = security level (27 a, then 27 a+1) with the script's unlock key
     ReadZone,     // a = zone id (22), b = exact data length or 0 for any
+    ReadLocalId,  // a = KWP local identifier (21), b = exact data length or 0 for any
     Patch,        // a = offset, b = length, c = pad byte: copies the job parameter into the zone
     WriteZone,    // a = zone id (2E) with the zone buffer
     VerifyZone,   // a = zone id: reads it back and compares it with the zone buffer
     Traceability, // writes the traceability zone 2901
     Reset,        // a = reset type (11 a); no or late reply counts as success
-    Close         // 10 01
+    Close         // 10 <script close session>
 };
 
 struct UdsStep
@@ -32,10 +33,11 @@ struct UdsScript
     const UdsStep* steps;
     uint8_t stepCount;
     uint16_t unlockKey;
+    uint8_t closeSession = 0x01; // 10 01 (UDS default session); 10 81 for KWP
 };
 
 // Interprets a step table on an IUdsChannel. A failing step stops the script;
-// an opened session is still closed (10 01). There are no retries.
+// an opened session is still closed. There are no retries.
 class UdsScriptRunner
 {
   public:

@@ -74,7 +74,7 @@ commands side by side:
 |---|---|
 | `GET config.json`, `POST config` | `DeviceApiEndpoints` → `DeviceApi::GetConfig`, `SaveConfig` |
 | `GET time`, `POST time` | `DeviceApiEndpoints` → `DeviceApi::GetTime`, `SetTime` |
-| `GET getVin` (`data.radioType` 0-9) | `DeviceApiEndpoints` → `DeviceApi::RequestVinRead` |
+| `GET getVin` (`data.radioType` 0-9) | `DeviceApiEndpoints` → `DeviceApi::RequestVinRead` → `HeadUnitVinJob`; see below |
 | `GET reboot` | `DeviceApiEndpoints`; restart after the reply |
 | `GET carstate.json` | `CarStateEndpoints` → `CarStateJson::Create` (values above 2^53 as strings) |
 | `GET fuel_tracker.json` | `FuelTrackerEndpoints`; stored history, or `data: null` when none exists |
@@ -153,14 +153,41 @@ Zone 0110 holds `URL_ACCUEIL` (bytes 0-99), `URL_PSA` (100-199) and `URL_PROXI`
 `file:///usr/share/brw/local/index.html`. A failing step stops the script
 without retries; once a session was requested, `10 01` is still sent.
 
-While a job runs, its replies on 0x664 go only to the job, and `PsaDiagLib`
-answers `/ws` commands with an error line and sends no keep-alives. A job does
-not start while a `/ws` client is connected.
+Only one diagnostic job (a NAC URL job or the head unit VIN read below) runs
+at a time; they share one `UdsChannel` and a `UdsJobLock`. While a job runs, the
+frames of its reply id go only to the job, and `PsaDiagLib` answers `/ws`
+commands with an error line and sends no keep-alives. A job does not start
+while a `/ws` client is connected. The VIN read refuses a busy channel; a NAC
+URL job then answers `Another NAC job is running.`
 
 Run the host tests with:
 
 ```powershell
 C:\.platformio\penv\Scripts\python.exe test/nac_url/run_tests.py
+```
+
+### Head unit VIN read (`getVin`)
+
+`GET getVin` with `data.radioType` saves `RADIO_TYPE` and starts
+`HeadUnitVinJob` on the same UDS channel (the destination CAN bus). The reply
+does not wait for the result: on success the job copies the 17 VIN bytes into
+`VIN_FOR_HEADUNIT`, sets `SAVE_CONFIG` and raises `VinReadComplete`, which
+writes the configuration; the page then reloads the configuration. A refused or
+failed read is only logged on the serial console.
+
+| `radioType` | Head unit | Steps |
+|---|---|---|
+| 1 | RD4/RD43 | 0x760/0x660, KWP: `10 C0`, `21 CC` (17 VIN bytes), `10 81` |
+| 2, 3 | RD45, RD45 (AEE2010) | 0x760/0x660, KWP: `10 C0`, `21 B0` (17 VIN bytes), `10 81` |
+| 5 | NAC | 0x764/0x664, UDS: `10 03`, `22 F190` (17 VIN bytes), `10 01` |
+| 0, 4 (RTx), others | | no VIN read |
+
+The reply must repeat the identifier (`61 CC`, `61 B0`, `62 F190`) and carry
+exactly 17 bytes. A failing step stops the read; the session is still closed.
+Host tests:
+
+```powershell
+C:\.platformio\penv\Scripts\python.exe test/headunit_vin_read/run_tests.py
 ```
 
 Frames on bootloader and bundle sockets are still rejected and never reach
