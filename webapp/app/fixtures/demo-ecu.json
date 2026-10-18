@@ -1,0 +1,31 @@
+{
+    "name": "Demo ECU - offline UI test only",
+    "protocol": "uds",
+    "tx_id": "700",
+    "rx_id": "708",
+    "keys": {"Demo placeholder": "0000"},
+    "tabs": {"comfort": "Comfort", "identity": "Identity"},
+    "zones": {
+        "2100": {
+            "name": "Demonstration options",
+            "tab": "comfort",
+            "params": [
+                {"name": "Active-high option", "byte": 0, "mask": "00000001", "available_logic": "active_high", "form_type": "checkbox"},
+                {"name": "Active-low option", "byte": 0, "mask": "00000010", "available_logic": "active_low", "form_type": "checkbox"},
+                {"name": "Display mode", "byte": 0, "mask": "00001100", "form_type": "combobox", "params": [
+                    {"name": "Mode A", "mask": "00000000"}, {"name": "Mode B", "mask": "00000100"},
+                    {"name": "Mode C", "mask": "00001000"}
+                ]},
+                {"name": "Short ASCII label", "byte": 1, "byte_range": 3, "type": "string_ascii", "form_type": "string"},
+                {"name": "Two raw bytes", "byte": 4, "byte_range": 2, "form_type": "string"},
+                {"name": "Eight-byte variant only", "byte": 7, "mask": "00000001", "available_logic": "active_high", "zoneLength": [8], "form_type": "checkbox"}
+            ]
+        },
+        "2200": {
+            "name": "Object-style zone",
+            "tab": "identity",
+            "label": {"name": "Two-character identifier", "byte": 0, "byte_range": 2, "type": "string_ascii", "form_type": "string"}
+        },
+        "2300": {"name": "Single-field zone", "tab": "identity", "byte": 0, "byte_range": 2, "form_type": "string"}
+    }
+}

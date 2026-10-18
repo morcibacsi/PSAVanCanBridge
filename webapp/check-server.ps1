@@ -1,0 +1,100 @@
+# PC-only transport checks; no URL reservation changes are made.
+param([int]$Port = 18765, [string]$HostName = 'localhost')
+
+$ErrorActionPreference = 'Stop'
+$prefix = "http://${HostName}:$Port/a/"
+$reportPath = Join-Path ([IO.Path]::GetTempPath()) ('nac-app-check-' + [Guid]::NewGuid().ToString('N'))
+$job = Start-Job -ScriptBlock {
+    param($Script, $Prefix, $Reports)
+    & $Script -Prefix $Prefix -ReportDirectory $Reports
+} -ArgumentList (Join-Path $PSScriptRoot 'http-sys-websocket-app-server.ps1'), $prefix, $reportPath
+
+function Invoke-CheckTransfer {
+    param([string]$Query, [string]$Report)
+    $socket = [Net.WebSockets.ClientWebSocket]::new()
+    $timeout = [Threading.CancellationTokenSource]::new(10000)
+    $stream = [IO.MemoryStream]::new()
+    try {
+        $socket.ConnectAsync([Uri]("ws://${HostName}:$Port/a" + $Query), $timeout.Token).GetAwaiter().GetResult() | Out-Null
+        if ($Report) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($Report)
+            $socket.SendAsync([ArraySegment[byte]]::new($bytes),
+                [Net.WebSockets.WebSocketMessageType]::Text, $true, $timeout.Token).GetAwaiter().GetResult() | Out-Null
+        }
+        $buffer = [byte[]]::new(1024)
+        do {
+            $received = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $timeout.Token).GetAwaiter().GetResult()
+            if ($received.MessageType -ne [Net.WebSockets.WebSocketMessageType]::Text) {
+                throw 'Expected text response.'
+            }
+            $stream.Write($buffer, 0, $received.Count)
+        } while (-not $received.EndOfMessage)
+        $text = [Text.Encoding]::UTF8.GetString($stream.ToArray())
+        $socket.CloseAsync([Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
+            'Check complete', $timeout.Token).GetAwaiter().GetResult() | Out-Null
+        return $text
+    } finally {
+        $stream.Dispose()
+        $timeout.Dispose()
+        $socket.Dispose()
+    }
+}
+
+try {
+    $ready = $false
+    for ($attempt = 0; $attempt -lt 50; $attempt += 1) {
+        if ($job.State -in @('Failed', 'Completed')) {
+            Receive-Job $job
+            throw 'Check server could not start. The local HTTP.sys prefix may require elevation.'
+        }
+        try {
+            $page = Invoke-WebRequest -Uri $prefix -UseBasicParsing -TimeoutSec 1
+            if ($page.Content -match 'Connecting to the application') { $ready = $true; break }
+        } catch { Start-Sleep -Milliseconds 100 }
+    }
+    if (-not $ready) { throw 'Check server did not become ready.' }
+    $source = Invoke-CheckTransfer
+    if ($source -cne [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'bootloader.js'))) {
+        throw 'Bootloader response differs from the source file.'
+    }
+    $reply = Invoke-CheckTransfer -Query '?resource=app-bundle' | ConvertFrom-Json
+    if ($reply.ok -ne $true -or $reply.id -cne 'app-bundle' -or $reply.type -cne 'js' -or
+        $reply.content -cne [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'app/dist/app.js'))) {
+        throw 'App bundle response differs from the build output.'
+    }
+    foreach ($id in @('missing', '../AGENTS.md', 'APP-BUNDLE', 'app/dist/app.js', '')) {
+        $reply = Invoke-CheckTransfer -Query ('?resource=' + [Uri]::EscapeDataString($id)) | ConvertFrom-Json
+        if ($reply.ok -ne $false) { throw "Invalid resource was accepted: $id" }
+    }
+    # App API: reads answered from data/api and the PC clock; writes and unknown paths refused.
+    $config = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"config.json","data":null}' | ConvertFrom-Json
+    if ($config.ok -ne $true -or $null -eq $config.data.SOURCE_PROTOCOL) { throw 'Setup GET config.json failed.' }
+    $time = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"time","data":null}' | ConvertFrom-Json
+    if ($time.ok -ne $true -or $time.data.year -ne (Get-Date).Year) { throw 'Setup GET time failed.' }
+    $car = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"carstate.json","data":null}' | ConvertFrom-Json
+    if ($car.ok -ne $true -or $null -eq $car.data.Odometer) { throw 'Dashboard GET carstate.json failed.' }
+    $fuel = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"fuel_tracker.json","data":null}' | ConvertFrom-Json
+    if ($fuel.ok -ne $true -or $null -eq $fuel.data.checkpoint) { throw 'Dashboard GET fuel_tracker.json failed.' }
+    foreach ($write in @('{"method":"POST","path":"config","data":{}}', '{"method":"GET","path":"reboot","data":null}',
+        '{"method":"DELETE","path":"fuel_tracker.json","data":null}', '{"method":"GET","path":"../AGENTS.md","data":null}',
+        '{"method":"POST","path":"nacUrl","data":{"action":"read"}}', '{"method":"GET","path":"nacUrl","data":null}')) {
+        $refused = Invoke-CheckTransfer -Query '?api=1' -Report $write | ConvertFrom-Json
+        if ($refused.ok -ne $false) { throw "PC test server accepted a write: $write" }
+    }
+    $report = @{kind = 'bridge-inspection'; text = 'Synthetic PC check; no native bridges called.'} | ConvertTo-Json -Compress
+    $ack = Invoke-CheckTransfer -Query '?report=1' -Report $report | ConvertFrom-Json
+    if ($ack.ok -ne $true -or -not (Test-Path -LiteralPath (Join-Path $reportPath 'latest.txt'))) {
+        throw 'Report acknowledgement or latest.txt missing.'
+    }
+    Write-Output 'Server checks passed: HTTP smoke page, bootloader, fixed app bundle, invalid IDs, read-only app API (Setup and Dashboard), report acknowledgement and latest.txt.'
+} finally {
+    Stop-Job $job
+    $log = Receive-Job $job -ErrorAction Continue
+    Remove-Job $job
+    if ($log -match 'REPORT SAVED') { Write-Output 'REPORT SAVED confirmed in server log.' }
+    # Only known synthetic report files in this unique temporary directory are removed.
+    if (Test-Path -LiteralPath $reportPath) {
+        Get-ChildItem -LiteralPath $reportPath -File | Remove-Item -Force
+        Remove-Item -LiteralPath $reportPath
+    }
+}

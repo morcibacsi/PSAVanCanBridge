@@ -1,0 +1,51 @@
+# Port-80 loader with hexadecimal host
+
+The hexadecimal host (`0xc0a86403`, also `192.168.100.3`) and calibration loader are confirmed to work on NAC. Verify the Home, Car status, Reload app and Diagnostics pages on the device after changes.
+
+## Start the listener
+
+Set the PC address to `192.168.100.3`. From this repository directory, run in an administrator PowerShell window:
+
+```powershell
+.\http-sys-websocket-app-server.ps1 -Prefix http://0xc0a86403:80/a/
+```
+
+The listener also registers `http://192.168.100.3:80/a/` because PC browsers normalize the hexadecimal address. The console prints `PC ALIAS`. Open `http://192.168.100.3/a/` for a PC smoke check. Setup and Dashboard in that app read `config.json`, `carstate.json` and `fuel_tracker.json` from `data/api/` (change with `-ApiDirectory`) and the PC clock; the PC server refuses saving, fuel-history deletion and other device commands. `/a` also reaches the `/a/` listener.
+
+For non-elevated serving, an administrator can use `-Action Reserve` separately for hexadecimal and dotted prefixes. `-Action RemoveReservation` removes only its explicit prefix. Stop the listener with Ctrl+C.
+
+## Calibration URL
+
+Use this exact 100-byte ASCII value without padding or percent-encoding:
+
+```text
+data:text/html,<body onload=new(WebSocket)('ws://0xc0a86403/a').onmessage=function(e){eval(e.data)}>
+```
+
+This PC value loads on page start, so a NAC that opens Connected Apps before its Wi-Fi is up stays on a white page until restarted. The bridge firmware's URL (see [SETUP_PAGE.md](SETUP_PAGE.md#nac-app)) connects on every tap instead; that form needs the root path and would be 101 bytes with `/a`. The bootloader clears the tap handler, so it works with both.
+
+The initial socket receives `bootloader.js` and closes. The bootloader fetches one Preact ES5 bundle through another short-lived WebSocket. The app uses no XHR or external browser assets.
+
+The bootloader takes its endpoint from the startup WebSocket's `url`, so its code contains no fixed host, port or path. The direct `eval(e.data)` inside the regular `function(e)` handler preserves that socket as `this`; keep this handler structure. Bundle reloads and report uploads reuse the same endpoint. The calibration URL above remains unchanged for the documented PC address. For another server, change the startup WebSocket address and matching listener prefix together; respect the device's calibration URL length limit.
+
+Returning to Connected Apps retains the current page. Bootloader edits require a fresh browser-page start, which can be achieved by restarting the unit. **Reload app → Load latest app** downloads the rebuilt app bundle without recalibration or server restart.
+
+Reload renders the replacement before removing the current app, returning to Home on success. Connection errors, early disconnects, a 15-second timeout and ordinary script/mount failures preserve the current app with **Retry reload**. Keep the PC at the configured address with the server running.
+
+## Diagnostics
+
+For a read-only API example, open **Reload app → Car status** and tap **Refresh status**. It displays fuel/battery level and range, mileage, VIN and display distance unit when their APIs are exposed. These readings remain on the device and are not included in PC reports. Missing, failed or invalid readings are labelled explicitly. Range and mileage are always shown in km, as specified by their API contracts.
+
+**Reload app → Diagnostics** opens Diagnostics. The back button returns to Reload app and cancels pending page reports. Actions:
+
+- **Inspect** enumerates the selected bridge; selecting another bridge also inspects it.
+- **Device info** reads only `GetCarBrand`, `GetHardwareRelease`, `GetSoftwareRelease`.
+- **Send bridges** saves all member inventories, browser details and those getters.
+- **Capabilities** saves API availability and syntax-parser checks without executing probes.
+- **Export JS** saves accessible bridge/helper wrapper sources without execution. Factory files are unavailable and no XHR reads are attempted.
+
+Each action sends a snapshot through `?report=1`. Look for **Saved on PC** and server `REPORT SAVED`. Read `browser-evidence\live-reports\latest.txt` inside this repository; timestamped TXT/JSON copies remain alongside it. Wrapper text appears in a timestamped `*-sources` directory as `navigation-wrappers.txt`.
+
+**Retry report** resends the captured payload. A lost acknowledgement followed by retry can produce duplicates. Use a trusted local network and review device reports before sharing.
+
+See [the app guide](README.md) for development and PC checks. Verify startup, navigation, layout, reports and reload recovery on NAC.

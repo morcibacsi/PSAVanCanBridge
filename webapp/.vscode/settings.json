@@ -1,0 +1,10 @@
+{
+    "editor.detectIndentation": false,
+    "editor.renderWhitespace": "all",
+    "files.trimTrailingWhitespace": true,
+    "files.encoding": "utf8",
+    "files.exclude": {
+        "**/node_modules": true,
+        "**/.npm-cache": true
+    }
+}
