@@ -133,9 +133,9 @@ void WifiManager::StartApMode()
     ESP_ERROR_CHECK(esp_netif_dhcps_stop(netif));
     // Configure the static IP settings
     esp_netif_ip_info_t ip_info;
-    ip_info.ip.addr = esp_ip4addr_aton("192.168.100.1");
+    ip_info.ip.addr = esp_ip4addr_aton(AP_IP_ADDRESS);
     ip_info.netmask.addr = esp_ip4addr_aton("255.255.255.0");
-    ip_info.gw.addr = esp_ip4addr_aton("192.168.100.1");
+    ip_info.gw.addr = esp_ip4addr_aton(AP_IP_ADDRESS);
 
     // Set the IP information to the network interface
     ESP_ERROR_CHECK(esp_netif_set_ip_info(netif, &ip_info));

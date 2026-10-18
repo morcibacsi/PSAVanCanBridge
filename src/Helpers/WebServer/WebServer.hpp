@@ -10,6 +10,7 @@
 #include "Platform/Esp/Helpers/WebServer/Endpoints/DeviceApiEndpoints.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/DiagWebSocketEndpoint.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/FuelTrackerEndpoints.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/NacUrlEndpoints.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/OtaUpdateEndpoint.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/StaticPageEndpoints.hpp"
 #include "../CarState.hpp"
@@ -26,13 +27,15 @@ class WebServer {
     DeviceApiEndpoints _deviceApiEndpoints;
     CarStateEndpoints _carStateEndpoints;
     FuelTrackerEndpoints _fuelTrackerEndpoints;
+    NacUrlEndpoints _nacUrlEndpoints;
 
     // Features that also answer the app WebSocket API (/?api=1).
-    ApiCommandGroup* const _apiCommandGroups[3] =
+    ApiCommandGroup* const _apiCommandGroups[4] =
     {
         &_deviceApiEndpoints,
         &_carStateEndpoints,
-        &_fuelTrackerEndpoints
+        &_fuelTrackerEndpoints,
+        &_nacUrlEndpoints
     };
 
     DiagWebSocketEndpoint _diagWebSocket;
@@ -74,6 +77,7 @@ class WebServer {
         _deviceApiEndpoints(deviceApi),
         _carStateEndpoints(carState),
         _fuelTrackerEndpoints(fuelRefillTracker),
+        _nacUrlEndpoints(carState),
         _diagWebSocket(carState, webSocketSerial),
         _appWebSocket(_apiCommandGroups, sizeof(_apiCommandGroups) / sizeof(_apiCommandGroups[0]))
     {
@@ -84,5 +88,6 @@ class WebServer {
     void StopWebServer();
     httpd_handle_t GetServerHandle();
     void SetPsaDiagLib(PsaDiagLib* psaDiag);
+    void SetNacUrlJob(NacUrlJob* job) { _nacUrlEndpoints.SetNacUrlJob(job); }
     void Process();
 };

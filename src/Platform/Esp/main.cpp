@@ -47,6 +47,8 @@
 #include "Helpers/CpuConfig.h"
 #include "Helpers/WebServer/WebServer.hpp"
 #include "Helpers/PSADiag/PsaDiagLib.h"
+#include "Helpers/NacUrl/NacUrlJob.hpp"
+#include "Protocol/Uds/UdsChannel.hpp"
 #include "Helpers/FuelRefillTracker.hpp"
 #include "Application/BridgeRuntime.hpp"
 #include "Platform/Esp/EspDelayProvider.hpp"
@@ -64,6 +66,9 @@ IProtocolHandler* destinationProtocolHandler = nullptr;
 IProtocolHandler* diagnosticsContainer = nullptr;
 
 PsaDiagLib* psaDiagLib = nullptr;
+UdsChannel* udsChannel = nullptr;
+UdsJobLock udsJobLock;
+NacUrlJob* nacUrlJob = nullptr;
 EspDelayProvider isoTpDelayProvider;
 
 CarState* carState = nullptr;
@@ -195,7 +200,10 @@ void ReadDestinationFunction(void * parameter)
 {
     do
     {
-        if (bridgeRuntime->ProcessDestinationOnce())
+        const bool received = bridgeRuntime->ProcessDestinationOnce();
+        // The diagnostic jobs run on this task, which also passes them the frames.
+        nacUrlJob->Process(millis());
+        if (received)
         {
             taskYIELD();
         }
@@ -239,6 +247,17 @@ void RuntimeDiagnosticHook(void*, uint64_t currentTime, const BusMessage& messag
         message.dataLength,
         const_cast<uint8_t*>(message.data));
     psaDiagLib->Loop(currentTime);
+}
+
+// While a diagnostic job runs, its replies go only to the job.
+bool RuntimeDestinationClaimHook(void*, uint64_t currentTime, const BusMessage& message)
+{
+    return udsJobLock.IsBusy() && udsChannel->Receive(currentTime, message);
+}
+
+bool IsUdsJobRunning(void*)
+{
+    return udsJobLock.IsBusy();
 }
 
 void RuntimeSourceMessageHook(void*, const BusMessage& message)
@@ -450,6 +469,11 @@ extern "C" void app_main(void)
     psaDiagLib = new PsaDiagLib(destinationTransportLayer, webSocketSerial, isoTpDelayProvider);
     webServer->SetPsaDiagLib(psaDiagLib);
 
+    udsChannel = new UdsChannel(destinationTransportLayer, isoTpDelayProvider);
+    nacUrlJob = new NacUrlJob(*udsChannel, udsJobLock);
+    psaDiagLib->SetBusBusyCheck(IsUdsJobRunning, nullptr);
+    webServer->SetNacUrlJob(nacUrlJob);
+
     diagnosticsContainer = new DiagnosticsContainer(
         carState,
         destinationTransportLayer,
@@ -462,6 +486,7 @@ extern "C" void app_main(void)
     runtimeHooks.periodic = RuntimePeriodicHook;
     runtimeHooks.diagnostic = RuntimeDiagnosticHook;
     runtimeHooks.sourceMessage = RuntimeSourceMessageHook;
+    runtimeHooks.destinationClaim = RuntimeDestinationClaimHook;
     bridgeRuntime = new BridgeRuntime(
         carState,
         &applicationClock,

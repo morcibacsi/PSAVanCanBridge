@@ -85,6 +85,10 @@ bool BridgeRuntime::ProcessDestinationOnce()
     {
         return true;
     }
+    if (_hooks.destinationClaim != nullptr && _hooks.destinationClaim(_hooks.context, _clock->NowMs(), message))
+    {
+        return true;
+    }
     if (_source->CanAcceptMessage(message))
     {
         _source->HandleForwardedMessage(message);

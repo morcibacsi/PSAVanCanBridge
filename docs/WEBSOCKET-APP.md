@@ -79,6 +79,89 @@ commands side by side:
 | `GET carstate.json` | `CarStateEndpoints` → `CarStateJson::Create` (values above 2^53 as strings) |
 | `GET fuel_tracker.json` | `FuelTrackerEndpoints`; stored history, or `data: null` when none exists |
 | `DELETE fuel_tracker.json` | `FuelTrackerEndpoints`; `data.deleted` false when there was nothing to delete |
+| `POST nacUrl`, `GET nacUrl` | `NacUrlEndpoints` → `NacUrlJob`; see below |
+
+### NAC start page (`nacUrl`)
+
+These commands telecode `URL_PSA` in NAC zone 0110 so the NAC opens the app at
+boot, restore the factory page, read the current value, or restart the NAC. The
+diagnostic work runs in the firmware as a UDS job on the destination CAN bus
+(NAC request id 0x764, reply id 0x664); the command only starts it and replies
+at once. Poll `GET nacUrl` until `state` is `done` or `failed`.
+
+`POST nacUrl` with `data`:
+
+```json
+{"action": "read"}
+{"action": "set", "ip": "192.168.100.1"}
+{"action": "restore"}
+{"action": "restart"}
+```
+
+The reply is `{"ok": true}` when the job started, otherwise `{"ok": false, "error": ...}`
+with one of:
+
+| Error | Reason |
+|---|---|
+| `Unknown action.` | `action` is missing or not one of the four |
+| `Invalid IP address.` | `set` without a dotted IPv4 `ip` (each part 0-255, no leading zeros) |
+| `The destination protocol must be AEE2010.` | the saved destination protocol is not AEE2010 |
+| `A diagnostic client is connected.` | a `/ws` diagnostic client is connected |
+| `Another NAC job is running.` | a job has not finished yet |
+
+`GET nacUrl` returns the last job (no `data` is needed):
+
+```json
+{"ok": true, "data": {"state": "idle", "apIp": "192.168.100.1"}}
+{"ok": true, "data": {"state": "running", "action": "set", "step": 3, "steps": 9, "apIp": "192.168.100.1", "staIp": "192.168.1.50"}}
+{"ok": true, "data": {"state": "done", "action": "read", "result": {"kind": "bridge", "ip": "192.168.100.1", "url": "data:text/html,<body onclick=new(WebSocket)('ws://0xc0a86401').onmessage=function(e){eval(e.data)}>"}, "apIp": "192.168.100.1"}}
+{"ok": true, "data": {"state": "done", "action": "restore", "result": {"kind": "factory", "url": "file:///usr/share/brw/local/index.html"}, "apIp": "192.168.100.1"}}
+{"ok": true, "data": {"state": "done", "action": "restart", "result": {"restartRequested": true}, "apIp": "192.168.100.1"}}
+{"ok": true, "data": {"state": "failed", "action": "set", "error": "Write refused: 7F2E33", "apIp": "192.168.100.1"}}
+```
+
+- `state`: `idle` (no job since boot), `running`, `done` or `failed`.
+- `action`: the last job's action; absent while `idle`.
+- `step`, `steps`: only while `running`; the 1-based step of the script
+  (read 4, set and restore 9, restart 3 steps).
+- `error`: only when `failed`; a short reason with the failing reply in hex,
+  for example `Write refused: 7F2E33`, `Session: no reply` or
+  `Read: zone has 250 bytes, expected 300`.
+- `result`: only when `done`. After `read`, `set` and `restore` it describes
+  `URL_PSA` as read (after `set`/`restore`, as read back): `kind` is `bridge`
+  (the page built for `set`, with the decoded `ip`), `factory` or `other`;
+  `url` is the value without its trailing spaces, at most 100 characters,
+  non-printable bytes shown as `?`. After `restart` it is `{"restartRequested": true}`.
+- `apIp`: always; the bridge's access point address, 192.168.100.1.
+- `staIp`: only when the bridge is connected to a network as a station.
+
+The scripts (`src/Helpers/NacUrl/NacUrl.cpp`) are step tables run by
+`UdsScriptRunner` on `UdsChannel` (ISO-TP, one request in flight, 2 s per
+request, `7F xx 78` extends the wait to 5 s, tester present every 2 s while a
+session is open):
+
+| Action | Steps |
+|---|---|
+| `read` | `10 03`, `22 0110` (300 bytes), `10 01` |
+| `set`, `restore` | `10 03`, unlock level 03 (`27 03`, `27 04` + key for 0xD91C), `22 0110` (exactly 300 bytes), replace bytes 100-199, `2E 0110` + 300 bytes, read back and compare, `2E 2901 FD000000010101`, `10 01` |
+| `restart` | `10 03`, `11 03`; no reply or a late reply counts as success, since the NAC may reboot first |
+
+Zone 0110 holds `URL_ACCUEIL` (bytes 0-99), `URL_PSA` (100-199) and `URL_PROXI`
+(200-299), ASCII padded with spaces; only `URL_PSA` changes. `set` writes
+`data:text/html,<body onclick=new(WebSocket)('ws://0x<8 lowercase hex digits of the IP>').onmessage=function(e){eval(e.data)}>`
+(99 characters plus one space); `restore` writes
+`file:///usr/share/brw/local/index.html`. A failing step stops the script
+without retries; once a session was requested, `10 01` is still sent.
+
+While a job runs, its replies on 0x664 go only to the job, and `PsaDiagLib`
+answers `/ws` commands with an error line and sends no keep-alives. A job does
+not start while a `/ws` client is connected.
+
+Run the host tests with:
+
+```powershell
+C:\.platformio\penv\Scripts\python.exe test/nac_url/run_tests.py
+```
 
 Frames on bootloader and bundle sockets are still rejected and never reach
 `PsaDiagLib`. The HTTP `/api/*` routes are unchanged.

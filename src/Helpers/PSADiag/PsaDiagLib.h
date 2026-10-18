@@ -24,6 +24,8 @@ class PsaDiagLib : public IsoTpFrame
     constexpr static uint32_t KEEP_ALIVE_INTERVAL = 2000;
     ITransportLayer* _canSender;
     ISerial* _serial;
+    bool (*_isBusBusy)(void* context) = nullptr;
+    void* _busBusyContext = nullptr;
 
     uint8_t LIN;
     bool dump = true;
@@ -80,6 +82,14 @@ class PsaDiagLib : public IsoTpFrame
         _canSender = canSender;
         _serial = serial;
     };
+    // While the check returns true another job owns the diagnostic bus:
+    // commands are refused and no keep-alives are sent.
+    void SetBusBusyCheck(bool (*isBusBusy)(void* context), void* context)
+    {
+        _isBusBusy = isBusBusy;
+        _busBusyContext = context;
+    }
+    bool IsBusBusy() const { return _isBusBusy != nullptr && _isBusBusy(_busBusyContext); }
     void ParseCommand(unsigned long currentTime, uint8_t data[], size_t length);
     bool Loop(unsigned long currentTime);
     void ProcessIncomingMessage(unsigned long currentTime, uint16_t canId, uint8_t canMessageLength, uint8_t data[]);

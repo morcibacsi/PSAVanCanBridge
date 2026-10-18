@@ -1,4 +1,5 @@
 #include "Helpers/PSADiag/PsaDiagLib.h"
+#include "Helpers/PSADiag/PsaSeedKey.hpp"
 #include <string>
 #include <cstring>
 
@@ -61,28 +62,9 @@ void encodeHex3(uint16_t id, char* out)
     }
 }
 
-int16_t transform(uint8_t data_msb, uint8_t data_lsb, uint8_t sec[])
-{
-	int16_t data = (data_msb << 8) | data_lsb;
-	int32_t result = ((data % sec[0]) * sec[2]) - ((data / sec[0]) * sec[1]);
-	if (result < 0)
-		result += (sec[0] * sec[2]) + sec[1];
-	return result;
-}
-
-uint32_t compute_response(uint16_t pin, uint32_t chg)
-{
-    uint8_t sec_1[3] = {0xB2, 0x3F, 0xAA};
-    uint8_t sec_2[3] = {0xB1, 0x02, 0xAB};
-
-    long res_msb = transform((pin >> 8), (pin & 0xFF), sec_1) | transform(((chg >> 24) & 0xFF), (chg & 0xFF), sec_2);
-    long res_lsb = transform(((chg >> 16) & 0xFF), ((chg >> 8) & 0xFF), sec_1) | transform((res_msb >> 8), (res_msb & 0xFF), sec_2);
-    return (res_msb << 16) | res_lsb;
-}
-
 void PsaDiagLib::ParseCommand(unsigned long currentTime, uint8_t data[], size_t length)
 {
-    if (data == nullptr || length == 0 || length > 2 * MAX_MSGBUF)
+    if (data == nullptr || length == 0 || length > 2 * MAX_MSGBUF || IsBusBusy())
     {
         PrintError();
         return;
@@ -522,6 +504,7 @@ void PsaDiagLib::SendFrames(unsigned long currentTime, uint8_t data[], size_t le
 bool PsaDiagLib::Loop(unsigned long currentTime)
 {
     if (
+        !IsBusBusy() &&
         swUnlock == false &&
         currentTime - lastKeepAliveSent >= KEEP_ALIVE_INTERVAL &&
         currentTime - lastCMDSent >= KEEP_ALIVE_INTERVAL &&

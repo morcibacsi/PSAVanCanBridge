@@ -13,6 +13,9 @@
 class WifiManager
 {
   public:
+    // The bridge's own address while it runs the access point.
+    static constexpr const char* AP_IP_ADDRESS = "192.168.100.1";
+
     explicit WifiManager(CarState* carState) : _carState(carState) {}
 
     // Connects to the saved network, or starts the access point when there are

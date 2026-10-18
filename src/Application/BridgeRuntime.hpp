@@ -10,6 +10,8 @@ public:
     using PeriodicHook = void (*)(void* context, uint64_t currentTime);
     using DiagnosticHook = void (*)(void* context, uint64_t currentTime, const BusMessage& message);
     using MessageHook = void (*)(void* context, const BusMessage& message);
+    // Returns true when it takes the message away from all other handlers.
+    using ClaimHook = bool (*)(void* context, uint64_t currentTime, const BusMessage& message);
 
     struct Hooks
     {
@@ -17,6 +19,7 @@ public:
         PeriodicHook periodic = nullptr;
         DiagnosticHook diagnostic = nullptr;
         MessageHook sourceMessage = nullptr;
+        ClaimHook destinationClaim = nullptr;
     };
 
 private:
