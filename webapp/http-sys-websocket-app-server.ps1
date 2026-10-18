@@ -1,7 +1,9 @@
 param(
     [ValidateSet('Serve', 'Reserve', 'RemoveReservation')]
     [string]$Action = 'Serve',
-    [string]$Prefix = 'http://0xc0a86403:80/a/',
+    # Every address of the PC by default; give a host (for example
+    # http://0xc0a80105:80/a/) to serve only that address.
+    [string]$Prefix = 'http://+:80/a/',
     [string]$AppScript = (Join-Path $PSScriptRoot 'bootloader.js'),
     [string]$ReportDirectory = (Join-Path $PSScriptRoot 'browser-evidence\live-reports'),
     # Files answered to the app API reads (PC testing; read-only): config.json,
@@ -215,13 +217,43 @@ function Receive-NacReport {
     }
 }
 
+$prefixMatch = [regex]::Match($Prefix, '^http://([^/:]+)(?::(\d+))?(/.*)$')
+if (-not $prefixMatch.Success) {
+    throw 'Prefix must look like http://host:port/path/.'
+}
+$prefixHost = $prefixMatch.Groups[1].Value
+$prefixPort = if ($prefixMatch.Groups[2].Success) { [int]$prefixMatch.Groups[2].Value } else { 80 }
+$prefixPath = $prefixMatch.Groups[3].Value
+
+# The value to telecode into the NAC for one PC address: the NAC connects to the
+# hexadecimal IPv4 host, and the bootloader takes its endpoint from that socket.
+function Get-CalibrationUrl {
+    param([Net.IPAddress]$Address)
+    $hex = ($Address.GetAddressBytes() | ForEach-Object { $_.ToString('x2') }) -join ''
+    $port = if ($prefixPort -ne 80) { ":$prefixPort" } else { '' }
+    return "data:text/html,<body onload=new(WebSocket)('ws://0x$hex$port$($prefixPath.TrimEnd('/'))').onmessage=function(e){eval(e.data)}>"
+}
+
+# The PC's IPv4 addresses on interfaces that are up.
+function Get-PcAddresses {
+    [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
+        Where-Object { $_.OperationalStatus -eq 'Up' -and
+                       $_.NetworkInterfaceType -ne [Net.NetworkInformation.NetworkInterfaceType]::Loopback } |
+        ForEach-Object { $_.GetIPProperties().UnicastAddresses } |
+        Where-Object { $_.Address.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork } |
+        ForEach-Object { $_.Address }
+}
+
 $listener = [System.Net.HttpListener]::new()
 $listener.Prefixes.Add($Prefix)
-# PC browsers normalize this hexadecimal IPv4 host before sending Host.
-# Keep the original prefix for the NAC and register its dotted form too.
+# PC browsers normalize a hexadecimal IPv4 host before sending Host. Keep the
+# original prefix for the NAC and register its dotted form too. A wildcard
+# prefix (+ or *) already answers every host name.
 $pcPrefix = $null
-if ($Prefix -imatch '^http://0xc0a86403(?=[:/])') {
-    $pcPrefix = $Prefix -ireplace '^http://0xc0a86403', 'http://192.168.100.3'
+if ($prefixHost -imatch '^0x([0-9a-f]{8})$') {
+    $hex = $Matches[1]
+    $dotted = (0..3 | ForEach-Object { [Convert]::ToInt32($hex.Substring($_ * 2, 2), 16) }) -join '.'
+    $pcPrefix = $Prefix.Substring(0, 7) + $dotted + $Prefix.Substring(7 + $prefixHost.Length)
     $listener.Prefixes.Add($pcPrefix)
 }
 try {
@@ -237,6 +269,27 @@ try {
     Write-Host "LISTENING $Prefix (WebSocket application; Ctrl+C to stop)"
     if ($pcPrefix) {
         Write-Host "PC ALIAS $pcPrefix (normalized browser host)"
+    }
+    $addresses = @()
+    if ($prefixHost -in @('+', '*')) {
+        $addresses = @(Get-PcAddresses)
+        Write-Host "PC PAGE http://localhost:$prefixPort$prefixPath"
+    } elseif ($pcPrefix) {
+        $addresses = @([Net.IPAddress]::Parse(($pcPrefix -split '[/:]')[3]))
+    } else {
+        $parsed = $null
+        if ([Net.IPAddress]::TryParse($prefixHost, [ref]$parsed) -and
+            $parsed.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork) {
+            $addresses = @($parsed)
+        }
+    }
+    foreach ($address in $addresses) {
+        $calibration = Get-CalibrationUrl $address
+        Write-Host "PC ADDRESS $address -> NAC URL ($($calibration.Length) bytes, telecode it when the NAC is on this network):"
+        Write-Host "  $calibration"
+        if ($calibration.Length -gt 100) {
+            Write-Host '  Longer than the 100-byte URL_PSA field: use port 80 and a shorter path.'
+        }
     }
     while ($listener.IsListening) {
         $pending = $listener.GetContextAsync()

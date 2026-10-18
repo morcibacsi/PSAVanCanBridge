@@ -1,22 +1,22 @@
 # Port-80 loader with hexadecimal host
 
-The hexadecimal host (`0xc0a86403`, also `192.168.100.3`) and calibration loader are confirmed to work on NAC. Verify the Home, Car status, Reload app and Diagnostics pages on the device after changes.
+The hexadecimal host (confirmed with `0xc0a86403`, that is `192.168.100.3`) and calibration loader work on NAC. Verify the Home, Car status, Reload app and Diagnostics pages on the device after changes.
 
 ## Start the listener
 
-Set the PC address to `192.168.100.3`. From this repository directory, run in an administrator PowerShell window:
+Connect the PC to a network the NAC can reach. From this directory, run in an administrator PowerShell window (or `run_webapp.bat` from the repository root):
 
 ```powershell
-.\http-sys-websocket-app-server.ps1 -Prefix http://0xc0a86403:80/a/
+.\http-sys-websocket-app-server.ps1
 ```
 
-The listener also registers `http://192.168.100.3:80/a/` because PC browsers normalize the hexadecimal address. The console prints `PC ALIAS`. Open `http://192.168.100.3/a/` for a PC smoke check. Setup and Dashboard in that app read `config.json`, `carstate.json` and `fuel_tracker.json` from `data/api/` (change with `-ApiDirectory`) and the PC clock; the PC server refuses saving, fuel-history deletion and other device commands. `/a` also reaches the `/a/` listener.
+The default prefix `http://+:80/a/` answers on every address of the PC. The console prints `PC ADDRESS` with the calibration URL for each IPv4 address, and `PC PAGE http://localhost/a/` for a PC smoke check. To serve one address only, pass its hexadecimal host, for example `-Prefix http://0xc0a86403:80/a/`; the listener then also registers the dotted `http://192.168.100.3:80/a/` because PC browsers normalize the hexadecimal address, and prints `PC ALIAS`. Setup and Dashboard in that app read `config.json`, `carstate.json` and `fuel_tracker.json` from `data/api/` (change with `-ApiDirectory`) and the PC clock; the PC server refuses saving, fuel-history deletion and other device commands. `/a` also reaches the `/a/` listener.
 
-For non-elevated serving, an administrator can use `-Action Reserve` separately for hexadecimal and dotted prefixes. `-Action RemoveReservation` removes only its explicit prefix. Stop the listener with Ctrl+C.
+For non-elevated serving, an administrator can reserve the prefix once with `-Action Reserve -Prefix http://+:80/a/` (or separately for a hexadecimal prefix and its dotted alias). `-Action RemoveReservation` removes only its explicit prefix. Stop the listener with Ctrl+C.
 
 ## Calibration URL
 
-Use this exact 100-byte ASCII value without padding or percent-encoding:
+Telecode the value the server prints for the PC address the NAC reaches, without padding or percent-encoding. It is always 100 ASCII bytes on port 80 with `/a`; for `192.168.100.3`:
 
 ```text
 data:text/html,<body onload=new(WebSocket)('ws://0xc0a86403/a').onmessage=function(e){eval(e.data)}>

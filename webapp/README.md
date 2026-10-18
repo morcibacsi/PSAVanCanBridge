@@ -14,13 +14,13 @@ The [WebPortal JavaScript API reference](https://github.com/Stellantis/stellanti
 
 ## Run
 
-The built app is included. Set the PC address to `192.168.100.3` and start the listener in an elevated PowerShell window from this directory:
+From the repository root, `run_webapp.bat` builds the app and starts the listener, then opens `http://localhost/a/`. Manually: run `npm.cmd ci` and `npm.cmd run build`, then start the listener in an elevated PowerShell window from this directory:
 
 ```powershell
-.\http-sys-websocket-app-server.ps1 -Prefix http://0xc0a86403:80/a/
+.\http-sys-websocket-app-server.ps1
 ```
 
-Open `http://192.168.100.3/a/` on the PC. Follow [device setup](PORT80_HEX_APP.md) for the exact calibration URL. **Reload app → Load latest app** fetches the current bundle and returns to Home. Bootloader edits require a fresh browser-page start.
+It listens on every address of the PC and prints the NAC calibration URL for each one. Open `http://localhost/a/` on the PC. Follow [device setup](PORT80_HEX_APP.md) for telecoding the calibration URL. **Reload app → Load latest app** fetches the current bundle and returns to Home. Bootloader edits require a fresh browser-page start.
 
 The bootloader derives the bundle/report endpoint from the startup WebSocket, including its scheme, host, port and path; it contains no hardcoded server address. The PC test page uses its own address for that socket. For a different NAC server address, update the calibration URL and listener prefix together. Preserve the direct-eval message handler described in the device setup guide.
 

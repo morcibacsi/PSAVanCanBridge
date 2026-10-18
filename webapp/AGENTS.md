@@ -23,13 +23,13 @@ Read `app/AGENTS.md` before editing the app. Install dependencies with `npm.cmd 
 
 Setup is a responsive settings editor that talks to a bridge object (`request(method, path, data, done) -> cancel`) using the firmware's own GET/POST paths. On the NAC (app loaded through the bootloader) it uses `app/src/setup/socketBridge.js`: one short-lived WebSocket per command at `<app endpoint>?api=1`, request `{method, path, data}`, reply `{ok, data}` or `{ok: false, error}`. Dashboard uses the same bridge for `GET carstate.json` and `GET/DELETE fuel_tracker.json`; Setup's **NAC app** section uses `POST nacUrl` (start a firmware job that telecodes the NAC start-up URL) and `GET nacUrl` (job status). The ESP32 firmware answers it on `/a` (`AppWebSocketEndpoint`, command table `API_COMMANDS`); the PC server answers only the reads (`config.json`, `carstate.json` and `fuel_tracker.json` from `-ApiDirectory`, default `data/api/`, and `time` from the PC clock) and refuses everything else. The no-server `index.html` preview uses the in-memory demo bridge in `app/src/setup/bridge.js`; keep the **Demo bridge** status label visible while that bridge is used. Do not add polling, proxy IIS requests or automatic retries of side-effecting commands (reboot, VIN read, `POST nacUrl`). The one Setup polling exception is `GET nacUrl` once per second while a NAC app job runs, stopped on done/failed and on unmount (see `SETUP_PAGE.md`). The schema/sample is adapted under `app/src/setup/`, not fetched from `data/` at runtime. Preserve draft types, hidden/unknown values and protocol visibility rules; keep passwords out of logs and stored browser state.
 
-Run the server from this directory in an elevated PowerShell window:
+Run the server from this directory in an elevated PowerShell window (or `run_webapp.bat` from the repository root, which builds first):
 
 ```powershell
-.\http-sys-websocket-app-server.ps1 -Prefix http://0xc0a86403:80/a/
+.\http-sys-websocket-app-server.ps1
 ```
 
-The PC must use `192.168.100.3`. The hexadecimal prefix also registers the dotted alias for PC browsers. URL reservations for these prefixes are separate; `-Action Reserve` and `-Action RemoveReservation` operate on the explicit prefix and require elevation. Reports default to `browser-evidence/live-reports/` inside this repository.
+The default prefix `http://+:80/a/` listens on every address of the PC; at startup the server prints each IPv4 address with the NAC calibration URL for it, and the PC page `http://localhost/a/`. No address is fixed: telecode the URL of the address the NAC can reach. A `-Prefix` with a hexadecimal host (`http://0x<8 hex digits>:80/a/`) serves only that address and also registers its dotted alias for PC browsers. `-Action Reserve` and `-Action RemoveReservation` operate on the explicit prefix and require elevation; reserving `http://+:80/a/` once allows non-elevated serving. Reports default to `browser-evidence/live-reports/` inside this repository.
 
 ## Compatibility and transport
 
