@@ -1,4 +1,8 @@
+# Repository guidance
+
 "Please read AGENTS.md to understand our architectural constraints, directory layout, and real-time safety requirements before writing any code." It will dramatically increase the quality of the generated code generation.
+
+Read and follow `RULES.md` as well as this file before working in the repository. A nearer `AGENTS.md` supplements these instructions and takes precedence for its subtree.
 
 ## Scope
 
@@ -8,21 +12,36 @@ When modifying code, preserve real-time behavior, bus timing, message periodicit
 
 ## Source Layout
 
-- `src/main.cpp`: application bootstrap, global service wiring, protocol selection, FreeRTOS task creation.
+- `src/Platform/Esp/main.cpp`: ESP-IDF bootstrap, global service wiring, protocol selection, FreeRTOS task creation.
+- `src/Platform/Esp`: ESP-specific implementations (transport `.cpp` files, VAN adapters for LP core/TSS463/HULP/RMT, CAN senders, WiFi, BLE, web server, time provider).
+- `src/Platform/Native`: host build (`env:native`) with `main.cpp`, file-replay transport and simulated clock; see `NATIVE_DEBUGGING.md`.
+- `src/Platform/*.hpp`: platform abstractions (delay provider, mutex, attributes such as `IRAM_ATTR`).
+- `src/Application`: platform-independent `BridgeRuntime` (receive/parse/forward/generate loop) and clock/date-time interfaces.
 - `src/BoardConfig*.h`: board pinouts, transceiver options, supported protocol combinations.
-- `src/Protocol`: protocol-neutral interfaces, transport layers, diagnostics, serial/websocket protocol adapters.
+- `src/Protocol`: protocol-neutral interfaces, transport layer headers, ISO-TP, serial/websocket protocol adapters.
+- `src/Protocol/Uds`: UDS diagnostic channel, job lock and script runner.
 - `src/Protocol/AEE2001`: VAN comfort bus protocol support.
 - `src/Protocol/AEE2004`: CAN AEE2004 comfort bus protocol support.
 - `src/Protocol/AEE2010`: CAN AEE2010 comfort bus protocol support.
 - `src/Protocol/*/Handlers`: message-specific parse/generate handlers grouped by ECU/domain.
 - `src/Protocol/*/Structs`: packed frame/bitfield layouts for bus messages.
 - `src/Helpers`: shared vehicle state, config, filesystem, time, CRC, web server, diagnostics helpers.
-- `src/lib`: low-level CAN/VAN sender and receiver implementations.
-- `webapp/`: the Preact NAC app served by the firmware; read `webapp/AGENTS.md` before changing it. Its build is embedded from `data/app.js`, updated with `scripts/update_webapp.py`.
+- `src/lib`: low-level CAN/VAN sender and receiver interfaces and adapters (ESP implementations live in `src/Platform/Esp/lib`).
+- `components/`: ESP-IDF components, including `lp_core_van` (ESP32-C6 LP-core VAN), `arduino_tss463_van`, `hulp`, MCP2515 and LittleFS.
+- `webapp/`: the Preact NAC app served by the firmware; see "NAC Web App" below.
+
+## NAC Web App
+
+The webapp in `webapp/` (Preact, compiled to ES5 for the NAC's Qt5 WebKit) is served by the firmware; read `webapp/AGENTS.md` before touching either side of it.
+
+- The firmware embeds `data/bootloader.js` and `data/app.js` (via `scripts/prebuild_script.py`), so firmware builds need no Node. After app changes run `build_webapp.bat` (or `python scripts/update_webapp.py`; `--check` verifies) and commit `data/` with the app sources. `run_webapp.bat` builds and serves the app on the PC with the test server.
+- Delivery: `docs/WEBSOCKET-APP.md` describes the HTML loader, bootloader and `app-bundle` WebSocket transfer (`src/Helpers/WebServer/WebSocketAppTransfer.hpp`).
+- API: the app talks to the firmware only over WebSocket at `/` with `?api=1` (the PC test server uses `/a/` instead; `src/Platform/Esp/Helpers/WebServer/Endpoints/AppWebSocketEndpoint.cpp`, command table `API_COMMANDS`; JSON via `src/Helpers/WebServer/DeviceApi`, `CarStateJson`). The only HTTP exception is firmware upload `POST /api/update` (`OtaUpdateEndpoint.cpp`).
+- Changing a command path, request or reply shape is a contract change: update the webapp bridge, its mock replies in `webapp/data/api/` and the matching `webapp/*_PAGE.md` in the same change.
 
 ## Core Architecture
 
-`main.cpp` creates a source protocol handler and a destination protocol handler based on `CarState::SOURCE_PROTOCOL` and `CarState::DESTINATION_PROTOCOL`.
+`src/Platform/Esp/main.cpp` creates a source protocol handler and a destination protocol handler based on `CarState::SOURCE_PROTOCOL` and `CarState::DESTINATION_PROTOCOL`, then hands them to `BridgeRuntime`, which drives the loop below from the FreeRTOS tasks (the native build reuses the same runtime).
 
 The main data flow is:
 
@@ -106,7 +125,7 @@ When adding a new message handler:
 - `VANTransportLayer` queues TX messages and sends them from a dedicated FreeRTOS task.
 - VAN TX checks `IsBusAvailable()` and retries before dropping a message.
 - CAN message payloads are normally 8 bytes; VAN messages may use larger buffers.
-- Be careful with `BusMessage::dataLength`; never copy more bytes than `BusMessage::data` can hold.
+- Be careful with `BusMessage::dataLength`; never copy more bytes than `BusMessage::data` (32 bytes) can hold.
 
 ## VAN Bus Implementation
 
@@ -114,6 +133,7 @@ Before modifying VAN transport, LP/ULP code, VAN sender/receiver abstractions, b
 
 - `VAN-BUS-FORMAT.md` is the protocol reference for framing, E-Manchester encoding, fields, FCS, EOD, ACK, ReplyRequest behavior, and bus timing.
 - `docs/VAN-LP-CORE-ARCHITECTURE.md` describes the current ESP32-C6 implementation: main-CPU/LP-core responsibilities, TX and RX, ACK and both ReplyRequest roles, prepared replies, 125/62.5 KTS support, timing-sensitive implementation details, and architectural invariants/gotchas.
+- `docs/TSS463-BOARD-SUPPORT.md` covers boards using the TSS463 VAN controller (`Tss463VanAdapter`).
 
 Keep timing-critical bus interaction on the LP core and expensive or non-time-critical preparation and decoding on the main CPU. Do not casually refactor LP GPIO or generated instruction timing, assembly/NOP delays, ACK timing, arbitration sampling, RTR takeover, or TX timing; consult the implementation document first.
 
@@ -142,7 +162,7 @@ Do not hardcode behavior that should be represented by existing `CarState` confi
 
 Board variants are selected through `BoardConfig.h` and `PIO_INI_BOARD_*` macros.
 
-When changing pin usage, CAN sender selection, ULP/HULP VAN TX, or second-CAN behavior, check all relevant `BoardConfig_*.h` files.
+When changing pin usage, CAN sender selection, VAN backend (LP core, TSS463, ULP/HULP TX, RMT RX), or second-CAN behavior, check all relevant `BoardConfig_*.h` files.
 
 ## Style Guidelines
 
@@ -151,7 +171,7 @@ When changing pin usage, CAN sender selection, ULP/HULP VAN TX, or second-CAN be
 - Prefer structured frame definitions in `Structs` over ad hoc bit manipulation.
 - Keep handler logic focused: parse raw message fields into `CarState`, or generate raw fields from `CarState`.
 - Do not introduce broad refactors while adding or fixing one message.
-- Be cautious with shared globals in `main.cpp`; they are part of the firmware wiring model.
+- Be cautious with shared globals in `src/Platform/Esp/main.cpp`; they are part of the firmware wiring model.
 
 ## Safety Checklist Before Changes
 
