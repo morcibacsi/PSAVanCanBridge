@@ -50,6 +50,7 @@
 #include "Helpers/FuelRefillTracker.hpp"
 #include "Application/BridgeRuntime.hpp"
 #include "Platform/Esp/EspDelayProvider.hpp"
+#include "Helpers/CanTransceiverControl.hpp"
 
 IVanMessageSender* sourceVanMessageSender = nullptr;
 ICanMessageSender* sourceCanMessageSender = nullptr;
@@ -82,6 +83,7 @@ WebServer* webServer = nullptr;
 WebSocketSerial* webSocketSerial = nullptr;
 FuelRefillTracker* fuelRefillTracker = nullptr;
 BridgeRuntime* bridgeRuntime = nullptr;
+CanTransceiverControl* canTransceiverControl = nullptr;
 
 std::vector<InitItem> crcStoreItems;
 bool automaticallyStoreNewIds = false;
@@ -292,6 +294,9 @@ extern "C" void app_main(void)
     webServer = new WebServer(carState, configFile, timeProvider, fuelRefillTracker, webSocketSerial, SendImmediateSignalToDestination);
     webServer->CreateWebServer();
     printf("Webserver created\n");
+
+    canTransceiverControl = new CanTransceiverControl();
+    canTransceiverControl->WakeUp();
 
     //if (carState->SOURCE_PROTOCOL == carState->DESTINATION_PROTOCOL)
     //{

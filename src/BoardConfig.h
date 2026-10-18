@@ -26,3 +26,6 @@
     #include "BoardConfig_v15_van_ulp.h"
     #include "lib/esp32_hulp_van_tx/HulpVanTx.hpp"
 #endif
+#ifdef PIO_INI_BOARD_ESP32_C6_V18
+    #include "BoardConfig_v18.h"
+#endif
