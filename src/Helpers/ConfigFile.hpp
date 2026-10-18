@@ -29,6 +29,6 @@ class ConfigFile : public IConfigStore {
         void Remove();
         void SaveJson(const char *json_str);
         std::unique_ptr<cJSON, cJSONDeleter> GetAsJson();
-        uint64_t getJsonInt(cJSON *json, const char *key, uint64_t defaultValue);
-        void cJSON_AddUInt64Smart(cJSON *json, const char *key, uint64_t value);
+        static uint64_t getJsonInt(cJSON *json, const char *key, uint64_t defaultValue);
+        static void cJSON_AddUInt64Smart(cJSON *json, const char *key, uint64_t value);
 };

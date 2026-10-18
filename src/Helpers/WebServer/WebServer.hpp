@@ -1,102 +1,88 @@
 #pragma once
 
-#include "esp_wifi.h"
-#include "esp_event.h"
-#include "nvs_flash.h"
 #include "esp_log.h"
 #include "esp_http_server.h"
-#include "esp_netif.h"
-#include "../../Protocol/ISerial.hpp"
 #include "../../Protocol/WebSocketSerial.hpp"
-#include "../ConfigFile.hpp"
-#include "Platform/Esp/Helpers/TimeProvider.hpp"
+#include "Platform/Esp/Helpers/Wifi/WifiManager.hpp"
+#include "Platform/Esp/Helpers/WebServer/HttpEndpointGroup.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/AppWebSocketEndpoint.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/CarStateEndpoints.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/DeviceApiEndpoints.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/DiagWebSocketEndpoint.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/FuelTrackerEndpoints.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/OtaUpdateEndpoint.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/StaticPageEndpoints.hpp"
 #include "../CarState.hpp"
 #include "../FuelRefillTracker.hpp"
 #include "../PSADiag/PsaDiagLib.h"
-#include "gzipped_webpage_data.h"
-#include "../../Protocol/ImmediateSignal.hpp"
+#include "DeviceApi.hpp"
 
-typedef esp_err_t (*my_httpd_handler_t)(httpd_req_t *req);
-
+// Runs the HTTP server once the network is up and registers the routes of
+// every endpoint group. The request handling lives in the groups.
 class WebServer {
   private:
+    WifiManager* _wifiManager = nullptr;
 
-    static constexpr int WIFI_INITIAL_TIMEOUT = 120;
-    static constexpr int WIFI_AFTER_CONNECT_TIMEOUT = 40;
-    static constexpr int STA_CONNECT_TIMEOUT_MS = 10000;
-    static constexpr bool KEEP_SERVER_RUNNING = true;
+    DeviceApiEndpoints _deviceApiEndpoints;
+    CarStateEndpoints _carStateEndpoints;
+    FuelTrackerEndpoints _fuelTrackerEndpoints;
 
-    TimeProvider* _timeProvider = nullptr;
-    ImmediateSignalCallback _immediateSignalCallback = nullptr;
-    WebSocketSerial* _webSocketSerial = nullptr;
-    PsaDiagLib* _psaDiag = nullptr;
-    FuelRefillTracker* _fuelRefillTracker = nullptr;
+    // Features that also answer the app WebSocket API (/?api=1).
+    ApiCommandGroup* const _apiCommandGroups[3] =
+    {
+        &_deviceApiEndpoints,
+        &_carStateEndpoints,
+        &_fuelTrackerEndpoints
+    };
 
-    uint64_t _lastRequestTime = 0;
-    uint64_t _inactivityTimeout = WIFI_INITIAL_TIMEOUT;
+    DiagWebSocketEndpoint _diagWebSocket;
+    AppWebSocketEndpoint _appWebSocket;
+    StaticPageEndpoints _staticPages;
+    OtaUpdateEndpoint _otaUpdate;
+
+    HttpEndpointGroup* const _groups[7] =
+    {
+        &_diagWebSocket,
+        &_appWebSocket,
+        &_staticPages,
+        &_deviceApiEndpoints,
+        &_otaUpdate,
+        &_carStateEndpoints,
+        &_fuelTrackerEndpoints
+    };
+
     bool _isRunning = false;
 
-    httpd_handle_t server;
+    httpd_handle_t server = nullptr;
     const char* TAG = "WebServer";
 
-    bool HasSavedStaCredentials() const;
-    bool ScanForConfiguredStaNetwork();
-    bool ConnectToStationWithTimeout(int timeoutMs);
+    size_t CountRoutes() const;
+    void RegisterRoute(const HttpRoute& route, void* context);
+    void RegisterEndpoints();
+    void UnRegisterEndpoints();
+
+    static void OnClose(httpd_handle_t hd, int sockfd);
 
   public:
-    CarState* _carState = nullptr;
-    ConfigFile* _configFile = nullptr;
-
     WebServer(
         CarState* carState,
-        ConfigFile* configFile,
-        TimeProvider* timeProvider,
+        WifiManager* wifiManager,
+        DeviceApi* deviceApi,
         FuelRefillTracker* fuelRefillTracker,
-        WebSocketSerial* webSocketSerial,
-        ImmediateSignalCallback immediateSignalCallback
-    ) : server(NULL) {
-        _carState = carState;
-        _configFile = configFile;
-        _timeProvider = timeProvider;
-        _fuelRefillTracker = fuelRefillTracker;
-        _webSocketSerial = webSocketSerial;
-        _immediateSignalCallback = immediateSignalCallback;
+        WebSocketSerial* webSocketSerial
+    ) : _wifiManager(wifiManager),
+        _deviceApiEndpoints(deviceApi),
+        _carStateEndpoints(carState),
+        _fuelTrackerEndpoints(fuelRefillTracker),
+        _diagWebSocket(carState, webSocketSerial),
+        _appWebSocket(_apiCommandGroups, sizeof(_apiCommandGroups) / sizeof(_apiCommandGroups[0]))
+    {
     }
 
     void CreateWebServer();
-    void StartApMode();
-    void StartStationMode();
-    void RegisterHandler(const char* uri, httpd_method_t method, my_httpd_handler_t handler, bool isWebSocket);
-    void RegisterEndpoints();
-    void UnRegisterEndpoints();
     esp_err_t StartWebServer();
     void StopWebServer();
-    void StopWifi();
     httpd_handle_t GetServerHandle();
     void SetPsaDiagLib(PsaDiagLib* psaDiag);
     void Process();
-
-    static void OnClose(httpd_handle_t hd, int sockfd);
-    static esp_err_t get_html_page_handler(httpd_req_t *req);
-    static esp_err_t get_time_handler(httpd_req_t *req);
-    static esp_err_t get_reboot_handler(httpd_req_t *req);
-    static esp_err_t get_vin_handler(httpd_req_t *req);
-    static esp_err_t get_config_handler(httpd_req_t *req);
-    static esp_err_t get_carstate_handler(httpd_req_t *req);
-
-    static esp_err_t post_config_handler(httpd_req_t *req);
-    static esp_err_t post_time_handler(httpd_req_t *req);
-    static esp_err_t post_ota_update_handler(httpd_req_t *req);
-    static esp_err_t post_network_monitor_handler(httpd_req_t *req);
-    static esp_err_t post_carstate_handler(httpd_req_t *req);
-
-    static esp_err_t get_fuel_tracker_handler(httpd_req_t *req);
-    static esp_err_t delete_fuel_tracker_handler(httpd_req_t *req);
-
-    static esp_err_t options_handler(httpd_req_t *req);
-    static esp_err_t ws_handler(httpd_req_t *req);
-    static esp_err_t ws_connected_handler(httpd_req_t *req);
-    static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data);
-    static void ip_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data);
 };
-

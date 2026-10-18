@@ -1,0 +1,71 @@
+'use strict';
+
+// Run after a firmware build. Uses NACSocket's installed jsdom without
+// rebuilding or modifying that repository.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const {createRequire} = require('node:module');
+const root = path.resolve(__dirname, '../..');
+const source = process.env.NACSOCKET_DIR || path.resolve(root, '../../Web/NACSocket');
+const {JSDOM} = createRequire(path.join(source, 'package.json'))('jsdom');
+const header = fs.readFileSync(path.join(root, 'src/Helpers/WebServer/gzipped_webpage_data.h'), 'utf8');
+function asset(name) {
+    const match = header.match(new RegExp('const uint8_t ' + name + '\\[\\] = \\{([\\s\\S]*?)\\};'));
+    assert.ok(match, 'Missing generated asset ' + name);
+    return Buffer.from(Array.from(match[1].matchAll(/0x([0-9A-F]{2})/g), item => parseInt(item[1], 16)));
+}
+// The firmware inflates the gzip bundle and sends the JSON text.
+const bundle = zlib.gunzipSync(asset('websocket_app_bundle_gz')).toString('utf8');
+assert.equal(JSON.parse(bundle).content,
+    fs.readFileSync(path.join(root, 'data/app.js'), 'utf8').replace(/^\uFEFF/, ''));
+const originalBootloader = fs.readFileSync(path.join(root, 'data/bootloader.js'), 'utf8');
+const bootloader = asset('bootloader_js_raw').toString('utf8');
+assert.equal(bootloader, originalBootloader);
+
+async function main() {
+    for (const entry of ['/']) {
+        const html = zlib.gunzipSync(asset('wsloader_html')).toString('utf8');
+        const dom = new JSDOM(html, {url: 'http://192.168.100.1' + entry, runScripts: 'outside-only'});
+        const w = dom.window;
+        const requests = [];
+        const timers = new Set();
+        try {
+            w.fetch = w.XMLHttpRequest = function () { throw new Error('Unexpected HTTP request'); };
+            w.WebSocket = function (url) {
+                const parsed = new URL(url);
+                assert.equal(parsed.hostname, '192.168.100.1');
+                assert.equal(parsed.pathname, '/');
+                requests.push(parsed);
+                const socket = this;
+                socket.url = parsed.href;
+                socket.readyState = 1;
+                socket.close = function () { socket.readyState = 3; };
+                socket.send = function () { throw new Error('Unexpected report upload'); };
+                const timer = setTimeout(function () {
+                    timers.delete(timer);
+                    assert.equal(typeof socket.onmessage, 'function');
+                    socket.onmessage({data: parsed.searchParams.has('resource') ? bundle : bootloader});
+                }, 0);
+                timers.add(timer);
+            };
+            for (const script of w.document.querySelectorAll('script')) w.eval(script.textContent);
+            await new Promise(resolve => setTimeout(resolve, 150));
+            assert.equal(requests.length, 2);
+            assert.equal(requests[1].search, '?resource=app-bundle');
+            assert.equal(w.NacBoot.endpoint, 'ws://192.168.100.1' + entry);
+            assert.ok(w.document.querySelector('.nac-app'), 'App did not mount');
+            assert.ok(w.document.body.textContent.includes('Dashboard'));
+            await new Promise((resolve, reject) => w.NacBoot.reload(error => error ? reject(error) : resolve()));
+            assert.equal(requests.length, 3);
+            assert.equal(w.document.querySelectorAll('.nac-app').length, 1);
+            w.NacBoot.dispose();
+        } finally {
+            for (const timer of timers) clearTimeout(timer);
+            w.close();
+        }
+    }
+    console.log('Generated HTML -> bootloader -> NACSocket app startup and reload passed');
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

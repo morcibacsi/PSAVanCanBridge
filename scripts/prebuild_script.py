@@ -1,98 +1,82 @@
 Import("env")
 import os
 import gzip
-from pathlib import Path
-import mimetypes
+import re
+import json
+import zlib
 
-ARDUINO_INCLUDES = "#include <Arduino.h>\n\n"
+# Embeds the web assets in data/ into src/Helpers/WebServer/gzipped_webpage_data.h:
+# - bootloader.js: plain text (bootloader_js_raw), sent as one WebSocket message.
+# - app.js: the NACSocket app bundle wrapped in its {"ok", "id", "type", "content"} JSON
+#   envelope and gzip-compressed with a small window (websocket_app_bundle_gz).
+# - every other .html/.css/.js file (wsloader.html, carstate.html, monitor.html,
+#   styles.css): gzip, served over HTTP with Content-Encoding: gzip. The variable name is
+#   the file name with non-word characters replaced by "_" (carstate.html -> carstate_html).
+# Every asset also gets a <name>_size constant. The definitions are C++17 inline
+# variables, so several source files can include the header without duplicating data.
+
 BYTES_PER_LINE = 20
 INDENT = "  "
 INCLUDE_PATH = "src/Helpers/WebServer/gzipped_webpage_data.h"  # Output file path
-STATIC_DIR = "data"  # Directory containing static files
+STATIC_DIR = "data"  # Directory containing the web assets
+# The firmware inflates the app bundle with the ROM tinfl into a buffer of this
+# size, so the deflate window must not exceed it (WebSocketAppTransfer::WINDOW_SIZE).
+APP_BUNDLE_WINDOW_BITS = 13
+# The firmware does not build without these.
+REQUIRED_ASSETS = ("app.js", "bootloader.js", "wsloader.html")
+ASSET_EXTENSIONS = (".html", ".css", ".js")
+
 
 def get_files_recursive(directory):
-    """Recursively collect all files from the specified directory."""
+    """Collect all files from the directory in a stable order."""
     files = []
     for root, _, filenames in os.walk(directory):
         for filename in filenames:
             files.append(os.path.join(root, filename))
-    return files
+    return sorted(files)
 
-def clean_and_open(path):
-    """Clean the existing file and open it for writing."""
-    if os.path.exists(path):
-        os.remove(path)
-    return open(path, "w+")
 
-def generate_cpp_variable(file_path, file_id, file_buffer):
-    """Generate the C++ variable for the given file."""
-    file_name = os.path.basename(file_path).replace(".", "_")
-    variable_name = f"{file_name}"
-    compressed_data = gzip.compress(file_buffer, compresslevel=9, mtime=0)
-    hex_array = ", ".join(
-        f"0x{byte:02X}" for byte in compressed_data
-    )
+def embed(file_name, file_buffer):
+    """Return (variable name, bytes to embed) for one asset."""
+    if file_name == "bootloader.js":
+        return "bootloader_js_raw", file_buffer
+    if file_name == "app.js":
+        envelope = json.dumps({"ok": True, "id": "app-bundle", "type": "js",
+                               "content": file_buffer.decode("utf-8-sig")},
+                              ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        compressor = zlib.compressobj(9, zlib.DEFLATED, 16 + APP_BUNDLE_WINDOW_BITS, 9)
+        return "websocket_app_bundle_gz", compressor.compress(envelope) + compressor.flush()
+    return re.sub(r"\W", "_", file_name), gzip.compress(file_buffer, compresslevel=9, mtime=0)
 
-    lines = []
-    for i in range(0, len(hex_array), BYTES_PER_LINE * 6):
-        lines.append(INDENT + hex_array[i:i + BYTES_PER_LINE * 6])
 
-    cpp_array = "const uint8_t {}[] = {{\n".format(variable_name) \
-                + "\n".join(lines) + "\n};\n"
-    return cpp_array, variable_name, len(compressed_data)
+def cpp_array(variable_name, data):
+    """C++ definition of the byte array and its size constant."""
+    hex_array = ", ".join(f"0x{byte:02X}" for byte in data)
+    lines = [INDENT + hex_array[i:i + BYTES_PER_LINE * 6]
+             for i in range(0, len(hex_array), BYTES_PER_LINE * 6)]
+    return ("inline const uint8_t {}[] = {{\n".format(variable_name) + "\n".join(lines) + "\n};\n" +
+            "inline const size_t {}_size = {};\n".format(variable_name, len(data)))
 
-def generate_www_class(file_info):
-    """Generate the WWWData class with a registerRoutes method."""
-    handler_lines = [
-        '{}handler("{}", "{}", {}, {});'.format(INDENT * 3, uri, mime, var, size)
-        for uri, mime, var, size in file_info
-    ]
 
-    return """
-typedef std::function<void(const String& uri, const String& contentType, const uint8_t * content, size_t len)> RouteRegistrationHandler;
-
-class WWWData {{
-{0}public:
-{0}static void registerRoutes(RouteRegistrationHandler handler) {{
-{1}
-{0}}}
-}};
-""".format(INDENT, "\n".join(handler_lines))
-
-#def generate_byte_arrays_for_webpage(source, target, env):
 def generate_byte_arrays_for_webpage():
-    """Main function to generate the C++ file."""
-    file_info = []
-    output_file = clean_and_open(INCLUDE_PATH)
-    try:
-        # Write Arduino includes
-        #output_file.write(ARDUINO_INCLUDES)
+    """Write the header with every web asset from STATIC_DIR."""
+    files = [path for path in get_files_recursive(STATIC_DIR) if path.endswith(ASSET_EXTENSIONS)]
+    names = [os.path.basename(path) for path in files]
+    missing = [name for name in REQUIRED_ASSETS if name not in names]
+    if missing:
+        raise RuntimeError("Missing web assets in {}/: {}".format(STATIC_DIR, ", ".join(missing)))
 
-        # Process each file in the static directory
-        for i, file_path in enumerate(get_files_recursive(STATIC_DIR)):
-            if (not file_path.endswith((".html", ".css", ".js"))):
-                continue  # Skip non-webpage files
-            relative_path = os.path.relpath(file_path, STATIC_DIR).replace(os.sep, "/")
-            mime_type = mimetypes.guess_type(relative_path)[0] or "application/octet-stream"
+    parts = ["#pragma once\n\n#include <cstddef>\n#include <cstdint>\n\n"]
+    for path in files:
+        with open(path, "rb") as f:
+            variable_name, data = embed(os.path.basename(path), f.read())
+        parts.append(cpp_array(variable_name, data))
+        print("Embedded {} as {} ({} bytes)".format(path, variable_name, len(data)))
 
-            with open(file_path, "rb") as f:
-                file_buffer = f.read()
+    with open(INCLUDE_PATH, "w", newline="\n") as output_file:
+        output_file.write("".join(parts))
 
-            cpp_array, variable_name, size = generate_cpp_variable(file_path, i, file_buffer)
-            output_file.write(cpp_array)
-
-            file_info.append((f"/{relative_path}", mime_type, variable_name, size))
-
-        # Write WWWData class
-        #output_file.write(generate_www_class(file_info))
-
-    finally:
-        output_file.close()
 
 print("Current CLI targets", COMMAND_LINE_TARGETS)
 print("Current Build targets", BUILD_TARGETS)
-#env.AddPreAction("buildprog", generate_byte_arrays_for_webpage)
-#env.AddPostAction("buildprog", generate_byte_arrays_for_webpage)
-#print("Build dir", env.subst("${BUILD_DIR}"))
-#env.AddPreAction("${BUILD_DIR}/esp32-c6/src/main.cpp.o", generate_byte_arrays_for_webpage)
 generate_byte_arrays_for_webpage()

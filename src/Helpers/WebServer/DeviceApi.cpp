@@ -1,0 +1,57 @@
+#include "DeviceApi.hpp"
+
+#include <cstdio>
+
+std::unique_ptr<cJSON, cJSONDeleter> DeviceApi::GetConfig()
+{
+    if (_configFile == nullptr)
+    {
+        printf("Config file is null\n");
+        return nullptr;
+    }
+    return _configFile->GetAsJson();
+}
+
+void DeviceApi::SaveConfig(const char* json)
+{
+    _configFile->SaveJson(json);
+    _configFile->Read();
+}
+
+cJSON* DeviceApi::GetTime() const
+{
+    cJSON *json = cJSON_CreateObject();
+    cJSON_AddNumberToObject(json, "hour", _carState->Hour);
+    cJSON_AddNumberToObject(json, "minute", _carState->Minute);
+    cJSON_AddNumberToObject(json, "second", _carState->Second);
+    cJSON_AddNumberToObject(json, "day", _carState->MDay);
+    cJSON_AddNumberToObject(json, "month", _carState->Month);
+    cJSON_AddNumberToObject(json, "year", _carState->Year);
+    cJSON_AddStringToObject(json, "firmware_version", _carState->Version);
+    return json;
+}
+
+void DeviceApi::SetTime(const cJSON* time)
+{
+    const double year = cJSON_GetNumberValue(cJSON_GetObjectItem(time, "year"));
+    const double month = cJSON_GetNumberValue(cJSON_GetObjectItem(time, "month"));
+    const double day = cJSON_GetNumberValue(cJSON_GetObjectItem(time, "day"));
+    const double hour = cJSON_GetNumberValue(cJSON_GetObjectItem(time, "hour"));
+    const double minute = cJSON_GetNumberValue(cJSON_GetObjectItem(time, "minute"));
+    const cJSON* secondItem = cJSON_GetObjectItem(time, "second");
+    const double second = cJSON_IsNumber(secondItem) ? cJSON_GetNumberValue(secondItem) : 0;
+
+    printf("Set time: %04d-%02d-%02d %02d:%02d:%02d\n", (int)year, (int)month, (int)day, (int)hour, (int)minute, (int)second);
+    _dateTimeProvider->SetDateTime((int)year, (int)month, (int)day, (int)hour, (int)minute, (int)second);
+}
+
+void DeviceApi::RequestVinRead(int radioType)
+{
+    _carState->RADIO_TYPE = radioType;
+    printf("Request VIN read, radio type: %d\n", _carState->RADIO_TYPE);
+
+    if (_immediateSignalCallback)
+    {
+        _immediateSignalCallback(ImmediateSignal::StartVinRead);
+    }
+}

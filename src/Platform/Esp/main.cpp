@@ -79,6 +79,8 @@ TaskHandle_t SendToDestinationTask = nullptr;
 
 RgbLed* led = nullptr;
 TimeProvider* timeProvider = nullptr;
+WifiManager* wifiManager = nullptr;
+DeviceApi* deviceApi = nullptr;
 WebServer* webServer = nullptr;
 WebSocketSerial* webSocketSerial = nullptr;
 FuelRefillTracker* fuelRefillTracker = nullptr;
@@ -291,7 +293,10 @@ extern "C" void app_main(void)
 
     printf("Create webserver\n");
     webSocketSerial = new WebSocketSerial(carState);
-    webServer = new WebServer(carState, configFile, timeProvider, fuelRefillTracker, webSocketSerial, SendImmediateSignalToDestination);
+    wifiManager = new WifiManager(carState);
+    wifiManager->Start();
+    deviceApi = new DeviceApi(carState, configFile, timeProvider, SendImmediateSignalToDestination);
+    webServer = new WebServer(carState, wifiManager, deviceApi, fuelRefillTracker, webSocketSerial);
     webServer->CreateWebServer();
     printf("Webserver created\n");
 
