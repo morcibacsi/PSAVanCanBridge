@@ -18,6 +18,22 @@ CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
 CONFIG_HTTPD_WS_SUPPORT=y
 CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
 
+# The web UI and NAC app are reached over IPv4 only (SoftAP 192.168.100.1 or
+# the station's DHCP address). Dropping IPv6 saves flash in lwIP and mDNS.
+# CONFIG_LWIP_IPV6 is not set
+
+# The SoftAP uses WPA-PSK and station mode only takes an SSID and password, so
+# WPA3/OWE/enterprise support is unused. Station mode can still join WPA2/WPA3
+# transition networks via WPA2, but not WPA3-only or enterprise networks.
+# CONFIG_ESP_WIFI_ENABLE_WPA3_SAE is not set
+# CONFIG_ESP_WIFI_ENABLE_SAE_PK is not set
+# CONFIG_ESP_WIFI_SOFTAP_SAE_SUPPORT is not set
+# CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA is not set
+# CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_SOFTAP is not set
+# CONFIG_ESP_WIFI_WPA3_COMPATIBLE_SUPPORT is not set
+# CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT is not set
+# CONFIG_ESP_WIFI_GMAC_SUPPORT is not set
+
 # PlatformIO also selects partitions.csv through board_build.partitions. Keep
 # the Kconfig selection explicit for direct ESP-IDF configuration as well.
 CONFIG_PARTITION_TABLE_CUSTOM=y
