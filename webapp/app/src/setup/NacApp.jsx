@@ -47,6 +47,8 @@ export function useNacApp(call, options) {
     const [custom, setCustom] = useState(startIp.current || '');
     const [modeState, setModeState] = useState('direct');
     const [resumed, setResumed] = useState(false);
+    // When the NAC resumes the wizard it completes it hands-off: 'off' | 'running' | 'done' | 'error'.
+    const [autoPhase, setAutoPhase] = useState('off');
     const [loader, setLoader] = useState({status: 'unknown', version: null, busy: false, error: null});
     const timer = useRef(null);
     const alive = useRef(true);
@@ -55,6 +57,8 @@ export function useNacApp(call, options) {
     const loaderCancel = useRef(null);
     const modeTouched = useRef(false);
     const lastPurpose = useRef(null);
+    const autoInstallTried = useRef(false);
+    const autoActivateTried = useRef(false);
     useEffect(() => () => {
         alive.current = false;
         clearTimeout(timer.current);
@@ -139,8 +143,24 @@ export function useNacApp(call, options) {
     const picked = choice === 'sta' && !info.staIp ? 'ap' : choice;
     const error = picked === 'custom' ? ipError(custom) : '';
     const ip = picked === 'custom' ? (error ? null : custom.trim()) : picked === 'sta' ? info.staIp : ap;
+    // Hands-off completion on the NAC: once the reads settle, install (and verify) the loader,
+    // then activate it, one step at a time. Each side effect runs once; a failure stops here and
+    // the manual step list stays available. Never activates unless the install verified.
+    useEffect(() => {
+        if (autoPhase !== 'running' || running || loader.busy) { return; }
+        if (loader.status === 'unknown' || info.current === null) { return; }
+        const active = info.current !== 'unavailable' && info.current.kind === 'loader';
+        if (active) { setAutoPhase('done'); return; }
+        if (loader.error || (job && job.state === 'failed')) { setAutoPhase('error'); return; }
+        if (loader.status === 'installed') {
+            if (!autoActivateTried.current && ip) { autoActivateTried.current = true; start('set', ip, 'loader'); }
+            return;
+        }
+        if (!autoInstallTried.current) { autoInstallTried.current = true; run((s, done) => s.install(done)); }
+    }, [autoPhase, loader.status, loader.busy, loader.error, info.current, running, job, ip]);
     return {job, info, running, choice: picked, custom, error, ip, ap, mode: modeState, onNac, loader, resumed,
-        setChoice, setCustom, setMode, start,
+        auto: autoPhase, setChoice, setCustom, setMode, start,
+        restart: () => start('restart'),
         installLoader: () => run((s, done) => s.install(done)),
         removeLoader: () => run((s, done) => s.remove(done)),
         // Called when the NAC resumes the wizard after the step-1 restart: force loader mode and
@@ -149,9 +169,10 @@ export function useNacApp(call, options) {
             modeTouched.current = true;
             setModeState('loader');
             setResumed(true);
+            setAutoPhase('running');
             if (resumeIp) { setChoice('custom'); setCustom(resumeIp); }
         },
-        dismissWizard: () => { setResumed(false); call('POST', 'nacUrl', {action: 'wizardClear'}, () => {}); },
+        dismissWizard: () => { setResumed(false); setAutoPhase('off'); call('POST', 'nacUrl', {action: 'wizardClear'}, () => {}); },
         // Reads once when the section first opens; Read reads again. The stored loader is read
         // once too when the page runs on the NAC.
         autoRead: () => {
@@ -243,7 +264,7 @@ function offerText(kind) {
 }
 
 // The section body. Confirmations go through the Setup page's in-page confirm view (onConfirm).
-export function NacAppView({nac, allowed, reason, busy, onConfirm}) {
+export function NacAppView({nac, allowed, reason, busy, onConfirm, onLater}) {
     const job = nac.job;
     if (nac.running) {
         const percent = job.steps ? Math.round(100 * Math.min(job.step, job.steps) / job.steps) : 0;
@@ -251,6 +272,20 @@ export function NacAppView({nac, allowed, reason, busy, onConfirm}) {
             <p className="st-msg">{nacVerb(job.action)}... Keep the ignition on.</p>
             <div className="na-bar"><span className="na-fill" style={{width: percent + '%'}} /></div>
             <p className="st-msg na-step" data-testid="nac-step">{job.steps ? 'Step ' + job.step + ' of ' + job.steps : 'Starting...'}</p>
+        </div>;
+    }
+    // Resuming on the NAC: the wizard finishes hands-off, then offers the final restart.
+    if (nac.auto === 'running') {
+        return <div className="na-prog" data-testid="nac-auto">
+            <p className="st-msg">Setting up the loader on the NAC... Keep the ignition on.</p>
+            <p className="st-msg na-step">Installing the loader.</p>
+        </div>;
+    }
+    if (nac.auto === 'done') {
+        return <div>
+            <p className="st-msg na-ok" data-testid="nac-auto-done">The loader is installed and active on the NAC. Restart the
+                NAC now to start using it, or do it later.</p>
+            <Buttons list={[['Restart NAC', () => nac.restart(), true, false], ['Later', onLater, false, false]]} />
         </div>;
     }
     const current = nac.info.current;

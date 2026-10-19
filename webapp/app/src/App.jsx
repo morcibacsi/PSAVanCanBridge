@@ -43,6 +43,6 @@ export default function App({platform}) {
     const Page = PAGES[page];
     return <div className="app-shell">{Page ? <Page platform={platform} bridge={bridge} onOpen={setPage}
         resume={page === 'setup' ? resume : null}
-        onExit={() => setPage(RELOAD_TOOLS[page] ? 'reload' : 'home')} /> :
+        onExit={() => { setResume(null); setPage(RELOAD_TOOLS[page] ? 'reload' : 'home'); }} /> :
         <HomePage open={setPage} preview={platform.preview} />}</div>;
 }

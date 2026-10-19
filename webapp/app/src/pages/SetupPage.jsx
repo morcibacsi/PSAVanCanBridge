@@ -76,7 +76,9 @@ export default function SetupPage({bridge, onExit, resume}) {
             resumedRef.current = true;
             setSection('nac-app');
             setOverlay(null);
-            nac.resume(resume.ip);
+            // Only auto-run when the section is usable (saved AEE2010); otherwise just open it.
+            const group = nacApp(saved);
+            if (group && group.allowed) { nac.resume(resume.ip); }
         }
     }, [resume, !!draft]);
     // The NAC app section follows the saved settings, not the draft; it sits before Device.
@@ -343,7 +345,8 @@ export default function SetupPage({bridge, onExit, resume}) {
     } else if (overlay) { content = overlayView(); }
     else if (active && active.key === 'nac-app') {
         content = <div><p className="st-desc">{active.description}</p>
-            <NacAppView nac={nac} allowed={active.allowed} reason={active.reason} busy={busy} onConfirm={nacConfirm} /></div>;
+            <NacAppView nac={nac} allowed={active.allowed} reason={active.reason} busy={busy} onConfirm={nacConfirm}
+                onLater={onExit} /></div>;
     } else if (active) {
         content = <div><p className="st-desc">{active.description}</p><div className="st-card">{active.fields.map(field)}</div></div>;
     } else { content = nav(); }

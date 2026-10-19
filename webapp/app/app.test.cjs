@@ -1535,7 +1535,7 @@ test('Setup NAC app With loader is gated off the NAC and offers Connect', async 
     } finally { b.close(); }
 });
 
-test('On the NAC the app resumes the loader wizard from the bridge hint instead of Home', async () => {
+test('On the NAC the app resumes the loader wizard from the bridge hint and completes it hands-off', async () => {
     const b = browser();
     const kv = {};
     b.w.System = {Settings: {
@@ -1553,24 +1553,22 @@ test('On the NAC the app resumes the loader wizard from the bridge hint instead 
         b.state.firmware.nac.wizard = {ip: '192.168.100.3'};
         const posts = () => b.state.firmware.requests.filter(r => r.method === 'POST' && r.path === 'nacUrl');
         await b.start();
-        // The app opens Setup on the NAC app section (With loader), not Home.
+        // The app opens Setup on the NAC app section (With loader), not Home, and runs itself.
         await until(() => q('.st-title') && q('.st-title').textContent === 'NAC app', 'NAC app section opens');
-        // Let the automatic read finish before interacting.
-        await until(() => posts().some(r => r.data && r.data.action === 'read'), 'automatic read starts');
-        await until(() => !q('[data-testid="nac-progress"]') && q('[data-testid="nac-step-2"]'), 'wizard steps after the read');
-        assert.match(b.text('nac-resumed'), /Loaded on the NAC/);
-        // While resuming, the focus is the steps: the mode toggle, current URL and address are hidden.
-        assert.equal(q('[data-path="nac.mode"]'), null);
-        assert.equal(q('[data-path="nac.current"]'), null);
-        assert.equal(q('[data-path="nac.address"]'), null);
-        // Dismiss clears the hint on the bridge and reveals the full section.
-        q('.na-link').click(); await tick();
-        await until(() => !q('[data-testid="nac-resumed"]'), 'dismissed');
+        // It installs the loader into System.Settings without a tap.
+        await until(() => Object.prototype.hasOwnProperty.call(kv, 'L'), 'loader installed');
+        assert.match(kv.L, /^\/\* NACL v1 \*\//);
+        // Then it activates it (set with mode loader) for the step-1 address.
+        await until(() => posts().some(r => r.data && r.data.mode === 'loader'), 'loader activated');
+        assert.deepEqual(posts().find(r => r.data && r.data.mode === 'loader').data,
+            {action: 'set', ip: '192.168.100.3', mode: 'loader'});
+        // The completion panel offers the final restart or Later; the hint is cleared.
+        await until(() => q('[data-testid="nac-auto-done"]'), 'completion panel');
+        assert.match(b.text('nac-auto-done'), /installed and active/);
         assert.equal(b.state.firmware.nac.wizard, null);
-        assert.ok(q('[data-path="nac.mode"]'), 'full section back after dismiss');
-        assert.equal(Array.from(q('[data-path="nac.mode"]').querySelectorAll('button'))
-            .find(e => e.textContent === 'With loader').getAttribute('aria-pressed'), 'true');
-        assert.equal(q('[data-path="nac.custom"] input').value, '192.168.100.3');
+        // Later returns to Home.
+        Array.from(q('.st-main').querySelectorAll('button')).find(e => e.textContent === 'Later').click();
+        await until(() => q('.hm'), 'home after Later');
     } finally { b.close(); }
 });
 
