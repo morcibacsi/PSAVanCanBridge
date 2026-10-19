@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {readMultimedia} from '../multimedia/model';
 import {time} from '../format';
-import {Frame, Row, Value, Segments, Switch, Button} from '../components/ui';
+import {Frame, Segments, Switch, Button} from '../components/ui';
 
 export const LIVE_INTERVAL = 3000;
 const ok = reading => reading.status === 'ok';
@@ -70,7 +70,6 @@ export default function MultimediaPage({onExit}) {
         </div>;
     }
 
-    const domain = data ? data[source] : null;
     return <Frame label="Multimedia page" title="Multimedia" statusId="mm-status" onBack={onExit} resetKey={source}
         status={(read ? 'Read at ' + time(read) + (live ? ' · Live every ' + LIVE_INTERVAL / 1000 + ' s' : '') : 'Not read yet') +
             (data ? ' · Active source: ' + (data.source === 'radio' ? 'Radio' : 'Media') : '')}
@@ -81,8 +80,6 @@ export default function MultimediaPage({onExit}) {
                 <Switch on={live} label="Live update" onToggle={() => setLive(!live)} /></span>
         </div>
         {hero()}
-        {domain ? <div className="st-card">{Object.keys(domain).map(key => <Row key={key} label={domain[key].label} tip={domain[key].api}>
-            <Value id={'mm-' + key} status={domain[key].status}>{domain[key].value}</Value></Row>)}</div> : null}
         <p className="st-desc">Values come from the NAC native {source === 'radio' ? 'Radio' : 'Media'} API and stay on this
             device. Availability depends on firmware; missing values are not zeros.</p>
     </Frame>;

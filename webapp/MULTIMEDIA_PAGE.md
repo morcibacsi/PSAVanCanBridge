@@ -25,7 +25,7 @@ Open **Multimedia** on Home to see what the NAC is playing. The page reads the n
 
 ## Source selection
 
-When `Media.GetMediaState()` does not return a valid player state (invalid value, empty, failed or not exposed), the Radio view opens. Otherwise, when `Media.GetTypeName()` reports the tuner (11 Tuner FM/AM/DAB, 20 FM traffic announcement or 21 DAB news), the Radio view opens; any other valid type opens the Media view. Without a valid type, Radio is chosen when the band or frequency reads correctly. The **Media | Radio** buttons switch the view without reading again, and the status line keeps showing the detected active source. Below the now-playing panel, every reading of the shown domain is listed with its API name, so device behavior can be checked value by value.
+When `Media.GetMediaState()` does not return a valid player state (invalid value, empty, failed or not exposed), the Radio view opens. Otherwise, when `Media.GetTypeName()` reports the tuner (11 Tuner FM/AM/DAB, 20 FM traffic announcement or 21 DAB news), the Radio view opens; any other valid type opens the Media view. Without a valid type, Radio is chosen when the band or frequency reads correctly. The **Media | Radio** buttons switch the view without reading again, and the status line keeps showing the detected active source.
 
 ## Validation
 

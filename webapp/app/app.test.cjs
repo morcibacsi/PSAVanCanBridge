@@ -1727,12 +1727,10 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         assert.match(b.text('mm-status'), /Read at .* · Live every 3 s · Active source: Media/);
         assert.match(b.text('mm-now'), /Bluetooth streaming.*Playing.*Demo track.*Demo artist.*Music.*Track 3 of 12/);
         assert.ok(q('.mm-play'));
-        assert.equal(b.text('mm-album'), 'Empty');
-        assert.equal(b.text('mm-number'), '3');
+        assert.match(b.text('mm-now'), /Track 3 of 12/); // An empty album is omitted, not shown as a zero.
         await b.click('Radio');
         assert.match(b.text('mm-now'), /FM.*Preset 2.*RDS.*PTY 10.*89\.85 MHz.*DEMO FM.*Demo radio text/);
-        assert.doesNotMatch(b.text('mm-now'), /TA/);
-        assert.equal(b.text('mm-ta'), 'No');
+        assert.doesNotMatch(b.text('mm-now'), /TA/); // TA off is not tagged.
         assert.equal(calls.length, 16); // Switching the view does not read again.
         // The tuner as the active media source selects Radio; failures stay isolated.
         media.GetTypeName = 11; media.GetTrackName = new Error('Native failure'); media.GetCurrentTrack = -1;
@@ -1742,11 +1740,10 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         await until(() => calls.length === 31, 'second read'); await tick();
         assert.match(b.text('mm-status'), /Active source: Radio/);
         assert.match(b.text('mm-now'), /1008 kHz/);
-        assert.equal(b.text('mm-preset'), 'Not exposed');
+        assert.doesNotMatch(b.text('mm-now'), /Preset/); // A preset read that is not exposed stays hidden.
         await b.click('Media');
-        assert.equal(b.text('mm-track'), 'Read failed');
-        assert.equal(b.text('mm-number'), 'Invalid response');
-        assert.match(b.text('mm-now'), /No track information/);
+        assert.match(b.text('mm-now'), /No track information/); // A failed track name does not break the view.
+        assert.doesNotMatch(b.text('mm-now'), /Track \d+ of/); // An invalid current track hides the progress line.
         // An invalid media player state shows the radio, even for a non-tuner media type;
         // the Media tab stays available.
         media.GetTypeName = 3; media.GetMediaState = 99;
@@ -1755,7 +1752,7 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         assert.match(b.text('mm-status'), /Active source: Radio/);
         assert.match(b.text('mm-now'), /1008 kHz/);
         await b.click('Media');
-        assert.equal(b.text('mm-state'), 'Invalid response');
+        assert.ok(q('.mm-stop')); // An invalid player state falls back to the stopped icon.
         assert.match(b.text('mm-now'), /Bluetooth streaming/);
         const before = calls.length;
         await b.click('Refresh');
