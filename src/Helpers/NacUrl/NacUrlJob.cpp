@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <cstring>
 
-bool NacUrlJob::Start(Action action, const uint8_t ip[4])
+bool NacUrlJob::Start(Action action, const uint8_t ip[4], Mode mode)
 {
     if (action == Action::None || !_mutex.Lock(LOCK_TIMEOUT_MS))
     {
@@ -14,6 +14,7 @@ bool NacUrlJob::Start(Action action, const uint8_t ip[4])
         return false;
     }
     _pendingAction = action;
+    _pendingMode = mode;
     if (ip != nullptr)
     {
         memcpy(_pendingIp, ip, sizeof(_pendingIp));
@@ -47,7 +48,9 @@ void NacUrlJob::Process(uint64_t now)
         switch (_pendingAction)
         {
             case Action::Set:
-                urlLength = NacUrl::BuildBridgeUrl(_pendingIp, url, sizeof(url));
+                urlLength = _pendingMode == Mode::Loader
+                    ? NacUrl::BuildLoaderUrl(_pendingIp, url, sizeof(url))
+                    : NacUrl::BuildBridgeUrl(_pendingIp, url, sizeof(url));
                 script = &NacUrl::WriteScript;
                 break;
             case Action::Restore:

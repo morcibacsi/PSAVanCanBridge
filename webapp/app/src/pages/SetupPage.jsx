@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {copy, getValue, setValue, sections, options, label, range, vinText, validate, parseDraft, display,
     changes, nacApp} from '../setup/model';
-import {useNacApp, NacAppView, nacSummary, writeText, restoreText, RESTART_TEXT} from '../setup/NacApp';
+import {useNacApp, NacAppView, nacSummary} from '../setup/NacApp';
 import {updateUrl, uploadBlocker, uploadFirmware} from '../setup/firmwareUpdate';
 import {stamp, plural} from '../format';
 import {useWide, Frame, Nav, Dot, Row, Switch, Choice, Options, Stepper, Buttons, Button} from '../components/ui';
@@ -18,7 +18,7 @@ function number(text) { return /^\s*\d+\s*$/.test(text) ? Number(text) : null; }
 
 // Responsive settings editor: list -> detail on narrow screens (NAC SD, phones),
 // sidebar + detail on wide screens (NAC HD/WHD, desktop). One set of rows for all sizes.
-export default function SetupPage({bridge, onExit}) {
+export default function SetupPage({bridge, onExit, resume}) {
     const [saved, setSaved] = useState(null);
     const [draft, setDraft] = useState(null);
     const [section, setSection] = useState(null);
@@ -67,7 +67,18 @@ export default function SetupPage({bridge, onExit}) {
             pending.current.forEach(cancel => cancel());
         };
     }, []);
-    const nac = useNacApp(call);
+    const nac = useNacApp(call, {endpoint: bridge.endpoint});
+    // Resume the loader wizard when the NAC reopened the app mid-setup: open NAC app in With
+    // loader mode with the step-1 address preselected. Runs once, after the settings load.
+    const resumedRef = useRef(false);
+    useEffect(() => {
+        if (resume && draft && !resumedRef.current) {
+            resumedRef.current = true;
+            setSection('nac-app');
+            setOverlay(null);
+            nac.resume(resume.ip);
+        }
+    }, [resume, !!draft]);
     // The NAC app section follows the saved settings, not the draft; it sits before Device.
     const nacGroup = nacApp(saved);
     const groups = draft ? sections(draft) : [];
@@ -248,8 +259,8 @@ export default function SetupPage({bridge, onExit}) {
         const item = rows[key];
         return item ? <Row key={key} path={key} label={item[0]} tip={item[1]} stack={item[3]}>{item[2]}</Row> : null;
     }
-    function nacStart(title, text, verb, action, ip) {
-        confirm(title, text, verb, () => { setOverlay(null); setNotice(null); nac.start(action, ip); });
+    function nacConfirm(title, text, verb, run) {
+        confirm(title, text, verb, () => { setOverlay(null); setNotice(null); run(); });
     }
     function summary(group) {
         if (group.key === 'nac-app') { return nacSummary(nac, group.allowed); }
@@ -332,10 +343,7 @@ export default function SetupPage({bridge, onExit}) {
     } else if (overlay) { content = overlayView(); }
     else if (active && active.key === 'nac-app') {
         content = <div><p className="st-desc">{active.description}</p>
-            <NacAppView nac={nac} allowed={active.allowed} reason={active.reason} busy={busy}
-                onWrite={() => nacStart('Write to NAC', writeText(nac.ip), 'Write', 'set', nac.ip)}
-                onRestore={() => nacStart('Restore factory page', restoreText(), 'Restore', 'restore')}
-                onRestart={() => nacStart('Restart NAC', RESTART_TEXT, 'Restart NAC', 'restart')} /></div>;
+            <NacAppView nac={nac} allowed={active.allowed} reason={active.reason} busy={busy} onConfirm={nacConfirm} /></div>;
     } else if (active) {
         content = <div><p className="st-desc">{active.description}</p><div className="st-card">{active.fields.map(field)}</div></div>;
     } else { content = nav(); }

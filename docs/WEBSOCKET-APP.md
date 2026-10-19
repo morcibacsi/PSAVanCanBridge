@@ -105,9 +105,14 @@ at once. Poll `GET nacUrl` until `state` is `done` or `failed`.
 ```json
 {"action": "read"}
 {"action": "set", "ip": "192.168.100.1"}
+{"action": "set", "ip": "192.168.100.1", "mode": "loader"}
 {"action": "restore"}
 {"action": "restart"}
 ```
+
+For `set`, an optional `mode` chooses what is written: `"direct"` (the default when omitted) writes the tap-to-load Direct URL; `"loader"` writes the loader bootstrap that starts the loader stored in the NAC's `System.Settings` key `L`.
+
+For the "With loader" wizard, a step-1 `set` may also carry `"wizard": true`: the firmware still writes the Direct URL but remembers the wizard and its address in RAM (not flash), so the NAC can resume the setup after the restart the user performs between steps. The hint is cleared by activating the loader (a `set` with `mode: "loader"`), a plain Direct `set`, a `restore`, or `{"action": "wizardClear"}` (which only forgets the hint and starts no job). Because it is RAM-only it survives a NAC restart but not a bridge reboot; losing it only costs the automatic resume, never any progress.
 
 The reply is `{"ok": true}` when the job started, otherwise `{"ok": false, "error": ...}`
 with one of:
@@ -116,6 +121,7 @@ with one of:
 |---|---|
 | `Unknown action.` | `action` is missing or not one of the four |
 | `Invalid IP address.` | `set` without a dotted IPv4 `ip` (each part 0-255, no leading zeros) |
+| `Unknown mode.` | `set` with a `mode` other than `direct` or `loader` |
 | `The destination protocol must be AEE2010.` | the saved destination protocol is not AEE2010 |
 | `A diagnostic client is connected.` | a `/ws` diagnostic client is connected |
 | `Another NAC job is running.` | a job has not finished yet |
@@ -126,6 +132,7 @@ with one of:
 {"ok": true, "data": {"state": "idle", "apIp": "192.168.100.1"}}
 {"ok": true, "data": {"state": "running", "action": "set", "step": 3, "steps": 9, "apIp": "192.168.100.1", "staIp": "192.168.1.50"}}
 {"ok": true, "data": {"state": "done", "action": "read", "result": {"kind": "bridge", "ip": "192.168.100.1", "url": "data:text/html,<body onclick=new(WebSocket)('ws://0xc0a86401').onmessage=function(e){eval(e.data)}>"}, "apIp": "192.168.100.1"}}
+{"ok": true, "data": {"state": "done", "action": "set", "result": {"kind": "loader", "ip": "192.168.100.1", "url": "data:text/html,<body onload=H='0xc0a86401';eval(System.Settings.Value('L'))>"}, "apIp": "192.168.100.1"}}
 {"ok": true, "data": {"state": "done", "action": "restore", "result": {"kind": "factory", "url": "file:///usr/share/brw/local/index.html"}, "apIp": "192.168.100.1"}}
 {"ok": true, "data": {"state": "done", "action": "restart", "result": {"restartRequested": true}, "apIp": "192.168.100.1"}}
 {"ok": true, "data": {"state": "failed", "action": "set", "error": "Write refused: 7F2E33", "apIp": "192.168.100.1"}}
@@ -140,11 +147,15 @@ with one of:
   `Read: zone has 250 bytes, expected 300`.
 - `result`: only when `done`. After `read`, `set` and `restore` it describes
   `URL_PSA` as read (after `set`/`restore`, as read back): `kind` is `bridge`
-  (the page built for `set`, with the decoded `ip`), `factory` or `other`;
-  `url` is the value without its trailing spaces, at most 100 characters,
-  non-printable bytes shown as `?`. After `restart` it is `{"restartRequested": true}`.
+  (the Direct page, with the decoded `ip`), `loader` (the loader bootstrap
+  written by `set` with `mode: 'loader'`, with the decoded `ip`), `factory` or
+  `other`; `url` is the value without its trailing spaces, at most 100
+  characters, non-printable bytes shown as `?`. After `restart` it is
+  `{"restartRequested": true}`.
 - `apIp`: always; the bridge's access point address, 192.168.100.1.
 - `staIp`: only when the bridge is connected to a network as a station.
+- `wizard`: only while a "With loader" setup is in progress; `{ip}` is the
+  address step 1 wrote, so the NAC can resume the wizard for it.
 
 The scripts (`src/Helpers/NacUrl/NacUrl.cpp`) are step tables run by
 `UdsScriptRunner` on `UdsChannel` (ISO-TP, one request in flight, 2 s per
@@ -158,11 +169,15 @@ session is open):
 | `restart` | `10 03`, `11 03`; no reply or a late reply counts as success, since the NAC may reboot first |
 
 Zone 0110 holds `URL_ACCUEIL` (bytes 0-99), `URL_PSA` (100-199) and `URL_PROXI`
-(200-299), ASCII padded with spaces; only `URL_PSA` changes. `set` writes
+(200-299), ASCII padded with spaces; only `URL_PSA` changes. `set` with the
+default Direct mode writes
 `data:text/html,<body onclick=new(WebSocket)('ws://0x<8 lowercase hex digits of the IP>').onmessage=function(e){eval(e.data)}>`
-(99 characters plus one space); `restore` writes
-`file:///usr/share/brw/local/index.html`. A failing step stops the script
-without retries; once a session was requested, `10 01` is still sent.
+(99 characters); `set` with `mode: 'loader'` writes the loader bootstrap
+`data:text/html,<body onload=H='0x<8 lowercase hex digits of the IP>';eval(System.Settings.Value('L'))>`
+(76 characters); `restore` writes `file:///usr/share/brw/local/index.html`.
+A failing step stops the script without retries; once a session was requested,
+`10 01` is still sent. The loader itself lives in the NAC's `System.Settings`
+store and is installed by the app, not the firmware (see `webapp/SETUP_PAGE.md`).
 
 Only one diagnostic job (a NAC URL job or the head unit VIN read below) runs
 at a time; they share one `UdsChannel` and a `UdsJobLock`. While a job runs, the

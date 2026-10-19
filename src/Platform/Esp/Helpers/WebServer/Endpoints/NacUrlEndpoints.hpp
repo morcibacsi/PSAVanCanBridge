@@ -18,6 +18,12 @@ class NacUrlEndpoints : public ApiCommandGroup
   private:
     CarState* _carState = nullptr;
     NacUrlJob* _job = nullptr;
+    // "With loader" wizard hint, remembered in RAM so the NAC can resume the setup after the
+    // step-1 restart (the bridge keeps running, so this survives a NAC restart but not a bridge
+    // reboot). Set by step 1 (Connect), cleared on activation, restore, a plain direct write or
+    // an explicit clear. Reported by GET nacUrl as result-independent status.
+    bool _wizardPending = false;
+    uint8_t _wizardIp[4] = {};
 
     const char* CommandStart(const cJSON* data, cJSON* reply);
     const char* CommandStatus(const cJSON* data, cJSON* reply);

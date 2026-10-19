@@ -19,11 +19,17 @@ namespace NacUrl
 
     constexpr char FACTORY_URL[] = "file:///usr/share/brw/local/index.html";
 
-    enum class Kind : uint8_t { Bridge, Factory, Other };
+    enum class Kind : uint8_t { Bridge, Factory, Loader, Other };
 
     // Writes the page that opens a WebSocket to ws://0x<ip>/ and evaluates
     // what it receives (99 characters) and a terminating zero. Returns the length.
     size_t BuildBridgeUrl(const uint8_t ip[4], char* out, size_t outSize);
+
+    // Writes the loader bootstrap: a start-up page that sets the bridge host in
+    // global H and evaluates the loader stored in the NAC's System.Settings key
+    // 'L' (the loader shows a Loading screen and connects to ws://0x<ip>/ itself).
+    // 76 characters plus a terminating zero. Returns the length.
+    size_t BuildLoaderUrl(const uint8_t ip[4], char* out, size_t outSize);
 
     // Strict dotted decimal a.b.c.d, each 0..255 without leading zeros.
     bool ParseIpv4(const char* text, uint8_t ip[4]);

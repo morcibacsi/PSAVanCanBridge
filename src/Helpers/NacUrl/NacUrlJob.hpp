@@ -15,6 +15,8 @@ class NacUrlJob
   public:
     enum class Action : uint8_t { None, Read, Set, Restore, Restart };
     enum class State : uint8_t { Idle, Running, Done, Failed };
+    // Set writes the Direct start-up URL or, for Loader, the loader bootstrap.
+    enum class Mode : uint8_t { Direct, Loader };
 
     struct Status
     {
@@ -32,8 +34,8 @@ class NacUrlJob
 
     NacUrlJob(IUdsChannel& channel, UdsJobLock& lock) : _runner(channel), _lock(lock) {}
 
-    // ip is used by Set. Returns false when this or another job holds the lock.
-    bool Start(Action action, const uint8_t ip[4]);
+    // ip and mode are used by Set. Returns false when this or another job holds the lock.
+    bool Start(Action action, const uint8_t ip[4], Mode mode = Mode::Direct);
     bool IsRunning() const { return _running.load(); }
     void Process(uint64_t now);
     Status GetStatus();
@@ -49,6 +51,7 @@ class NacUrlJob
     std::atomic_bool _running{false};
     bool _startPending = false;
     Action _pendingAction = Action::None;
+    Mode _pendingMode = Mode::Direct;
     uint8_t _pendingIp[4] = {};
     Status _status;
 

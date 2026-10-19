@@ -32,6 +32,29 @@ export function startUrl(ip) {
     const host = hexHost(ip);
     return host ? 'data:text/html,<body onclick=new(WebSocket)(\'ws://' + host + '\').onmessage=function(e){eval(e.data)}>' : null;
 }
+// The loader bootstrap (With loader mode): it runs on load, sets the bridge host in global H and
+// evaluates the loader stored in the NAC's System.Settings key 'L', which shows a Loading screen
+// and connects to ws://<host> itself. 76 bytes. Keep it byte for byte equal to the firmware's
+// BuildLoaderUrl; the preview shows exactly this text.
+export function loaderUrl(ip) {
+    const host = hexHost(ip);
+    return host ? 'data:text/html,<body onload=H=\'' + host + '\';eval(System.Settings.Value(\'L\'))>' : null;
+}
+// The bridge's IPv4 address as the NAC reaches it, derived from the WebSocket endpoint the app
+// was loaded from (ws://0x<hex>/... through the start-up page, or a dotted host). Returns dotted
+// IPv4 or null. On the NAC this is the address the loader wizard should preselect, since it is by
+// definition an address the NAC can reach the bridge at.
+export function endpointIp(endpoint) {
+    const m = /^wss?:\/\/([^/:?#]+)/i.exec(typeof endpoint === 'string' ? endpoint : '');
+    if (!m) { return null; }
+    const host = m[1];
+    const hex = /^0x([0-9a-f]{8})$/i.exec(host);
+    if (hex) {
+        return [0, 2, 4, 6].map(i => parseInt(hex[1].slice(i, i + 2), 16)).join('.');
+    }
+    const parts = parseIp(host);
+    return parts ? parts.join('.') : null;
+}
 // UTF-8 byte count (the URL is ASCII, so this equals its length).
 export function byteLength(text) {
     return unescape(encodeURIComponent(text)).length;

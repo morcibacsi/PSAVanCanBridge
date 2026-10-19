@@ -105,6 +105,16 @@ function loadSource(relative) {
     require('node:vm').runInNewContext(code, {exports: module.exports});
     return module.exports;
 }
+// Like loadSource, but with a require map for imports and host timers for modules that schedule.
+function loadSourceWith(relative, deps) {
+    const filename = path.join(__dirname, relative);
+    const code = require('@babel/core').transformSync(fs.readFileSync(filename, 'utf8'), {
+        presets: [['@babel/preset-env', {targets: {ie: '9'}, modules: 'commonjs'}]], filename
+    }).code;
+    const module = {exports: {}};
+    require('node:vm').runInNewContext(code, {exports: module.exports, require: name => deps[name], setTimeout, clearTimeout});
+    return module.exports;
+}
 const dashboardSample = loadSource('src/dashboard/sample.js');
 
 // Fake firmware app API, answering like the ESP32 /a?api=1 handler.
@@ -117,7 +127,7 @@ function fakeFirmware() {
         fuel: JSON.parse(JSON.stringify(dashboardSample.fuel)), handle, config: () => config,
         // NAC start-up URL jobs: each GET advances one step; `fail` ends the job with that error,
         // `refuse` rejects the start.
-        nac: {steps: 2, fail: null, refuse: null, staIp: '192.168.1.50', job: null,
+        nac: {steps: 2, fail: null, refuse: null, staIp: '192.168.1.50', job: null, wizard: null,
             current: {kind: 'factory', url: 'file:///usr/share/brw/local/index.html'}}};
     function clock() {
         const d = new Date(Date.now() + offset);
@@ -144,10 +154,18 @@ function fakeFirmware() {
         case 'GET fuel_tracker.json': return {ok: true, data: firmware.fuel};
         case 'POST nacUrl': {
             const nac = firmware.nac;
+            if (data.action === 'wizardClear') { nac.wizard = null; return {ok: true, data: null}; }
             if (nac.refuse) { return {ok: false, error: nac.refuse}; }
             if (nac.job && nac.job.state === 'running') { return {ok: false, error: 'Another NAC job is running.'}; }
             if (config.DESTINATION_PROTOCOL !== 3) { return {ok: false, error: 'The destination protocol must be AEE2010.'}; }
-            nac.job = {state: 'running', action: data.action, ip: data.ip, step: 0, steps: nac.steps};
+            if (data.action === 'set' && data.mode !== undefined && data.mode !== 'direct' && data.mode !== 'loader') {
+                return {ok: false, error: 'Unknown mode.'};
+            }
+            // The loader-wizard hint: set by step 1 (Connect, wizard: true), cleared by any other write.
+            if (data.action === 'set') { nac.wizard = data.wizard ? {ip: data.ip} : null; }
+            if (data.action === 'restore') { nac.wizard = null; }
+            nac.job = {state: 'running', action: data.action, ip: data.ip,
+                mode: data.mode === 'loader' ? 'loader' : 'direct', step: 0, steps: nac.steps};
             return {ok: true, data: null};
         }
         case 'GET nacUrl': {
@@ -159,8 +177,10 @@ function fakeFirmware() {
                     job.state = 'done';
                     if (job.action === 'set') {
                         const host = '0x' + job.ip.split('.').map(n => ('0' + Number(n).toString(16)).slice(-2)).join('');
-                        nac.current = {kind: 'bridge', ip: job.ip,
-                            url: "data:text/html,<body onclick=new(WebSocket)('ws://" + host + "').onmessage=function(e){eval(e.data)}>"};
+                        nac.current = job.mode === 'loader' ?
+                            {kind: 'loader', ip: job.ip, url: "data:text/html,<body onload=H='" + host + "';eval(System.Settings.Value('L'))>"} :
+                            {kind: 'bridge', ip: job.ip,
+                                url: "data:text/html,<body onclick=new(WebSocket)('ws://" + host + "').onmessage=function(e){eval(e.data)}>"};
                     }
                     if (job.action === 'restore') { nac.current = {kind: 'factory', url: 'file:///usr/share/brw/local/index.html'}; }
                     job.result = job.action === 'restart' ? {restartRequested: true} : nac.current;
@@ -171,6 +191,7 @@ function fakeFirmware() {
             if (job.error) { status.error = job.error; }
             if (job.state === 'done') { status.result = job.result; }
             if (nac.staIp) { status.staIp = nac.staIp; }
+            if (nac.wizard) { status.wizard = nac.wizard; }
             return {ok: true, data: JSON.parse(JSON.stringify(status))};
         }
         case 'DELETE fuel_tracker.json': {
@@ -1185,6 +1206,72 @@ test('NAC start-up URL builder matches the firmware format and validates address
     assert.equal(m.ipError('192.168.1.50'), '');
     assert.equal(m.startUrl('300.1.1.1'), null);
     assert.equal(m.FACTORY_URL, 'file:///usr/share/brw/local/index.html');
+    // The loader bootstrap mirrors the firmware's BuildLoaderUrl byte for byte (76 bytes).
+    const loader = m.loaderUrl('192.168.100.1');
+    assert.equal(loader, "data:text/html,<body onload=H='0xc0a86401';eval(System.Settings.Value('L'))>");
+    assert.equal(m.byteLength(loader), 76);
+    assert.ok(m.byteLength(loader) <= m.URL_LIMIT);
+    assert.equal(m.byteLength(m.loaderUrl('10.0.0.5')), 76);
+    assert.equal(m.loaderUrl('300.1.1.1'), null);
+});
+
+test('NAC loader marker and settings store install, verify and remove the stored loader', () => {
+    const loaderModule = loadSource('src/setup/loader.js');
+    const store = loadSourceWith('src/setup/nacSettings.js', {'./loader': loaderModule});
+    const {LOADER_TEXT, LOADER_VERSION, LOADER_KEY, loaderVersion} = loaderModule;
+    // The version marker opens the loader text and round-trips.
+    assert.equal(LOADER_KEY, 'L');
+    assert.equal(loaderVersion(LOADER_TEXT), LOADER_VERSION);
+    assert.equal(loaderVersion('/* NACL v0 */\n...'), 0);
+    assert.equal(loaderVersion(''), null);
+    assert.equal(loaderVersion('random text'), null);
+    // The loader keeps the bootloader contract: a direct eval in a regular function(e) handler.
+    assert.match(LOADER_TEXT, /ws\.onmessage = function \(e\) \{[\s\S]*?eval\(e\.data\);/);
+    assert.doesNotMatch(LOADER_TEXT, /`/); // No backticks for Qt5 WebKit 5.5.
+
+    // A fake System.Settings whose Save is debounced: a read before the settle sees the old value.
+    function fakeSettings() {
+        const kv = {};
+        let flushed = {};
+        return {
+            SetValue(key, value) { kv[key] = String(value); },
+            Remove(key) { delete kv[key]; },
+            Value(key) { return Object.prototype.hasOwnProperty.call(flushed, key) ? flushed[key] : ''; },
+            Save() { flushed = JSON.parse(JSON.stringify(kv)); },
+            _peek: key => kv[key]
+        };
+    }
+    const results = [];
+    // Values created inside the VM context have a different Object prototype; normalise for deepEqual.
+    const done = (error, info) => results.push(error ? {error: error.message} : JSON.parse(JSON.stringify(info)));
+
+    // read: empty store is missing.
+    const empty = fakeSettings();
+    store.createLoaderStore(empty).read(done);
+    assert.deepEqual(results.pop(), {status: 'missing', version: null, length: 0});
+
+    // install: writes, saves, and after the settle verifies by reading back the exact text.
+    const settings = fakeSettings();
+    const api = store.createLoaderStore(settings, {settle: 5});
+    api.install(done);
+    assert.equal(results.length, 0, 'install waits for the save to settle');
+    assert.equal(settings._peek(LOADER_KEY), LOADER_TEXT);
+    return new Promise(resolve => setTimeout(resolve, 20)).then(() => {
+        assert.deepEqual(results.pop(), {status: 'installed', version: LOADER_VERSION, length: LOADER_TEXT.length});
+        // read now reports the installed current version.
+        api.read(done);
+        assert.equal(results.pop().status, 'installed');
+        // An older stored version reads as outdated.
+        settings.SetValue(LOADER_KEY, '/* NACL v0 */ old'); settings.Save();
+        api.read(done);
+        assert.equal(results.pop().status, 'outdated');
+        // remove: deletes, saves, and after the settle confirms it is gone.
+        api.remove(done);
+        assert.equal(results.length, 0, 'remove waits for the save to settle');
+        return new Promise(resolve => setTimeout(resolve, 20));
+    }).then(() => {
+        assert.deepEqual(results.pop(), {status: 'missing', version: null, length: 0});
+    });
 });
 
 test('NAC start-up page loads the bootloader on a tap, tries again on later taps and then leaves taps to the app', async () => {
@@ -1357,6 +1444,133 @@ test('Setup NAC app keeps back disabled during a job and stops polling when the 
         const polled = n.gets();
         await pause(2300);
         assert.equal(n.gets(), polled);
+    } finally { b.close(); }
+});
+
+test('Setup NAC app With loader guides install, activate and remove on the NAC', async () => {
+    const b = browser();
+    const s = setup(b);
+    const n = nacHelpers(b, s);
+    const kv = {};
+    // The native System.Settings store, as on the NAC.
+    b.w.System = {Settings: {
+        SetValue(key, value) { kv[key] = String(value); },
+        Remove(key) { delete kv[key]; },
+        Value(key) { return Object.prototype.hasOwnProperty.call(kv, key) ? kv[key] : ''; },
+        Save() {}
+    }};
+    const step = nth => s.q('[data-testid="nac-step-' + nth + '"]');
+    try {
+        const config = b.state.firmware.config();
+        config.RADIO_TYPE = 5;
+        config.DESTINATION_PROTOCOL = 3;
+        await s.start();
+        await s.open('NAC app');
+        await until(() => n.posts().length, 'automatic read');
+        await n.finished('read');
+        // On the NAC the address is preselected from the connection the app was loaded from
+        // (ws://0xc0a86403 -> 192.168.100.3), not the AP default.
+        assert.equal(s.buttonIn(s.row('nac.address'), 'Custom').getAttribute('aria-pressed'), 'true');
+        assert.equal(s.row('nac.custom').querySelector('input').value, '192.168.100.3');
+        // Switch to With loader: the preview shows the 76-byte bootstrap, not the tap-to-load URL.
+        await s.press(s.buttonIn(s.row('nac.mode'), 'With loader'));
+        assert.match(b.text('nac-preview'), /onload=H='0xc0a86403';eval\(System\.Settings\.Value\('L'\)\)>/);
+        assert.equal(b.text('nac-bytes'), '76/100 bytes');
+        // On the NAC: step 1 is done, step 2 offers Install, step 3 waits for step 2.
+        assert.match(step(1).textContent, /done/);
+        assert.equal(s.buttonIn(step(2), 'Install loader').disabled, false);
+        assert.equal(s.buttonIn(n.view(), 'Activate'), undefined);
+        // Install -> confirm -> stored, saved, verified by reading it back.
+        await s.press(s.buttonIn(step(2), 'Install loader'));
+        assert.equal(s.title(), 'Install the loader');
+        await n.confirm('Install');
+        await until(() => /Installed \(v1\)/.test(b.text('nac-step-2-state')), 'installed loader');
+        assert.match(kv.L, /^\/\* NACL v1 \*\//);
+        // Activate -> writes the loader bootstrap with mode loader; the current URL becomes the loader.
+        await s.press(s.buttonIn(step(3), 'Activate'));
+        assert.equal(s.title(), 'Activate the loader');
+        await n.confirm('Activate');
+        await n.finished('set');
+        assert.deepEqual(n.posts().at(-1).data, {action: 'set', ip: '192.168.100.3', mode: 'loader'});
+        assert.match(b.text('nac-current'), /Loader · this bridge \(192\.168\.100\.3\)/);
+        assert.match(step(3).textContent, /Loader active/);
+        assert.match(step(3).textContent, /Verified after restart/);
+        // Remove -> deletes the stored loader; step 2 returns to Install.
+        await s.press(s.buttonIn(step(2), 'Remove'));
+        assert.equal(s.title(), 'Remove the loader');
+        await n.confirm('Remove');
+        await until(() => s.buttonIn(step(2), 'Install loader'), 'removed loader');
+        assert.equal(kv.L, undefined);
+    } finally { b.close(); }
+});
+
+test('Setup NAC app With loader is gated off the NAC and offers Connect', async () => {
+    const b = browser();
+    const s = setup(b);
+    const n = nacHelpers(b, s);
+    const step = nth => s.q('[data-testid="nac-step-' + nth + '"]');
+    try {
+        const config = b.state.firmware.config();
+        config.RADIO_TYPE = 5;
+        config.DESTINATION_PROTOCOL = 3;
+        await s.start();
+        await s.open('NAC app');
+        await until(() => n.posts().length, 'automatic read');
+        await n.finished('read');
+        await s.press(s.buttonIn(s.row('nac.mode'), 'With loader'));
+        // Not on the NAC (no System bridge): step 1 offers Connect, step 2 is disabled with a reason.
+        assert.equal(s.buttonIn(step(1), 'Connect').disabled, false);
+        assert.match(step(2).textContent, /Open this page on the NAC/);
+        assert.equal(s.buttonIn(step(2), 'Install loader').disabled, true);
+        assert.equal(s.buttonIn(n.view(), 'Activate'), undefined);
+        // Connect writes the Direct tap-to-load URL and flags the loader wizard so the NAC resumes.
+        await s.press(s.buttonIn(step(1), 'Connect'));
+        assert.equal(s.title(), 'Connect the NAC to the bridge');
+        await n.confirm('Write');
+        await n.finished('set');
+        assert.deepEqual(n.posts().at(-1).data, {action: 'set', ip: '192.168.100.1', wizard: true});
+        assert.match(b.text('nac-current'), /This bridge/);
+        // The bridge now remembers the wizard for the NAC to resume.
+        assert.deepEqual(b.state.firmware.nac.wizard, {ip: '192.168.100.1'});
+    } finally { b.close(); }
+});
+
+test('On the NAC the app resumes the loader wizard from the bridge hint instead of Home', async () => {
+    const b = browser();
+    const kv = {};
+    b.w.System = {Settings: {
+        SetValue(key, value) { kv[key] = String(value); },
+        Remove(key) { delete kv[key]; },
+        Value(key) { return Object.prototype.hasOwnProperty.call(kv, key) ? kv[key] : ''; },
+        Save() {}
+    }};
+    const q = selector => b.w.document.querySelector(selector);
+    try {
+        const config = b.state.firmware.config();
+        config.RADIO_TYPE = 5;
+        config.DESTINATION_PROTOCOL = 3;
+        // As if the PC did step 1: the bridge remembers the wizard and the step's address.
+        b.state.firmware.nac.wizard = {ip: '192.168.100.3'};
+        const posts = () => b.state.firmware.requests.filter(r => r.method === 'POST' && r.path === 'nacUrl');
+        await b.start();
+        // The app opens Setup on the NAC app section (With loader), not Home.
+        await until(() => q('.st-title') && q('.st-title').textContent === 'NAC app', 'NAC app section opens');
+        // Let the automatic read finish before interacting.
+        await until(() => posts().some(r => r.data && r.data.action === 'read'), 'automatic read starts');
+        await until(() => !q('[data-testid="nac-progress"]') && q('[data-testid="nac-step-2"]'), 'wizard steps after the read');
+        assert.match(b.text('nac-resumed'), /Loaded on the NAC/);
+        // While resuming, the focus is the steps: the mode toggle, current URL and address are hidden.
+        assert.equal(q('[data-path="nac.mode"]'), null);
+        assert.equal(q('[data-path="nac.current"]'), null);
+        assert.equal(q('[data-path="nac.address"]'), null);
+        // Dismiss clears the hint on the bridge and reveals the full section.
+        q('.na-link').click(); await tick();
+        await until(() => !q('[data-testid="nac-resumed"]'), 'dismissed');
+        assert.equal(b.state.firmware.nac.wizard, null);
+        assert.ok(q('[data-path="nac.mode"]'), 'full section back after dismiss');
+        assert.equal(Array.from(q('[data-path="nac.mode"]').querySelectorAll('button'))
+            .find(e => e.textContent === 'With loader').getAttribute('aria-pressed'), 'true');
+        assert.equal(q('[data-path="nac.custom"] input').value, '192.168.100.3');
     } finally { b.close(); }
 });
 

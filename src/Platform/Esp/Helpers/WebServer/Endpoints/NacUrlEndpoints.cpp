@@ -66,23 +66,61 @@ const ApiCommand* NacUrlEndpoints::GetCommands(size_t& count) const
     return commands;
 }
 
-// data {action: read|set|restore|restart, ip: "a.b.c.d" for set}; replies at
-// once, the job runs on the destination task.
+// data {action: read|set|restore|restart|wizardClear, ip: "a.b.c.d" for set, mode:
+// direct|loader for set, wizard: true to remember the loader wizard for set}; replies at
+// once, the job runs on the destination task. wizardClear just forgets the hint, no job.
 const char* NacUrlEndpoints::CommandStart(const cJSON* data, cJSON*)
 {
-    const NacUrlJob::Action action = ParseAction(cJSON_GetStringValue(cJSON_GetObjectItem(data, "action")));
+    const char* actionText = cJSON_GetStringValue(cJSON_GetObjectItem(data, "action"));
+    if (actionText != nullptr && strcmp(actionText, "wizardClear") == 0)
+    {
+        _wizardPending = false;
+        return nullptr;
+    }
+    const NacUrlJob::Action action = ParseAction(actionText);
     if (action == NacUrlJob::Action::None)
         return "Unknown action.";
     uint8_t ip[4] = {};
-    if (action == NacUrlJob::Action::Set &&
-        !NacUrl::ParseIpv4(cJSON_GetStringValue(cJSON_GetObjectItem(data, "ip")), ip))
-        return "Invalid IP address.";
+    NacUrlJob::Mode mode = NacUrlJob::Mode::Direct;
+    bool wizard = false;
+    if (action == NacUrlJob::Action::Set)
+    {
+        if (!NacUrl::ParseIpv4(cJSON_GetStringValue(cJSON_GetObjectItem(data, "ip")), ip))
+            return "Invalid IP address.";
+        const cJSON* modeItem = cJSON_GetObjectItem(data, "mode");
+        const char* modeText = cJSON_GetStringValue(modeItem);
+        if (modeText == nullptr && modeItem != nullptr)
+            return "Unknown mode.";
+        if (modeText != nullptr)
+        {
+            if (strcmp(modeText, "direct") == 0)
+                mode = NacUrlJob::Mode::Direct;
+            else if (strcmp(modeText, "loader") == 0)
+                mode = NacUrlJob::Mode::Loader;
+            else
+                return "Unknown mode.";
+        }
+        wizard = cJSON_IsTrue(cJSON_GetObjectItem(data, "wizard"));
+    }
     if (_job == nullptr || _carState->DESTINATION_PROTOCOL != static_cast<uint8_t>(ProtocolType::AEE2010))
         return "The destination protocol must be AEE2010.";
     if (_carState->DiagConnected)
         return "A diagnostic client is connected.";
-    if (!_job->Start(action, ip))
+    if (!_job->Start(action, ip, mode))
         return "Another NAC job is running.";
+    // The job started: update the loader-wizard hint. Step 1 (Connect) sets it; activating the
+    // loader, a plain direct write or a restore clears it. Read and restart leave it untouched
+    // so the hint survives the restart the user performs between steps.
+    if (action == NacUrlJob::Action::Set)
+    {
+        _wizardPending = wizard;
+        if (wizard)
+            memcpy(_wizardIp, ip, sizeof(_wizardIp));
+    }
+    else if (action == NacUrlJob::Action::Restore)
+    {
+        _wizardPending = false;
+    }
     return nullptr;
 }
 
@@ -113,7 +151,7 @@ const char* NacUrlEndpoints::CommandStatus(const cJSON*, cJSON* reply)
         else if (result != nullptr && status.hasUrl)
         {
             cJSON_AddStringToObject(result, "kind", NacUrl::KindName(status.kind));
-            if (status.kind == NacUrl::Kind::Bridge)
+            if (status.kind == NacUrl::Kind::Bridge || status.kind == NacUrl::Kind::Loader)
                 AddIp(result, "ip", status.ip);
             cJSON_AddStringToObject(result, "url", status.url);
         }
@@ -123,5 +161,12 @@ const char* NacUrlEndpoints::CommandStatus(const cJSON*, cJSON* reply)
     uint8_t stationIp[4];
     if (GetStationIp(stationIp))
         AddIp(data, "staIp", stationIp);
+    // The loader-wizard hint, so the NAC can resume the setup after the step-1 restart.
+    if (_wizardPending)
+    {
+        cJSON* wizard = cJSON_AddObjectToObject(data, "wizard");
+        if (wizard != nullptr)
+            AddIp(wizard, "ip", _wizardIp);
+    }
     return nullptr;
 }

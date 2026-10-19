@@ -175,6 +175,13 @@ std::string BridgeUrl(const uint8_t ip[4])
     return std::string(url, length);
 }
 
+std::string LoaderUrl(const uint8_t ip[4])
+{
+    char url[NacUrl::URL_FIELD_LENGTH + 1];
+    const size_t length = NacUrl::BuildLoaderUrl(ip, url, sizeof(url));
+    return std::string(url, length);
+}
+
 // ---------------------------------------------------------------------------
 
 void TestUrlBuilder()
@@ -191,6 +198,23 @@ void TestUrlBuilder()
 
     char small[50];
     assert(NacUrl::BuildBridgeUrl(ip, small, sizeof(small)) == 0);
+}
+
+void TestLoaderUrlBuilder()
+{
+    const uint8_t ip[4] = { 192, 168, 100, 25 };
+    const std::string url = LoaderUrl(ip);
+    assert(url.size() == 76);
+    assert(url == "data:text/html,<body onload=H='0xc0a86419';eval(System.Settings.Value('L'))>");
+
+    const uint8_t other[4] = { 10, 0, 171, 255 };
+    const std::string url2 = LoaderUrl(other);
+    assert(url2.size() == 76);
+    assert(url2.find("H='0x0a00abff'") != std::string::npos);
+
+    // It must fit the 100-byte field with room for the terminating zero.
+    char small[40];
+    assert(NacUrl::BuildLoaderUrl(ip, small, sizeof(small)) == 0);
 }
 
 void TestParseIpv4()
@@ -220,6 +244,25 @@ void TestClassify()
     upper.replace(upper.find("c0a86419"), 8, "C0A86419");
     field = Field(upper);
     assert(NacUrl::Classify(field.data(), field.size(), text, ip) == NacUrl::Kind::Bridge);
+
+    const uint8_t loaderIp[4] = { 192, 168, 100, 25 };
+    uint8_t decodedLoader[4] = {};
+    field = Field(LoaderUrl(loaderIp));
+    assert(NacUrl::Classify(field.data(), field.size(), text, decodedLoader) == NacUrl::Kind::Loader);
+    assert(memcmp(decodedLoader, loaderIp, 4) == 0);
+    assert(strlen(text) == 76);
+
+    // Upper case hex in the loader host still decodes.
+    std::string upperLoader = LoaderUrl(loaderIp);
+    upperLoader.replace(upperLoader.find("c0a86419"), 8, "C0A86419");
+    field = Field(upperLoader);
+    assert(NacUrl::Classify(field.data(), field.size(), text, decodedLoader) == NacUrl::Kind::Loader);
+
+    // A corrupt loader host is Other, not Loader.
+    std::string brokenLoader = LoaderUrl(loaderIp);
+    brokenLoader.replace(brokenLoader.find("c0a86419"), 8, "c0a8641z");
+    field = Field(brokenLoader);
+    assert(NacUrl::Classify(field.data(), field.size(), text, decodedLoader) == NacUrl::Kind::Other);
 
     field = Field(NacUrl::FACTORY_URL);
     assert(NacUrl::Classify(field.data(), field.size(), text, ip) == NacUrl::Kind::Factory);
@@ -663,6 +706,27 @@ void TestJobOverIsoTp()
     assert(status.state == NacUrlJob::State::Done && status.restartRequested && !status.hasUrl);
 }
 
+void TestJobLoaderMode()
+{
+    BusHarness h;
+    h.nac.pendingBeforeWrite = 1;
+    h.bus.repliesDelayTicks = 5;
+    UdsJobLock lock;
+    NacUrlJob job(h.channel, lock);
+
+    const uint8_t ip[4] = { 192, 168, 100, 1 };
+    assert(job.Start(NacUrlJob::Action::Set, ip, NacUrlJob::Mode::Loader));
+    for (int i = 0; i < 3000 && job.IsRunning(); i++)
+        h.Pump([&] { job.Process(h.now); });
+    const NacUrlJob::Status status = job.GetStatus();
+    assert(status.state == NacUrlJob::State::Done);
+    assert(status.action == NacUrlJob::Action::Set);
+    // The loader bootstrap was written and reads back as the loader kind.
+    assert(status.hasUrl && status.kind == NacUrl::Kind::Loader && memcmp(status.ip, ip, 4) == 0);
+    assert(strcmp(status.url, LoaderUrl(ip).c_str()) == 0);
+    assert(h.bus.requests.back() == Hex("1001"));
+}
+
 void TestJobFailureStatus()
 {
     BusHarness h;
@@ -683,6 +747,7 @@ void TestJobFailureStatus()
 int main()
 {
     TestUrlBuilder();
+    TestLoaderUrlBuilder();
     TestParseIpv4();
     TestClassify();
     TestRunnerSetHappyPath();
@@ -696,6 +761,7 @@ int main()
     TestChannelTimeoutAndNegative();
     TestChannelTesterPresent();
     TestJobOverIsoTp();
+    TestJobLoaderMode();
     TestJobFailureStatus();
     printf("NAC URL tests passed\n");
     return 0;

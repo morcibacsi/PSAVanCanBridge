@@ -112,7 +112,20 @@ export default css([
     ['.na-prog', 'background:#1e2c39;border:1px solid #2c3e4f;border-radius:8px;padding:12px 16px;margin:0 0 10px;'],
     ['.na-bar', 'height:18px;margin:8px 4px;background:#0f171f;border:1px solid #3b5368;border-radius:9px;overflow:hidden;'],
     ['.na-fill', 'display:block;height:18px;background:#2f7fc4;'],
-    ['.st .na-step', 'font-size:20px;font-weight:bold;']
+    ['.st .na-step', 'font-size:20px;font-weight:bold;'],
+    // With-loader mode: the guided three-step list.
+    ['.na-steps', 'margin:4px 0 10px;'],
+    ['.na-s', 'border:1px solid #2c3e4f;border-radius:8px;padding:10px 14px;margin:0 0 8px;background:#1b2834;'],
+    ['.na-s.na-active', 'border-color:#4aa3f0;background:#1e2c39;'],
+    ['.na-s.na-todo', 'opacity:0.6;'],
+    ['.na-s-head', 'display:block;'],
+    ['.na-s-mark', 'display:inline-block;width:24px;font-weight:bold;'],
+    ['.na-s.na-done .na-s-mark', 'color:#6fd19a;'],
+    ['.na-s-title', 'font-weight:bold;'],
+    ['.na-s-state', 'display:inline-block;margin-left:8px;color:#9fb6cc;font-weight:normal;'],
+    ['.na-s-note', 'display:block;margin:6px 0 0 24px;line-height:19px;color:#cfe0ee;'],
+    ['.na-s-act', 'margin:8px 0 0 24px;'],
+    ['.st .na-link', 'display:inline-block;margin-left:10px;min-height:0;padding:2px 8px;font-size:14px;background:transparent;border:1px solid #3b5368;']
 ]) +
 // Narrow screens without the sidebar: two-column section grid where it fits (NAC SD).
 '@media screen and (min-width:600px){' + css([
