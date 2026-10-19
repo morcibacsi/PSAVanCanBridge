@@ -100,7 +100,8 @@ const ApiCommand* DeviceApiEndpoints::GetCommands(size_t& count) const
         { "GET", "time", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandGetTime> },
         { "POST", "time", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandSetTime> },
         { "GET", "reboot", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandReboot>, true },
-        { "GET", "getVin", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandRequestVinRead> }
+        { "GET", "getVin", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandRequestVinRead> },
+        { "POST", "multimediaControl", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandMultimediaControl> }
     };
     count = sizeof(commands) / sizeof(commands[0]);
     return commands;
@@ -153,4 +154,15 @@ const char* DeviceApiEndpoints::CommandRequestVinRead(const cJSON* data, cJSON*)
         return "radioType must be a number from 0 to 9.";
     _deviceApi->RequestVinRead((int)value);
     return nullptr;
+}
+
+const char* DeviceApiEndpoints::CommandMultimediaControl(const cJSON* data, cJSON* reply)
+{
+    const char* error = _deviceApi->RequestMultimediaControl(data);
+    if (error == nullptr)
+    {
+        cJSON* result = cJSON_AddObjectToObject(reply, "data");
+        cJSON_AddBoolToObject(result, "accepted", true);
+    }
+    return error;
 }

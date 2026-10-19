@@ -117,6 +117,11 @@ void BridgeRuntime::ProcessDestinationOutputOnce()
         _hooks.periodic(_hooks.context, _carState->CurrenTime);
     }
     _destination->GenerateMessages(IProtocolHandler::MessageDirection::Destination);
+    if (_carState->DESTINATION_PROTOCOL == static_cast<uint8_t>(ProtocolType::AEE2010) &&
+        _carState->MultimediaControlState.Update(_carState->CurrenTime))
+    {
+        _destination->ProcessImmediateSignal(ImmediateSignal::RadioRemote);
+    }
     _destination->UpdateMessages(_carState->CurrenTime);
 }
 

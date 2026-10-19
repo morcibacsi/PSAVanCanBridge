@@ -2,6 +2,7 @@
 #include "Helpers/FirmwareImage.hpp"
 
 #include <cstdio>
+#include <cstring>
 
 std::unique_ptr<cJSON, cJSONDeleter> DeviceApi::GetConfig()
 {
@@ -57,4 +58,33 @@ void DeviceApi::RequestVinRead(int radioType)
     {
         _immediateSignalCallback(ImmediateSignal::StartVinRead);
     }
+}
+
+const char* DeviceApi::RequestMultimediaControl(const cJSON* data)
+{
+    if (_carState->DESTINATION_PROTOCOL != static_cast<uint8_t>(ProtocolType::AEE2010))
+    {
+        return "Multimedia controls require an AEE2010 destination.";
+    }
+    const char* action = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(data, "action"));
+    if (!cJSON_IsObject(data) || action == nullptr)
+    {
+        return "Expected a multimedia action.";
+    }
+    using Action = MultimediaControl::Action;
+    static constexpr struct { const char* name; Action action; } actions[] =
+    {
+        {"previous", Action::Previous}, {"next", Action::Next},
+        {"volumeDown", Action::VolumeDown}, {"volumeUp", Action::VolumeUp},
+        {"mute", Action::Mute}, {"source", Action::Source}
+    };
+    for (const auto& entry : actions)
+    {
+        if (strcmp(action, entry.name) == 0)
+        {
+            return _carState->MultimediaControlState.Request(entry.action) ? nullptr :
+                "A remote button press is already in progress. Tap again shortly.";
+        }
+    }
+    return "Unknown multimedia action.";
 }

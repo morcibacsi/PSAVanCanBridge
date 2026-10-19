@@ -139,6 +139,9 @@ function fakeFirmware() {
         requests.push(request);
         const data = request.data;
         switch (request.method + ' ' + request.path) {
+        case 'POST multimediaControl':
+            if (firmware.mediaError) { return {ok: false, error: firmware.mediaError}; }
+            return {ok: true, data: {accepted: true}};
         case 'GET config.json': return {ok: true, data: config};
         case 'POST config': config = JSON.parse(JSON.stringify(data)); return {ok: true, data: null};
         case 'GET time': return {ok: true, data: clock()};
@@ -1775,6 +1778,38 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         assert.equal(calls.length, closed);
         assert.ok(calls.every(call => /^(Media\.(Get\w+)|Radio\.(GetBand|GetFrequency|GetPreset|PSName|Text|RDS|TA|PTY))$/.test(call)));
         assert.equal(b.sockets.length, sockets);
+        assert.equal(b.reports.length, 0);
+    } finally { b.close(); }
+});
+
+test('Multimedia remote buttons send one command, show errors and cancel on leaving', async () => {
+    const b = browser();
+    const commands = () => b.state.firmware.requests.filter(r => r.path === 'multimediaControl');
+    try {
+        await b.start(); await b.click('Multimedia');
+        assert.equal(commands().length, 0);
+        const actions = [['Previous', 'previous'], ['Mute', 'mute'], ['Next', 'next'],
+            ['Volume −', 'volumeDown'], ['Source', 'source'], ['Volume +', 'volumeUp']];
+        for (const [label, action] of actions) {
+            await b.click(label);
+            b.button(label).click(); // Repeated taps while pending cannot duplicate a command.
+            assert.ok(b.button('Next').disabled);
+            await until(() => /accepted/.test(b.text('mm-command')), 'command acknowledgement');
+            assert.deepEqual(commands().slice(-1)[0], {method: 'POST', path: 'multimediaControl', data: {action}});
+            await until(() => !b.button('Next').disabled, 'release gap');
+        }
+        assert.equal(commands().length, 6);
+        b.state.firmware.mediaError = 'A remote button press is already in progress.';
+        await b.click('Next');
+        await until(() => /already in progress/.test(b.text('mm-command')), 'command error');
+        await until(() => !b.button('Next').disabled, 'error recovery');
+        assert.equal(commands().length, 7); // Never retry side effects.
+        await b.click('Mute');
+        b.w.document.querySelector('.st-back').click(); await tick();
+        await new Promise(resolve => setTimeout(resolve, 500));
+        assert.ok(b.w.document.querySelector('.hm'));
+        const socket = b.sockets[b.sockets.length - 1];
+        assert.equal(socket.readyState, 3);
         assert.equal(b.reports.length, 0);
     } finally { b.close(); }
 });

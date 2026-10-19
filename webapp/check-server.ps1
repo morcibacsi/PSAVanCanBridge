@@ -75,6 +75,10 @@ try {
     if ($car.ok -ne $true -or $null -eq $car.data.Odometer) { throw 'Dashboard GET carstate.json failed.' }
     $fuel = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"GET","path":"fuel_tracker.json","data":null}' | ConvertFrom-Json
     if ($fuel.ok -ne $true -or $null -eq $fuel.data.checkpoint) { throw 'Dashboard GET fuel_tracker.json failed.' }
+    $remote = Invoke-CheckTransfer -Query '?api=1' -Report '{"method":"POST","path":"multimediaControl","data":{"action":"mute"}}' | ConvertFrom-Json
+    if ($remote.ok -ne $false -or $remote.error -notmatch 'connected bridge') {
+        throw 'Multimedia command did not return the explicit PC refusal fixture.'
+    }
     foreach ($write in @('{"method":"POST","path":"config","data":{}}', '{"method":"GET","path":"reboot","data":null}',
         '{"method":"DELETE","path":"fuel_tracker.json","data":null}', '{"method":"GET","path":"../AGENTS.md","data":null}',
         '{"method":"POST","path":"nacUrl","data":{"action":"read"}}', '{"method":"GET","path":"nacUrl","data":null}')) {

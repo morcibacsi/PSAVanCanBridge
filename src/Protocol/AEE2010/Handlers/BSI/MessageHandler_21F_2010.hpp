@@ -51,6 +51,26 @@ class MessageHandler_21F_2010 : public IMessageHandler<MessageHandler_21F_2010>
                 field1.data.mode_phone = 0;
             }
 
+            // Apply virtual commands after MODE/SRC remapping. Overflow flags
+            // belong to the scroll counter and do not represent held buttons.
+            const bool physicalButtonPressed = field1.data.list || field1.data.mode_phone ||
+                field1.data.seek_down || field1.data.seek_up || field1.data.volume_minus ||
+                field1.data.volume_plus || field3.asByte != 0;
+            using Action = MultimediaControl::Action;
+            switch (carState->MultimediaControlState.CurrentAction(physicalButtonPressed))
+            {
+                case Action::Previous: field1.data.seek_down = 1; break;
+                case Action::Next: field1.data.seek_up = 1; break;
+                case Action::VolumeDown: field1.data.volume_minus = 1; break;
+                case Action::VolumeUp: field1.data.volume_plus = 1; break;
+                case Action::Mute:
+                    field1.data.volume_minus = 1;
+                    field1.data.volume_plus = 1;
+                    break;
+                case Action::Source: field3.data.source = 1; break;
+                case Action::None: break;
+            }
+
             message.data[0] = field1.asByte;
             message.data[1] = emulateSteeringWheelControls ? 0x00 : carState->RadioRemote.data.scroll_position;
             message.data[2] = field3.asByte;

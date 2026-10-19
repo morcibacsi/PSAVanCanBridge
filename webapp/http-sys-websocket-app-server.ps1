@@ -119,6 +119,16 @@ function Receive-NacApiRequest {
         $request = $utf8.GetString($stream.ToArray()) | ConvertFrom-Json
         $command = "$($request.method) $($request.path)"
         Write-Host "API REQUEST $command"
+          if ($command -ceq 'POST multimediaControl') {
+              # Explicit refusal fixture: PC tests must never pretend to control a NAC.
+              $fixture = Join-Path $ApiDirectory 'multimediaControl.json'
+              $text = [IO.File]::ReadAllText($fixture, $utf8)
+              $reply = $text | ConvertFrom-Json
+              if ($reply.ok -ne $false -or $reply.error -isnot [string]) {
+                  throw 'Invalid multimedia refusal fixture.'
+              }
+              return $text
+          }
         # Fixed allowlist: requests never select filesystem paths.
         $files = @{'GET config.json' = 'config.json'; 'GET carstate.json' = 'carstate.json'
             'GET fuel_tracker.json' = 'fuel_tracker.json'}

@@ -6,7 +6,7 @@ Open **Multimedia** on Home to see what the NAC is playing. The page reads the n
 
 - The page reads all sixteen getters once when it opens (after it is attached; nothing is read while the app mounts), whenever **Refresh** is tapped, and every 3 seconds while the **Live** switch is on. Live is on by default; the user can switch it off. It stops when the page closes, and reopening the page turns it on again.
 - Every getter is invoked on its bridge (`Media.GetTrackName()`, not a detached reference). A missing bridge or member shows **Not exposed**, an exception shows **Read failed**, a value outside the documented contract shows **Invalid response**, and an empty string shows **Empty**. One failure never hides the other readings.
-- Readings stay on the device: no report, upload or WebSocket traffic.
+- Readings stay on the device: no report or upload. Only explicit remote-control taps create WebSocket traffic.
 - `Media.Audio.configure()` changes audio routing and is not called. The `audioAvailable`/`audioLost` events are not subscribed.
 
 ## Getters
@@ -29,4 +29,20 @@ When `Media.GetMediaState()` does not return a valid player state (invalid value
 
 ## Validation
 
-`npm.cmd test` checks that only these getters are invoked (with their bridge as receiver), nothing is read during app mount, failures stay isolated, the tuner type selects Radio, frequencies are formatted per band, Live re-reads and stops on leaving, and no sockets or reports are created. On PC (`index.html`) the APIs are absent and every value shows **Not exposed**. Verify actual values, the PTY type, the DAB frequency meaning and Live behavior on the NAC; the reference documentation does not prove what a firmware exposes.
+`npm.cmd test` checks that only these getters are invoked (with their bridge as receiver), nothing is read during app mount, failures stay isolated, the tuner type selects Radio, frequencies are formatted per band, Live re-reads and stops on leaving, and reads create no sockets or reports. Remote-control tests cover each action, pending-tap suppression, errors without retries and cancellation on leaving. On PC (`index.html`) the APIs are absent and every value shows **Not exposed**; remote buttons are disabled with a **Demo bridge** label. Verify actual values, the PTY type, the DAB frequency meaning and Live behavior on the NAC; the reference documentation does not prove what a firmware exposes.
+
+## Remote controls
+
+Six 52-pixel tap buttons sit above the now-playing card: **Previous**, **Mute**, **Next**, **Volume −**, **Source**, **Volume +**. They form one row at NAC widths and two rows below 600 px; overflowing content remains reachable through the shared tap rail. The selected Media/Radio view does not change the target: commands act on the NAC's actual active source. Previous/Next may seek stations on radio. Source cycles sources. Mute emulates simultaneous volume up/down, confirmed by the owner to mute radio; whether it also pauses media still needs device verification. The UI does not claim a play/pause or mute state.
+
+Each explicit tap uses the existing bridge (`request(method, path, data, done)`) at the boot endpoint with `?api=1`:
+
+```json
+{"method":"POST","path":"multimediaControl","data":{"action":"mute"}}
+```
+
+The six exact action names are `previous`, `next`, `volumeDown`, `volumeUp`, `mute`, `source`. Firmware accepts only an AEE2010 destination and one press at a time. Success is `{"ok":true,"data":{"accepted":true}}`, meaning accepted for output, not confirmed by the NAC. Refusals are `{"ok":false,"error":"..."}` (unsupported destination, malformed/unknown action, busy). No arbitrary frame bytes or durations are accepted. Buttons stay disabled during the request and for 350 ms after its reply; errors are shown inline. Requests are never retried automatically, and leaving cancels the browser request and timers. Cancellation cannot undo an accepted command; firmware always owns release, including after a disconnect.
+
+`CarState.MultimediaControlState` holds one request under a nonblocking mutex. `BridgeRuntime` advances it in the destination output loop: press for 150 ms, then release with a 150 ms gap before another request. Each transition uses the existing immediate radio-remote signal; normal `0x21F` periodicity (100 ms) and offsets remain unchanged. The AEE2010 generator overlays the final output after physical MODE/SRC remapping, preserving scroll position/overflow bits. It never changes physical `RadioRemote` state or its volume-scroll interpreter. A physical button cancels the virtual press instead of combining commands or resuming it later. Steering-wheel emulation's existing `0x0A2` behavior is preserved.
+
+The demo bridge explicitly refuses this command; the PC server returns the fixed refusal fixture `data/api/multimediaControl.json`, never a simulated success. No additional native API calls are made. Run `python test/multimedia_control/run_tests.py` for native frame/pulse tests. Device checks still needed: recognition of the 150 ms press/release, all six commands while the webapp is visible, radio/Bluetooth/USB behavior (especially mute versus pause), physical-stalk interruption and disconnect during a press.

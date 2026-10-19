@@ -34,6 +34,7 @@ export function createDemoBridge(delay) {
             minute: d.getMinutes(), second: d.getSeconds(), firmware_version: 'demo'};
     }
     const routes = {
+        'POST multimediaControl': () => { throw new Error('Media controls require a connected bridge.'); },
         'GET config.json': () => copy(config),
         'POST config': data => { config = copy(data); },
         'GET time': clock,

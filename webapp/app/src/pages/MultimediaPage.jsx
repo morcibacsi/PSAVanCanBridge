@@ -10,12 +10,37 @@ const shown = reading => ok(reading) ? reading.value : '';
 // Now playing from the native Media or Radio domain. Reads happen when the page opens, on
 // Refresh, and every few seconds while Live is on (the default; the user can switch it off).
 // Readings stay on the device.
-export default function MultimediaPage({onExit}) {
+export default function MultimediaPage({onExit, bridge}) {
     const [data, setData] = useState(null);
     const [read, setRead] = useState(null);
     const [view, setView] = useState(null);
     const [live, setLive] = useState(true);
     const alive = useRef(true);
+    const [busy, setBusy] = useState(false);
+    const [command, setCommand] = useState('');
+    const pending = useRef(null);
+    const cooldown = useRef(null);
+    const sending = useRef(false);
+    const controlsAvailable = bridge && !bridge.demo;
+
+    function control(action, label) {
+        if (!controlsAvailable || sending.current) { return; }
+        sending.current = true;
+        setBusy(true);
+        setCommand('Sending ' + label.toLowerCase() + '…');
+        pending.current = bridge.request('POST', 'multimediaControl', {action}, (error, result) => {
+            if (!alive.current) { return; }
+            pending.current = null;
+            setCommand(error ? error.message : result && result.accepted === true ?
+                label + ' accepted' : 'Unexpected reply; command outcome unknown.');
+            // Firmware owns release. Avoid another tap during its press/release gap.
+            cooldown.current = setTimeout(() => {
+                cooldown.current = null;
+                sending.current = false;
+                setBusy(false);
+            }, 350);
+        });
+    }
 
     function refresh() {
         if (!alive.current) { return; }
@@ -24,7 +49,11 @@ export default function MultimediaPage({onExit}) {
     // First read after the page is attached, never while the app mounts detached.
     useEffect(() => {
         const timer = setTimeout(refresh, 0);
-        return () => { alive.current = false; clearTimeout(timer); };
+        return () => {
+            alive.current = false; clearTimeout(timer);
+            if (pending.current) { pending.current(); }
+            clearTimeout(cooldown.current);
+        };
     }, []);
     useEffect(() => {
         if (!live) { return undefined; }
@@ -79,6 +108,20 @@ export default function MultimediaPage({onExit}) {
             <span className="mm-live st-tap" onClick={() => setLive(!live)}>Live
                 <Switch on={live} label="Live update" onToggle={() => setLive(!live)} /></span>
         </div>
+        <div className="mm-controls" role="group" aria-label="Remote media controls">
+            <div className="mm-control-group">
+                <Button disabled={!controlsAvailable || busy} onClick={() => control('previous', 'Previous')}>Previous</Button>
+                <Button primary disabled={!controlsAvailable || busy} onClick={() => control('mute', 'Mute')}>Mute</Button>
+                <Button disabled={!controlsAvailable || busy} onClick={() => control('next', 'Next')}>Next</Button>
+            </div>
+            <div className="mm-control-group">
+                <Button disabled={!controlsAvailable || busy} onClick={() => control('volumeDown', 'Volume −')}>Volume −</Button>
+                <Button disabled={!controlsAvailable || busy} onClick={() => control('source', 'Source')}>Source</Button>
+                <Button disabled={!controlsAvailable || busy} onClick={() => control('volumeUp', 'Volume +')}>Volume +</Button>
+            </div>
+        </div>
+        <p className="mm-command" role="status" data-testid="mm-command">{!controlsAvailable ?
+            'Demo bridge · Controls unavailable' : command || 'Remote controls · Mute may also pause media'}</p>
         {hero()}
         <p className="st-desc">Values come from the NAC native {source === 'radio' ? 'Radio' : 'Media'} API and stay on this
             device. Availability depends on firmware; missing values are not zeros.</p>

@@ -35,6 +35,7 @@ class DeviceApi
     void SetTime(const cJSON* time);
 
     void RequestVinRead(int radioType);
+    const char* RequestMultimediaControl(const cJSON* data);
 
   private:
     CarState* _carState = nullptr;

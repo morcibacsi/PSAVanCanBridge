@@ -1,0 +1,4 @@
+{
+    "ok": false,
+    "error": "Media controls require a connected bridge. The PC server does not send remote commands."
+}

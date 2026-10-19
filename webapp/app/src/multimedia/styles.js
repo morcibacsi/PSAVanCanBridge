@@ -21,4 +21,9 @@ export default '.mm-top{margin:0 0 10px;font-size:0;}' +
     '.mm-title{display:block;font-size:26px;line-height:32px;font-weight:bold;}' +
     '.mm-line{display:block;font-size:18px;line-height:25px;color:#cfe0ee;}' +
     '.mm-dim{color:#9fb2c3;}' +
-    '.mm-track{display:block;margin-top:6px;font-size:15px;color:#9fb2c3;}';
+    '.mm-track{display:block;margin-top:6px;font-size:15px;color:#9fb2c3;}' +
+    '.mm-controls{font-size:0;margin:0 -3px;}' +
+    '.mm-control-group{display:inline-block;width:50%;vertical-align:top;}' +
+    '.st .mm-control-group button{width:32%;margin:0 .66%;height:52px;padding:0 3px;font-size:17px;}' +
+    '.mm-command{margin:6px 0 10px;min-height:20px;font-size:14px;color:#9fb2c3;word-wrap:break-word;}' +
+    '@media(max-width:600px){.mm-control-group{width:100%;margin-bottom:6px;}}';
