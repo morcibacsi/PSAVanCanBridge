@@ -16,6 +16,8 @@ The documentation describes NAC as a Safari 6-era browser platform with an ES5/C
 
 This repository targets the built-in `Qt5WebKit.so.5.5.0` browser. A QtWebKit version does not establish support for every API or CSS feature. Keep the bootloader ES5, compile JSX and dependencies to ES5, and use conservative block/inline-block CSS. ES5 syntax checks do not supply missing runtime APIs: avoid assuming Promise, Map, Set, Symbol or modern browser services are available.
 
+Device-verified CSS (NAC, October 2026): `@-webkit-keyframes`, `-webkit-animation` (including `-webkit-animation-delay` and an animated `-webkit-transform`) run smoothly, but an unprefixed `transform` is ignored: a `top:50%` + `transform:translateY(-50%)` block sat below centre. Write transforms and animations with the `-webkit-` prefix (pages may add the unprefixed form after it for PC browsers) and centre with negative margins rather than a translate.
+
 IVI/WebPortal v2 is a different platform. Its documented Chromium 67 browser and larger viewport must not be used as NAC compatibility assumptions.
 
 Use Diagnostics to record browser details, exposed bridge names and capability results on the actual device. Record hardware/software release values with results so that observations can be tied to a particular unit. A successful modern PC browser check alone does not establish NAC support.

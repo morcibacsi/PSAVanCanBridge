@@ -1487,8 +1487,8 @@ test('Setup NAC app With loader guides install, activate and remove on the NAC',
         await s.press(s.buttonIn(step(2), 'Install loader'));
         assert.equal(s.title(), 'Install the loader');
         await n.confirm('Install');
-        await until(() => /Installed \(v1\)/.test(b.text('nac-step-2-state')), 'installed loader');
-        assert.match(kv.L, /^\/\* NACL v1 \*\//);
+        await until(() => /Installed \(v2\)/.test(b.text('nac-step-2-state')), 'installed loader');
+        assert.match(kv.L, /^\/\* NACL v2 \*\//);
         // Activate -> writes the loader bootstrap with mode loader; the current URL becomes the loader.
         await s.press(s.buttonIn(step(3), 'Activate'));
         assert.equal(s.title(), 'Activate the loader');
@@ -1560,7 +1560,7 @@ test('On the NAC the app resumes the loader wizard from the bridge hint and comp
         await until(() => q('.st-title') && q('.st-title').textContent === 'NAC app', 'NAC app section opens');
         // It installs the loader into System.Settings without a tap.
         await until(() => Object.prototype.hasOwnProperty.call(kv, 'L'), 'loader installed');
-        assert.match(kv.L, /^\/\* NACL v1 \*\//);
+        assert.match(kv.L, /^\/\* NACL v2 \*\//);
         // Then it activates it (set with mode loader) for the step-1 address.
         await until(() => posts().some(r => r.data && r.data.mode === 'loader'), 'loader activated');
         assert.deepEqual(posts().find(r => r.data && r.data.mode === 'loader').data,
