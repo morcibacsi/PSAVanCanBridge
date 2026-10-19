@@ -1,11 +1,20 @@
 import {useEffect, useRef, useState} from 'react';
 import {readMultimedia} from '../multimedia/model';
 import {time} from '../format';
-import {Frame, Segments, Switch, Button} from '../components/ui';
+import {Frame, Segments} from '../components/ui';
 
 export const LIVE_INTERVAL = 3000;
+// How long a command reply stays in the status line before the read status returns.
+const NOTE_MS = 4000;
 const ok = reading => reading.status === 'ok';
 const shown = reading => ok(reading) ? reading.value : '';
+
+// Remote-control button: a CSS-drawn icon, plus a visible label for the side buttons.
+function Key({mods, icon, label, text, hit, disabled, onTap}) {
+    return <button type="button" className={mods + (hit ? ' mm-hit' : '')} aria-label={label} disabled={disabled}
+        onClick={onTap}><span className={'mm-i mm-i-' + icon} aria-hidden="true"><i /><b /></span>
+        {text ? <span className="mm-k">{label}</span> : null}</button>;
+}
 
 // Now playing from the native Media or Radio domain. Reads happen when the page opens, on
 // Refresh, and every few seconds while Live is on (the default; the user can switch it off).
@@ -16,28 +25,35 @@ export default function MultimediaPage({onExit, bridge}) {
     const [view, setView] = useState(null);
     const [live, setLive] = useState(true);
     const alive = useRef(true);
-    const [busy, setBusy] = useState(false);
-    const [command, setCommand] = useState('');
+    const [active, setActive] = useState(null);
+    const [note, setNote] = useState(null);
     const pending = useRef(null);
     const cooldown = useRef(null);
+    const noteTimer = useRef(null);
     const sending = useRef(false);
     const controlsAvailable = bridge && !bridge.demo;
 
+    function say(text, kind) {
+        clearTimeout(noteTimer.current);
+        setNote({text, kind});
+        noteTimer.current = kind ? setTimeout(() => { noteTimer.current = null; if (alive.current) { setNote(null); } }, NOTE_MS) : null;
+    }
     function control(action, label) {
         if (!controlsAvailable || sending.current) { return; }
         sending.current = true;
-        setBusy(true);
-        setCommand('Sending ' + label.toLowerCase() + '…');
+        setActive(action);
+        say('Sending ' + label.toLowerCase() + '…', '');
         pending.current = bridge.request('POST', 'multimediaControl', {action}, (error, result) => {
             if (!alive.current) { return; }
             pending.current = null;
-            setCommand(error ? error.message : result && result.accepted === true ?
-                label + ' accepted' : 'Unexpected reply; command outcome unknown.');
+            if (error) { say(error.message, 'error'); } else if (result && result.accepted === true) {
+                say(label + ' accepted', 'ok');
+            } else { say('Unexpected reply; command outcome unknown.', 'error'); }
             // Firmware owns release. Avoid another tap during its press/release gap.
             cooldown.current = setTimeout(() => {
                 cooldown.current = null;
                 sending.current = false;
-                setBusy(false);
+                setActive(null);
             }, 350);
         });
     }
@@ -52,7 +68,7 @@ export default function MultimediaPage({onExit, bridge}) {
         return () => {
             alive.current = false; clearTimeout(timer);
             if (pending.current) { pending.current(); }
-            clearTimeout(cooldown.current);
+            clearTimeout(cooldown.current); clearTimeout(noteTimer.current);
         };
     }, []);
     useEffect(() => {
@@ -68,22 +84,24 @@ export default function MultimediaPage({onExit, bridge}) {
             const r = data.radio;
             const flags = [['rds', 'RDS'], ['ta', 'TA'], ['pty', 'PTY']].filter(flag => ok(r[flag[0]]) && r[flag[0]].value !== 'No');
             return <div className="mm-hero" data-testid="mm-now">
-                <span className="mm-tags">
-                    {ok(r.band) ? <span className="mm-tag">{r.band.value}</span> : null}
-                    {ok(r.preset) && r.preset.value !== 'None' ? <span className="mm-tag">Preset {r.preset.value}</span> : null}
-                    {flags.map(flag => <span key={flag[0]} className="mm-tag mm-on">{flag[1]}{flag[0] === 'pty' &&
-                        r.pty.value !== 'Yes' ? ' ' + r.pty.value.replace('Code ', '') : ''}</span>)}
-                </span>
-                <span className="mm-big">{shown(r.frequency) || 'No frequency'}</span>
-                <span className="mm-title">{shown(r.name) || (ok(r.band) ? r.band.value + ' radio' : 'Radio')}</span>
-                {shown(r.text) ? <span className="mm-line">{r.text.value}</span> : null}
+                <span className="mm-art mm-band">{ok(r.band) ? r.band.value : 'Radio'}</span>
+                <div className="mm-info">
+                    <span className="mm-tags">
+                        {ok(r.preset) && r.preset.value !== 'None' ? <span className="mm-tag">Preset {r.preset.value}</span> : null}
+                        {flags.map(flag => <span key={flag[0]} className="mm-tag mm-on">{flag[1]}{flag[0] === 'pty' &&
+                            r.pty.value !== 'Yes' ? ' ' + r.pty.value.replace('Code ', '') : ''}</span>)}
+                    </span>
+                    <span className="mm-big">{shown(r.frequency) || 'No frequency'}</span>
+                    <span className="mm-title">{shown(r.name) || (ok(r.band) ? r.band.value + ' radio' : 'Radio')}</span>
+                    {shown(r.text) ? <span className="mm-line">{r.text.value}</span> : null}
+                </div>
             </div>;
         }
         const m = data.media;
         const state = ok(m.state) ? m.state.value : '';
         const details = [shown(m.artist), shown(m.album)].filter(Boolean).join(' · ');
         return <div className="mm-hero" data-testid="mm-now">
-            <span className={'mm-icon mm-' + (state === 'Playing' ? 'play' : state === 'Paused' ? 'pause' : 'stop')} aria-hidden="true" />
+            <span className={'mm-art mm-' + (state === 'Playing' ? 'play' : state === 'Paused' ? 'pause' : 'stop')} aria-hidden="true" />
             <div className="mm-info">
                 <span className="mm-tags">
                     {ok(m.type) ? <span className="mm-tag">{m.type.value}</span> : null}
@@ -99,31 +117,36 @@ export default function MultimediaPage({onExit, bridge}) {
         </div>;
     }
 
-    return <Frame label="Multimedia page" title="Multimedia" statusId="mm-status" onBack={onExit} resetKey={source}
-        status={(read ? 'Read at ' + time(read) + (live ? ' · Live every ' + LIVE_INTERVAL / 1000 + ' s' : '') : 'Not read yet') +
-            (data ? ' · Active source: ' + (data.source === 'radio' ? 'Radio' : 'Media') : '')}
-        actions={<Button primary onClick={refresh}>Refresh</Button>}>
-        <div className="mm-top">
+    // Mute pauses media players, so the centre key follows the detected active source,
+    // not the Media/Radio view. Both send the same command.
+    const pauses = data && data.source === 'media';
+    const off = !controlsAvailable || active !== null;
+    const key = (action, label, mods, icon, text) => <Key mods={mods} icon={icon} label={label} text={text}
+        hit={active === action} disabled={off} onTap={() => control(action, label)} />;
+    const status = note ? note.text : (read ? 'Read at ' + time(read) + (live ? ' · Live every ' + LIVE_INTERVAL / 1000 + ' s' : '') :
+        'Not read yet') + (data ? ' · Active source: ' + (data.source === 'radio' ? 'Radio' : 'Media') : '') +
+        (controlsAvailable ? '' : ' · Demo bridge: remote controls unavailable');
+
+    return <Frame label="Multimedia page" title="Multimedia" statusId="mm-status" kind={note && note.kind} onBack={onExit}
+        resetKey={source} status={status} actions={<span className="mm-acts">
             <Segments choices={[{value: 'media', label: 'Media'}, {value: 'radio', label: 'Radio'}]} value={source} onPick={setView} />
-            <span className="mm-live st-tap" onClick={() => setLive(!live)}>Live
-                <Switch on={live} label="Live update" onToggle={() => setLive(!live)} /></span>
-        </div>
-        <div className="mm-controls" role="group" aria-label="Remote media controls">
-            <div className="mm-control-group">
-                <Button disabled={!controlsAvailable || busy} onClick={() => control('previous', 'Previous')}>Previous</Button>
-                <Button primary disabled={!controlsAvailable || busy} onClick={() => control('mute', 'Mute')}>Mute</Button>
-                <Button disabled={!controlsAvailable || busy} onClick={() => control('next', 'Next')}>Next</Button>
-            </div>
-            <div className="mm-control-group">
-                <Button disabled={!controlsAvailable || busy} onClick={() => control('volumeDown', 'Volume −')}>Volume −</Button>
-                <Button disabled={!controlsAvailable || busy} onClick={() => control('source', 'Source')}>Source</Button>
-                <Button disabled={!controlsAvailable || busy} onClick={() => control('volumeUp', 'Volume +')}>Volume +</Button>
-            </div>
-        </div>
-        <p className="mm-command" role="status" data-testid="mm-command">{!controlsAvailable ?
-            'Demo bridge · Controls unavailable' : command || 'Remote controls · Mute may also pause media'}</p>
+            <button type="button" role="switch" aria-checked={live ? 'true' : 'false'} aria-label="Live update"
+                className={'mm-live' + (live ? ' on' : '')} onClick={() => setLive(!live)}>Live</button>
+            <button type="button" className="mm-refresh" aria-label="Refresh" onClick={refresh}>
+                <span className="mm-i mm-i-refresh" aria-hidden="true" /></button>
+        </span>}>
         {hero()}
-        <p className="st-desc">Values come from the NAC native {source === 'radio' ? 'Radio' : 'Media'} API and stay on this
-            device. Availability depends on firmware; missing values are not zeros.</p>
+        <div className={'mm-deck' + (active !== null ? ' mm-busy' : '')} role="group" aria-label="Remote media controls">
+            <span className="mm-mid">
+                {key('previous', 'Previous', 'mm-round', 'prev')}
+                {key('mute', pauses ? 'Play/pause' : 'Mute', 'mm-round mm-main', pauses ? 'pp' : 'mute')}
+                {key('next', 'Next', 'mm-round', 'next')}
+            </span>
+            <span className="mm-side mm-left">{key('source', 'Source', 'mm-pill mm-wide', 'src', true)}</span>
+            <span className="mm-side mm-right">
+                {key('volumeDown', 'Volume −', 'mm-pill', 'vdn', true)}
+                {key('volumeUp', 'Volume +', 'mm-pill', 'vup', true)}
+            </span>
+        </div>
     </Frame>;
 }

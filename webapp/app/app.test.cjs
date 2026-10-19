@@ -1730,6 +1730,7 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         assert.match(b.text('mm-status'), /Read at .* · Live every 3 s · Active source: Media/);
         assert.match(b.text('mm-now'), /Bluetooth streaming.*Playing.*Demo track.*Demo artist.*Music.*Track 3 of 12/);
         assert.ok(q('.mm-play'));
+        assert.ok(b.button('Play/pause')); // Mute pauses media, so the centre key follows the active source.
         assert.match(b.text('mm-now'), /Track 3 of 12/); // An empty album is omitted, not shown as a zero.
         await b.click('Radio');
         assert.match(b.text('mm-now'), /FM.*Preset 2.*RDS.*PTY 10.*89\.85 MHz.*DEMO FM.*Demo radio text/);
@@ -1743,6 +1744,7 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         await until(() => calls.length === 31, 'second read'); await tick();
         assert.match(b.text('mm-status'), /Active source: Radio/);
         assert.match(b.text('mm-now'), /1008 kHz/);
+        assert.ok(b.button('Mute'));
         assert.doesNotMatch(b.text('mm-now'), /Preset/); // A preset read that is not exposed stays hidden.
         await b.click('Media');
         assert.match(b.text('mm-now'), /No track information/); // A failed track name does not break the view.
@@ -1794,14 +1796,15 @@ test('Multimedia remote buttons send one command, show errors and cancel on leav
             await b.click(label);
             b.button(label).click(); // Repeated taps while pending cannot duplicate a command.
             assert.ok(b.button('Next').disabled);
-            await until(() => /accepted/.test(b.text('mm-command')), 'command acknowledgement');
+            assert.ok(/mm-hit/.test(b.button(label).className)); // The tapped key stays lit while pending.
+            await until(() => /accepted/.test(b.text('mm-status')), 'command acknowledgement');
             assert.deepEqual(commands().slice(-1)[0], {method: 'POST', path: 'multimediaControl', data: {action}});
             await until(() => !b.button('Next').disabled, 'release gap');
         }
         assert.equal(commands().length, 6);
         b.state.firmware.mediaError = 'A remote button press is already in progress.';
         await b.click('Next');
-        await until(() => /already in progress/.test(b.text('mm-command')), 'command error');
+        await until(() => /already in progress/.test(b.text('mm-status')), 'command error');
         await until(() => !b.button('Next').disabled, 'error recovery');
         assert.equal(commands().length, 7); // Never retry side effects.
         await b.click('Mute');
