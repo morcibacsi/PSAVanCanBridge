@@ -14,7 +14,7 @@ This folder of the firmware repository contains the Preact NAC app and its ES5 W
 - `NAC_DEVELOPMENT_NOTES.md`: self-contained system reference and device experiment guidance.
 - `SETUP_PAGE.md`: responsive Setup layout, controls, save flow and the bridge command contract (firmware GET/POST paths).
 - `DASHBOARD_PAGE.md`: Dashboard behavior, ES5 bitfield decoding and its bridge reads/delete.
-- `TELECODING_PAGE.md`: definition/byte editor, PC JSON picker and the bridge diagnostic WebSocket (read, unlock, write).
+- `TELECODING_PAGE.md`: definition/byte editor, built-in definitions (`build_telecoding_builtin.bat`), JSON picker and the bridge diagnostic WebSocket (read, unlock, write).
 - `MULTIMEDIA_PAGE.md`: now-playing page over the native Media and Radio getters, read and Live rules.
 - `data/api/`: mock firmware API replies for the PC test server. The firmware's former pages that Setup, Dashboard and Telecoding were ported from (`data/index.html`, `data/dashboard.html`, `data/telecoding.html`) were removed in firmware commit 6280e8f; read them with `git show 6280e8f^:data/<page>`.
 - WebPortal v1 native API documentation: [_webportal-nac-reference](https://github.com/Stellantis/stellantis.github.io/tree/master/_webportal-nac-reference); start with its `README.md` domain index.

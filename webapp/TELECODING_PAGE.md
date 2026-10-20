@@ -1,6 +1,12 @@
 # Telecoding definition editor
 
-Open **Telecoding** on Home, then choose an ECU JSON through the **PC file picker**. This adapts the definition-driven editor from the firmware's former `data/telecoding.html` (removed in 6280e8f; `git show 6280e8f^:data/telecoding.html`) into Preact. File loading is local: nothing is uploaded to the PowerShell server. Zones are read from and written to the ECU through the bridge's diagnostic WebSocket (see **ECU connection**). The server definition catalogue is deferred.
+Open **Telecoding** on Home, then load a **built-in definition** or choose an ECU JSON through the **file picker** (PC or phone). This adapts the definition-driven editor from the firmware's former `data/telecoding.html` (removed in 6280e8f; `git show 6280e8f^:data/telecoding.html`) into Preact. File loading is local: nothing is uploaded to the PowerShell server. Zones are read from and written to the ECU through the bridge's diagnostic WebSocket (see **ECU connection**). The server definition catalogue is deferred.
+
+## Built-in definitions
+
+The NAC cannot pick files, so the bundle carries a few trimmed definitions with selected settings (for example parking assistance and the VIN of the NAC). They are listed on the **ECU definition** page above the file picker, each with **Load**, and go through the same `parseDefinition` and replace confirmation as a picked file. Full definitions still need a PC or phone.
+
+They are generated, not edited by hand: `scripts/build_telecoding_builtin.py` (run with `build_telecoding_builtin.bat` from the repository root, optionally with another definition directory as argument) reads PyPSADiag-format JSON files from `BASE_DIR` and writes `app/src/telecoding/builtinDefinitions.json`. Its `DEFINITIONS` list names the source file, an optional `label`, the default field `select` property (`name`, `extra_name`, `name_original` or `id`) and per zone either `"*"` (whole zone) or `{"select": ..., "fields": [...]}`. Each listed value must match exactly one field of the zone, or the script stops. Only the properties the parser reads are kept, nested `multi` groups are flattened, only referenced `enums` and used `tabs` remain, and the output is minified; `scripts/prebuild_script.py` compresses it with the bundle. Run `build_webapp.bat` afterwards. Writing a zone with only some of its fields is safe: the zone is read from the ECU first and edits change only the masked bits of the shown fields.
 
 For a smoke test, select `app/fixtures/demo-ecu.json`. It is an invented UDS definition with three zones, not a definition for a real vehicle. The fixture is not embedded in the bundle. The full app can be opened using the root `index.html` without a server.
 
@@ -8,7 +14,7 @@ For a smoke test, select `app/fixtures/demo-ecu.json`. It is an invented UDS def
 
 Telecoding uses the Setup frame (`SETUP_PAGE.md`): a top bar with back, title and status, a section list, setting rows and a `Scroller` with an up/down tap rail. It owns the whole screen, without the app header. Real definitions are large (the NAC definition has 95 zones and 738 settings in 12 tabs), so they are reached in steps:
 
-1. **Sections:** **ECU definition** (file picker, ECU name, protocol and IDs, key choice, bridge connection, log, Read all / Write modified) plus one entry per definition tab, with zone and setting counts and a badge for edited zones. Below 900 px this is a list (a two-column grid from 600 px). From 900 px it is a sidebar next to the selected view.
+1. **Sections:** **ECU definition** (built-in definitions, file picker, ECU name, protocol and IDs, key choice, bridge connection, log, Read all / Write modified) plus one entry per definition tab, with zone and setting counts and a badge for edited zones. Below 900 px this is a list (a two-column grid from 600 px). From 900 px it is a sidebar next to the selected view.
 2. **Zones** of a group, each with its ID, a readable name (`Telecoding_Fct_AAS` becomes "AAS") and the first setting names.
 3. **Settings** of one zone as rows. Each row shows the byte and mask under the name, and changed rows get the blue edge. The zone view also has **Read** and **Write** for that zone alone.
 
@@ -33,7 +39,7 @@ The loader expects `name`, `protocol` (`uds` or `kwp_hab`), hexadecimal string `
 
 Controls use `name`, `byte` (zero-based), `form_type` (`checkbox`, `combobox`, `string`), optional `byte_range`, `zoneLength` and `type: string_ascii`. Masks are nonzero binary strings up to 24 bits, with big-endian multi-byte storage. Combobox `params` contain `name` and positioned binary `mask` or hexadecimal `value`; `params_ref` resolves shared lists from root `enums`. Object-style multi groups, signed numbers, affine scaling, declared zone lengths and ASCII `padding_byte` are supported. F190 initializes a 17-byte local VIN preview. The included fixture exercises each supported layout. Validation rejects malformed offsets, zero masks, invalid choices and unsafe property names rather than copying the original parser's permissive behavior.
 
-Files are limited to 2 MiB, 128 zones and 2048 controls, with bounded nesting and option counts. `FileReader.readAsText` uses callbacks; no Promise, file `.text()`, HTTP request or modern binary API is required. Replacing/unmounting a pending reader aborts it; stale callbacks are ignored. If FileReader is unavailable, the picker is disabled and explains that loading currently requires a PC. This does not solve file selection on NAC yet. External `include_zone_object` references are reported as not loaded; no neighbouring files or linked DTC files are fetched.
+Files are limited to 2 MiB, 128 zones and 2048 controls, with bounded nesting and option counts. `FileReader.readAsText` uses callbacks; no Promise, file `.text()`, HTTP request or modern binary API is required. Replacing/unmounting a pending reader aborts it; stale callbacks are ignored. If FileReader is unavailable (NAC), the picker is disabled and points to the built-in definitions, or a PC or phone for full definitions. External `include_zone_object` references are reported as not loaded; no neighbouring files or linked DTC files are fetched.
 
 ## ECU connection
 

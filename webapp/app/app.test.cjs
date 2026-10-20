@@ -552,6 +552,24 @@ test('Telecoding imports local JSON, edits drafts, handles replacement and never
     } finally { b.close(); }
 });
 
+test('Telecoding loads built-in definitions without a file picker', async () => {
+    const builtin = JSON.parse(fs.readFileSync(path.join(__dirname, 'src/telecoding/builtinDefinitions.json'), 'utf8'));
+    assert.ok(Array.isArray(builtin) && builtin.length > 0, 'Run build_telecoding_builtin.bat to generate built-in definitions.');
+    const b = browser();
+    const q = selector => b.w.document.querySelector(selector);
+    try {
+        b.w.FileReader = undefined; // As on the NAC: no file selection.
+        await b.start(); const sockets = b.sockets.length;
+        await b.click('Telecoding');
+        assert.equal(q('#telecoding-file').disabled, true);
+        assert.match(q('[data-path="@builtin0"]').textContent, new RegExp('Built-in: ' + builtin[0].name));
+        await b.click('Load');
+        assert.match(b.text('telecoding-status'), /zero-filled until read/);
+        assert.match(q('.st-main').textContent, new RegExp(builtin[0].name));
+        assert.equal(b.sockets.length, sockets);
+    } finally { b.close(); }
+});
+
 test('Telecoding reads and writes zones through the bridge diagnostic socket', async () => {
     const b = browser();
     const q = selector => b.w.document.querySelector(selector);
