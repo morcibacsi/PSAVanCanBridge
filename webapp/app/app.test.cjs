@@ -1593,6 +1593,52 @@ test('On the NAC the app resumes the loader wizard from the bridge hint and comp
     } finally { b.close(); }
 });
 
+test('On the NAC an outdated stored loader is updated in place at start-up', async () => {
+    const b = browser();
+    const loaderModule = loadSource('src/setup/loader.js');
+    const kv = {L: '/* NACL v1 */ previous loader body'};
+    b.w.System = {Settings: {
+        SetValue(key, value) { kv[key] = String(value); },
+        Remove(key) { delete kv[key]; },
+        Value(key) { return Object.prototype.hasOwnProperty.call(kv, key) ? kv[key] : ''; },
+        Save() {}
+    }};
+    const q = selector => b.w.document.querySelector(selector);
+    try {
+        await b.start();
+        // Without a tap, the app replaces the older loader with the current one and says so.
+        await until(() => q('[data-testid="loader-updated"]'), 'loader update notice');
+        assert.equal(kv.L, loaderModule.LOADER_TEXT);
+        assert.match(b.text('loader-updated'), new RegExp('updated to v' + loaderModule.LOADER_VERSION));
+        assert.ok(q('.hm'), 'stays on Home');
+        // The notice is dismissible.
+        Array.from(q('[data-testid="loader-updated"]').querySelectorAll('button')).find(e => e.textContent === 'Dismiss').click();
+        await tick();
+        assert.equal(q('[data-testid="loader-updated"]'), null);
+    } finally { b.close(); }
+});
+
+const currentLoaderText = () => loadSource('src/setup/loader.js').LOADER_TEXT;
+for (const label of ['current', 'foreign']) {
+    test('On the NAC a ' + label + ' stored loader is left untouched at start-up', async () => {
+        const b = browser();
+        const kv = {L: label === 'current' ? currentLoaderText() : 'window.somethingElse=1'};
+        let wroteL = false;
+        b.w.System = {Settings: {
+            SetValue(key, value) { if (key === 'L') { wroteL = true; } kv[key] = String(value); },
+            Remove(key) { delete kv[key]; },
+            Value(key) { return Object.prototype.hasOwnProperty.call(kv, key) ? kv[key] : ''; },
+            Save() {}
+        }};
+        try {
+            await b.start();
+            await new Promise(resolve => setTimeout(resolve, 1800));
+            assert.equal(wroteL, false, 'did not rewrite the stored loader');
+            assert.equal(b.w.document.querySelector('[data-testid="loader-updated"]'), null);
+        } finally { b.close(); }
+    });
+}
+
 test('Setup model keeps firmware-owned values, hidden settings and option indexes', () => {
     const filename = path.join(__dirname, 'src/setup/model.js');
     const transformed = require('@babel/core').transformSync(fs.readFileSync(filename, 'utf8'), {

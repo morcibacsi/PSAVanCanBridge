@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
-import {nativeSettings} from './setup/nacSettings';
+import {nativeSettings, createLoaderStore} from './setup/nacSettings';
+import {LOADER_VERSION} from './setup/loader';
 import HomePage from './pages/HomePage';
 import ReloadPage from './pages/ReloadPage';
 import DiagnosticsPage from './pages/DiagnosticsPage';
@@ -21,28 +22,53 @@ const RELOAD_TOOLS = {carStatus: true, diagnostics: true};
 export default function App({platform}) {
     const [page, setPage] = useState('home');
     const [resume, setResume] = useState(null);
+    const [loaderUpdated, setLoaderUpdated] = useState(null);
     // One bridge per app run, so demo settings survive leaving and reopening Setup.
     // The NAC platform supplies the WebSocket bridge; the PC preview uses the demo bridge.
     const [bridge] = useState(() => platform.bridge || createDemoBridge());
-    // On the NAC, ask the bridge once whether a loader setup is in progress; if so, open Setup
-    // on the NAC app section so the wizard continues where it left off after the step-1 restart.
+    // On the NAC, ask the bridge once whether a loader setup is in progress: if so, open Setup
+    // and resume the wizard where it left off after the step-1 restart. Otherwise, if the loader
+    // this NAC already uses is an older version of ours, update it in place (a cheap native read,
+    // no telecode) so the user never has to hunt for "Update loader"; the new loader applies on
+    // the next restart. Missing or foreign stored values are left untouched.
     const alive = useRef(true);
     useEffect(() => {
         alive.current = true;
+        const settings = (!platform.preview && !bridge.demo) ? nativeSettings() : null;
+        if (!settings) { return () => { alive.current = false; }; }
+        const store = createLoaderStore(settings);
         let cancel = null;
-        if (!platform.preview && !bridge.demo && nativeSettings()) {
-            cancel = bridge.request('GET', 'nacUrl', null, (error, status) => {
-                if (alive.current && !error && status && status.wizard && status.wizard.ip) {
-                    setResume({ip: status.wizard.ip});
-                    setPage('setup');
+        let updateCancel = null;
+        function updateOutdatedLoader() {
+            store.read((error, info) => {
+                if (!alive.current || error || !info) { return; }
+                // Only replace our own older loader; never a missing (not set up) or foreign value.
+                if (info.version !== null && info.version < LOADER_VERSION) {
+                    updateCancel = store.install((problem, done) => {
+                        if (alive.current && !problem && done) { setLoaderUpdated(LOADER_VERSION); }
+                    });
                 }
             });
         }
-        return () => { alive.current = false; if (cancel) { cancel(); } };
+        cancel = bridge.request('GET', 'nacUrl', null, (error, status) => {
+            if (!alive.current) { return; }
+            if (!error && status && status.wizard && status.wizard.ip) {
+                setResume({ip: status.wizard.ip});
+                setPage('setup');
+            } else {
+                updateOutdatedLoader();
+            }
+        });
+        return () => { alive.current = false; if (cancel) { cancel(); } if (updateCancel) { updateCancel(); } };
     }, []);
     const Page = PAGES[page];
-    return <div className="app-shell">{Page ? <Page platform={platform} bridge={bridge} onOpen={setPage}
-        resume={page === 'setup' ? resume : null}
-        onExit={() => { setResume(null); setPage(RELOAD_TOOLS[page] ? 'reload' : 'home'); }} /> :
+    return <div className="app-shell">
+        {loaderUpdated !== null ? <div className="app-toast" role="status" data-testid="loader-updated">
+            NAC loader updated to v{loaderUpdated}. It takes effect after the next NAC restart.
+            <button type="button" onClick={() => setLoaderUpdated(null)}>Dismiss</button>
+        </div> : null}
+        {Page ? <Page platform={platform} bridge={bridge} onOpen={setPage}
+            resume={page === 'setup' ? resume : null}
+            onExit={() => { setResume(null); setPage(RELOAD_TOOLS[page] ? 'reload' : 'home'); }} /> :
         <HomePage open={setPage} preview={platform.preview} />}</div>;
 }

@@ -14,4 +14,10 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     'box-sizing:border-box;}' +
     '.nac-app pre{white-space:pre-wrap;word-wrap:break-word;font:13px monospace;line-height:1.35;color:#cfe0ee;' +
     'background:#1e2c39;border:1px solid #2c3e4f;border-radius:8px;padding:8px 12px;margin:0 0 10px;}' +
+    // A transient notice (e.g. the NAC loader auto-update) over the bottom of the app.
+    '.nac-app .app-toast{position:absolute;left:8px;right:8px;bottom:8px;z-index:50;' +
+    'background:#1e2c39;border:1px solid #3b5368;border-radius:8px;padding:10px 14px;line-height:22px;' +
+    'box-shadow:0 2px 10px rgba(0,0,0,0.4);}' +
+    '.nac-app .app-toast button{margin-left:12px;padding:4px 12px;border:1px solid #3b5368;border-radius:6px;' +
+    'background:#24435f;}' +
     setup + dashboard + telecoding + multimedia + home;
