@@ -34,7 +34,7 @@ def c_bytes(data):
 rng = random.Random(1)
 gzip_sources = [bytes(i % 251 for i in range(size)) for size in (1, 8191, 8192, 8193, 65537, 196625)]
 gzip_sources.append(bytes(rng.getrandbits(8) for _ in range(100000)))  # Stored blocks.
-gzip_sources.append(("árvíztűrő \"quoted\" " * 9000).encode("utf-8"))
+gzip_sources.append(("ÃƒÂ¡rvÃƒÂ­ztÃ…Â±rÃ…â€˜ \"quoted\" " * 9000).encode("utf-8"))
 bad_size = bytearray(gzip_window(gzip_sources[4]))
 bad_size[-4] ^= 1
 bad_header = b"\x1f\x8b\x08\x08" + gzip_window(b"abc")[4:]
@@ -44,6 +44,9 @@ bad_header = b"\x1f\x8b\x08\x08" + gzip_window(b"abc")[4:]
     "const std::vector<std::vector<uint8_t>> gzipAssets = {" + ",\n".join(c_bytes(gzip_window(s)) for s in gzip_sources) + "};\n"
     "const std::vector<uint8_t> gzipBadSize = " + c_bytes(bad_size) + ";\n"
     "const std::vector<uint8_t> gzipBadHeader = " + c_bytes(bad_header) + ";\n")
+(build / "sys").mkdir(exist_ok=True)
+(build / "sys/socket.h").write_text("#pragma once\n#include <cstddef>\nint send(int, const void*, size_t, int);\n")
+(build / "esp_log.h").write_text('#pragma once\n#define ESP_LOGE(...) ((void)0)\n')
 (build / "esp_http_server.h").write_text(r'''
 #pragma once
 #include <cstddef>
@@ -64,6 +67,8 @@ struct httpd_ws_frame_t {
     uint8_t* payload = nullptr;
     size_t len = 0;
 };
+using httpd_send_func_t = int (*)(httpd_handle_t, int, const char*, size_t, int);
+int httpd_sess_set_send_override(httpd_handle_t, int, httpd_send_func_t);
 int httpd_req_to_sockfd(httpd_req_t* req) { return req->fd; }
 int httpd_queue_work(httpd_handle_t, void (*)(void*), void*);
 int httpd_ws_send_frame_async(httpd_handle_t, int, httpd_ws_frame_t*);
@@ -80,18 +85,41 @@ int httpd_sess_trigger_close(httpd_handle_t, int);
 #include <map>
 #include <vector>
 #include <cstdio>
+#include <string>
 struct Work { void (*fn)(void*); void* arg; };
 struct Sent { int fd, type; bool final, fragmented; std::vector<uint8_t> bytes; };
 std::deque<Work> work;
 std::vector<Sent> sent;
 std::vector<int> closed;
 bool failQueue = false, failSend = false;
+std::map<int, httpd_send_func_t> senders;
+std::vector<uint8_t> wire;
+size_t maxWrite = 1000000;
+int sendCalls = 0, interruptWrites = 0, failWrite = -2;
+int send(int, const void* bytes, size_t size, int) {
+    ++sendCalls;
+    if (interruptWrites > 0) { --interruptWrites; errno = EINTR; return -1; }
+    if (failWrite >= -1) { errno = EAGAIN; return failWrite; }
+    size_t count = size < maxWrite ? size : maxWrite;
+    auto* data = static_cast<const uint8_t*>(bytes);
+    wire.insert(wire.end(), data, data + count);
+    return int(count);
+}
+int httpd_sess_set_send_override(httpd_handle_t, int fd, httpd_send_func_t fn) {
+    senders[fd] = fn; return ESP_OK;
+}
 int httpd_queue_work(httpd_handle_t, void (*fn)(void*), void* arg) {
     if (failQueue) return ESP_FAIL;
     work.push_back({fn, arg}); return ESP_OK;
 }
-int httpd_ws_send_frame_async(httpd_handle_t, int fd, httpd_ws_frame_t* frame) {
+int httpd_ws_send_frame_async(httpd_handle_t server, int fd, httpd_ws_frame_t* frame) {
     if (failSend) return ESP_FAIL;
+    // Model IDF's one-call header and payload writes through the override.
+    if (senders.count(fd)) {
+        const char header[] = {char(frame->type), char(frame->final)};
+        if (senders[fd](server, fd, header, sizeof(header), 0) < 0 ||
+            senders[fd](server, fd, reinterpret_cast<const char*>(frame->payload), frame->len, 0) < 0) return ESP_FAIL;
+    }
     sent.push_back({fd, frame->type, frame->final, frame->fragmented,
         std::vector<uint8_t>(frame->payload, frame->payload + frame->len)});
     return ESP_OK;
@@ -101,7 +129,8 @@ void Step() { auto item = work.front(); work.pop_front(); item.fn(item.arg); }
 void Close(httpd_req_t& req) {
     if (req.sess_ctx) { req.free_ctx(req.sess_ctx); req.sess_ctx = nullptr; }
 }
-void Reset() { assert(work.empty()); sent.clear(); closed.clear(); failQueue = failSend = false; }
+void Reset() { assert(work.empty()); sent.clear(); closed.clear(); failQueue = failSend = false;
+    maxWrite = 1000000; sendCalls = interruptWrites = 0; failWrite = -2; wire.clear(); senders.clear(); }
 int main() {
     auto server = reinterpret_cast<void*>(1);
     for (size_t size : {1u, 65535u, 65536u, 65537u, 131072u, 196625u}) {
@@ -196,6 +225,54 @@ int main() {
     assert(work.empty() && !badHeader.sess_ctx);
     assert(sent.back().bytes == std::vector<uint8_t>({3, 243}));
 
+    // Each chunk is a complete text message following metadata; no browser
+    // continuation-frame buffering hides progress. Force short writes throughout.
+    Reset(); httpd_req_t chunks{server, 7}; maxWrite = 7; interruptWrites = 2;
+    assert(WebSocketAppTransfer::StartGzip(&chunks, gzipAssets[5].data(), gzipAssets[5].size(), true) == ESP_OK);
+    Step();
+    std::string metadata(sent.front().bytes.begin(), sent.front().bytes.end());
+    assert(metadata.find("chunks-v1") != std::string::npos);
+    assert(metadata.find(std::to_string(gzipSources[5].size())) != std::string::npos);
+    std::vector<uint8_t> assembled;
+    while (!work.empty()) {
+        size_t before = sent.size(); Step();
+        const auto& frame = sent[before];
+        assert(frame.type == HTTPD_WS_TYPE_TEXT && !frame.fragmented && frame.final);
+        assembled.insert(assembled.end(), frame.bytes.begin(), frame.bytes.end());
+    }
+    assert(assembled == gzipSources[5]);
+    std::vector<uint8_t> expectedWire;
+    for (const auto& frame : sent) {
+        expectedWire.push_back(uint8_t(frame.type)); expectedWire.push_back(uint8_t(frame.final));
+        expectedWire.insert(expectedWire.end(), frame.bytes.begin(), frame.bytes.end());
+    }
+    assert(wire == expectedWire && sendCalls > 1000); Close(chunks);
+    for (size_t i = 0; i < gzipAssets.size(); ++i) {
+        Reset(); httpd_req_t boundary{server, 7};
+        assert(WebSocketAppTransfer::StartGzip(&boundary, gzipAssets[i].data(), gzipAssets[i].size(), true) == ESP_OK);
+        Step();
+        std::vector<uint8_t> bytes;
+        while (!work.empty()) {
+            size_t before = sent.size(); Step();
+            const auto& frame = sent[before];
+            assert(frame.type == HTTPD_WS_TYPE_TEXT && frame.final && !frame.fragmented && !frame.bytes.empty());
+            bytes.insert(bytes.end(), frame.bytes.begin(), frame.bytes.end());
+        }
+        assert(bytes == gzipSources[i]); Close(boundary);
+    }
+    Reset(); httpd_req_t corruptChunks{server, 7};
+    assert(WebSocketAppTransfer::StartGzip(&corruptChunks, gzipBadSize.data(), gzipBadSize.size(), true) == ESP_OK);
+    while (!work.empty()) Step();
+    assert(sent.back().type == HTTPD_WS_TYPE_CLOSE && sent.back().bytes[0] == 3 && sent.back().bytes[1] == 243);
+    assert(std::string(sent.back().bytes.begin() + 2, sent.back().bytes.end()) == "App decompression failed.");
+    Close(corruptChunks);
+    for (int failure : {0, -1}) {
+        Reset(); httpd_req_t broken{server, 7};
+        assert(WebSocketAppTransfer::Start(&broken, source.data(), source.size()) == ESP_OK);
+        failWrite = failure; Step();
+        assert(work.empty() && sent.empty() && closed.size() == 1); Close(broken);
+    }
+
     // A client closing mid-stream stops the transfer and frees the inflater.
     Reset(); httpd_req_t gone{server, 7};
     assert(WebSocketAppTransfer::StartGzip(&gone, gzipAssets[5].data(), gzipAssets[5].size()) == ESP_OK);
@@ -234,7 +311,7 @@ subprocess.run([str(exe)], check=True)
 fixture = build / "assets"
 (fixture / "data").mkdir(parents=True, exist_ok=True)
 (fixture / "src/Helpers/WebServer").mkdir(parents=True, exist_ok=True)
-app = "var NacApplication;\n// \"quoted\" \\ text " + "árvíztűrő" * 10000
+app = "var NacApplication;\n// \"quoted\" \\ text " + "ÃƒÂ¡rvÃƒÂ­ztÃ…Â±rÃ…â€˜" * 10000
 bootloader = (root / "data/bootloader.js").read_bytes()
 (fixture / "data/app.js").write_bytes(app.encode("utf-8"))
 (fixture / "data/bootloader.js").write_bytes(bootloader)
@@ -258,6 +335,7 @@ def asset(name):
 # The bundle must be plain gzip that inflates with the firmware's 8 KiB window.
 bundle = asset("websocket_app_bundle_gz")
 assert bundle[:4] == b"\x1f\x8b\x08\x00"
+assert zlib.decompress(bundle, 16 + 13).isascii()
 assert json.loads(zlib.decompressobj(16 + 13).decompress(bundle)) == {
     "ok": True, "id": "app-bundle", "type": "js", "content": app}
 assert asset("bootloader_js_raw") == bootloader

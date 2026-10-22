@@ -30,6 +30,30 @@ function Invoke-CheckTransfer {
             $stream.Write($buffer, 0, $received.Count)
         } while (-not $received.EndOfMessage)
         $text = [Text.Encoding]::UTF8.GetString($stream.ToArray())
+        if ($Query -match 'transfer=chunks-v1') {
+            $header = $text | ConvertFrom-Json
+            if ($header.transfer -cne 'chunks-v1' -or $header.totalBytes -lt 1 -or $header.totalBytes -gt 524288) {
+                throw 'Invalid chunk header.'
+            }
+            $stream.SetLength(0)
+            $messages = 0
+            while ($stream.Length -lt $header.totalBytes) {
+                $timeout.CancelAfter(10000)
+                $chunkBytes = 0
+                do {
+                    $received = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $timeout.Token).GetAwaiter().GetResult()
+                    if ($received.MessageType -ne [Net.WebSockets.WebSocketMessageType]::Text) { throw 'Expected app chunk.' }
+                    $chunkBytes += $received.Count
+                    $stream.Write($buffer, 0, $received.Count)
+                } while (-not $received.EndOfMessage)
+                if ($chunkBytes -lt 1 -or $chunkBytes -gt 8192 -or $stream.Length -gt $header.totalBytes) {
+                    throw 'Invalid app chunk length.'
+                }
+                $messages += 1
+            }
+            if ($messages -lt 2) { throw 'Expected multiple complete app messages.' }
+            $text = [Text.Encoding]::UTF8.GetString($stream.ToArray())
+        }
         $socket.CloseAsync([Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
             'Check complete', $timeout.Token).GetAwaiter().GetResult() | Out-Null
         return $text
@@ -62,6 +86,8 @@ try {
         $reply.content -cne [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'app/dist/app.js'))) {
         throw 'App bundle response differs from the build output.'
     }
+    $chunkReply = Invoke-CheckTransfer -Query '?resource=app-bundle&transfer=chunks-v1' | ConvertFrom-Json
+    if ($chunkReply.content -cne $reply.content) { throw 'Chunked app differs from the legacy app response.' }
     foreach ($id in @('missing', '../AGENTS.md', 'APP-BUNDLE', 'app/dist/app.js', '')) {
         $reply = Invoke-CheckTransfer -Query ('?resource=' + [Uri]::EscapeDataString($id)) | ConvertFrom-Json
         if ($reply.ok -ne $false) { throw "Invalid resource was accepted: $id" }

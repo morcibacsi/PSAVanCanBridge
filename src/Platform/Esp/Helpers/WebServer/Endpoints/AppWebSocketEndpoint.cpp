@@ -57,7 +57,14 @@ esp_err_t AppWebSocketEndpoint::OnConnected(httpd_req_t *req)
         case AppResource::Bootloader:
             return WebSocketAppTransfer::Start(req, bootloader_js_raw, bootloader_js_raw_size);
         case AppResource::Application:
-            return WebSocketAppTransfer::StartGzip(req, websocket_app_bundle_gz, websocket_app_bundle_gz_size);
+        {
+            char query[128];
+            char transfer[16];
+            const bool chunks = httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+                httpd_query_key_value(query, "transfer", transfer, sizeof(transfer)) == ESP_OK &&
+                strcmp(transfer, "chunks-v1") == 0;
+            return WebSocketAppTransfer::StartGzip(req, websocket_app_bundle_gz, websocket_app_bundle_gz_size, chunks);
+        }
         case AppResource::AppApi:
             // Wait for the request frame; HandleRequest answers it.
             AppApiWebSocket::BeginSession(req);

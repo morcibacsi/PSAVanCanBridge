@@ -7,7 +7,7 @@ export default function ReloadPage({platform, onOpen, onExit}) {
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
     const [status, setStatus] = useState(platform.preview ?
-        'Ready to reload this local page.' : 'Ready to load the latest app from the PC.');
+        'Ready to reload this local page.' : 'Ready to load the app from the bridge.');
     function reload() {
         if (busy) { return; }
         setBusy(true);
@@ -25,7 +25,7 @@ export default function ReloadPage({platform, onOpen, onExit}) {
         ['Drafts', 'Unsaved drafts are discarded']
     ] : [
         ['Source', platform.endpoint || 'Startup WebSocket endpoint'],
-        ['While loading', 'The current app stays usable; 15 s timeout'],
+        ['While loading', 'Transfer progress is shown; timeout after 15 s without progress'],
         ['On success', 'The new app replaces this one and opens Home'],
         ['On failure', 'This app is kept and Retry reload appears']
     ];

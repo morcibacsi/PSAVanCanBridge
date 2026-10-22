@@ -350,14 +350,39 @@ try {
             } else {
                 $source = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $AppScript).Path)
             }
+            $chunks = $isResource -and $context.Request.QueryString['resource'] -ceq 'app-bundle' -and
+                $context.Request.QueryString['transfer'] -ceq 'chunks-v1' -and ($source | ConvertFrom-Json).ok -eq $true
+            if ($chunks) {
+                # Match the firmware's ASCII JSON envelope, including surrogate
+                # escapes, so chunks never split a UTF-8 character.
+                $source = [regex]::Replace($source, '[^\x00-\x7f]', {
+                    param($match)
+                    '\u{0:x4}' -f [int][char]$match.Value
+                })
+            }
             $bytes = [Text.Encoding]::UTF8.GetBytes($source)
             $sendLimit = if ($isResource) { 524288 } else { 65536 }
             if ($bytes.Length -gt $sendLimit) {
                 throw "Response exceeds the $sendLimit byte payload limit."
             }
-            $segment = [ArraySegment[byte]]::new($bytes)
-            $socket.SendAsync($segment, [Net.WebSockets.WebSocketMessageType]::Text,
-                $true, $timeout.Token).GetAwaiter().GetResult() | Out-Null
+            if ($chunks) {
+                $metadata = @{ok = $true; id = 'app-bundle'; type = 'js'; transfer = 'chunks-v1'; totalBytes = $bytes.Length} |
+                    ConvertTo-Json -Compress
+                $header = [Text.Encoding]::UTF8.GetBytes($metadata)
+                $socket.SendAsync([ArraySegment[byte]]::new($header), [Net.WebSockets.WebSocketMessageType]::Text,
+                    $true, $timeout.Token).GetAwaiter().GetResult() | Out-Null
+                for ($offset = 0; $offset -lt $bytes.Length; $offset += 8192) {
+                    $timeout.CancelAfter(15000)
+                    $count = [Math]::Min(8192, $bytes.Length - $offset)
+                    $segment = [ArraySegment[byte]]::new($bytes, $offset, $count)
+                    $socket.SendAsync($segment, [Net.WebSockets.WebSocketMessageType]::Text,
+                        $true, $timeout.Token).GetAwaiter().GetResult() | Out-Null
+                }
+            } else {
+                $segment = [ArraySegment[byte]]::new($bytes)
+                $socket.SendAsync($segment, [Net.WebSockets.WebSocketMessageType]::Text,
+                    $true, $timeout.Token).GetAwaiter().GetResult() | Out-Null
+            }
             if ($isResource) {
                 Write-Host "RESOURCE SENT id=$($context.Request.QueryString['resource']) bytes=$($bytes.Length)"
             } elseif ($isApi) {

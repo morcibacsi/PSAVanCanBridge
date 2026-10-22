@@ -5,14 +5,31 @@ The existing web server exposes the application at `192.168.100.1` in AP mode:
 - HTTP `GET /` returns `data/wsloader.html` as gzip-compressed HTML. Keep its `viewport` meta tag, or phone browsers render the app at desktop width.
 - The HTML opens a WebSocket at the same path and executes the received
   `data/bootloader.js` text message.
-- The bootloader connects to `ws://192.168.100.1/?resource=app-bundle`.
-  This receives a JSON text message with `ok: true`, `id: "app-bundle"`,
-  `type: "js"`, and `content` containing `data/app.js`.
+- The bootloader connects to `ws://192.168.100.1/?resource=app-bundle&transfer=chunks-v1`.
+  This receives transfer metadata followed by chunks of a JSON envelope with
+  `ok: true`, `id: "app-bundle"`, `type: "js"`, and `content` containing `data/app.js`.
 
-Each WebSocket response is one text message, fragmented into frames of at most
-65,536 bytes (8,192 bytes for the app bundle). The browser reassembles continuation frames before `onmessage`,
-so JavaScript tokens and UTF-8 characters may safely cross frame boundaries.
-After sending the message, the server sends a normal close (1000).
+The bootloader requests `?resource=app-bundle&transfer=chunks-v1`. The server
+first sends a text metadata message with `ok: true`, `id: "app-bundle"`,
+`type: "js"`, `transfer: "chunks-v1"` and `totalBytes` (the uncompressed JSON
+envelope size). It then sends that envelope as complete text messages of at most
+8,192 bytes. The build script escapes non-ASCII characters in the JSON envelope,
+so every chunk boundary is valid text, including boundaries inside escaped
+characters. The loader joins the chunks before parsing JSON or executing code.
+It shows percentage, received/total bytes and a progress bar, also during reload.
+The 15-second inactivity timeout resets on connection, metadata and each valid
+nonempty chunk; a transfer can take longer than 15 seconds while progressing.
+Failures show the stage, byte count and WebSocket close code/reason if available.
+
+Requests without `transfer=chunks-v1` retain the original single-message format,
+fragmented into frames of at most 65,536 bytes (8,192 bytes for the app bundle).
+The browser reassembles continuation frames before `onmessage`, so old loaders
+continue to work. The new loader also accepts a legacy single-message reply,
+although intermediate progress is unavailable with an old server.
+After sending the app, the server sends a normal close (1000).
+Transfer sockets install a send override that completes partial writes and
+retries interrupted writes before sending another header or payload. Socket
+errors stop the transfer; serial logs include the stage and byte offsets.
 
 `scripts/prebuild_script.py` embeds the bootloader uncompressed and the app bundle
 as gzip compressed with an 8 KiB deflate window (`APP_BUNDLE_WINDOW_BITS`). The
@@ -20,7 +37,7 @@ firmware inflates the bundle with the ROM `tinfl_decompress` while streaming, so
 the browser still receives plain JSON text. Each transfer allocates about 19 KiB
 (the 11 KiB inflater plus the 8 KiB window, which is also the frame payload) only
 while it runs. The window must not exceed `WebSocketAppTransfer::WINDOW_SIZE`.
-JSON escaping is performed at build time. A normal PlatformIO firmware build
+ASCII JSON escaping is performed at build time. A normal PlatformIO firmware build
 regenerates `gzipped_webpage_data.h`; no filesystem upload is needed for these
 assets. Open `http://192.168.100.1/` in a browser to start the loader.
 

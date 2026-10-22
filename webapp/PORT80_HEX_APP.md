@@ -30,7 +30,7 @@ The bootloader takes its endpoint from the startup WebSocket's `url`, so its cod
 
 Returning to Connected Apps retains the current page. Bootloader edits require a fresh browser-page start, which can be achieved by restarting the unit. **Reload app → Load latest app** downloads the rebuilt app bundle without recalibration or server restart.
 
-Reload renders the replacement before removing the current app, returning to Home on success. Connection errors, early disconnects, a 15-second timeout and ordinary script/mount failures preserve the current app with **Retry reload**. Keep the PC at the configured address with the server running.
+Reload renders the replacement before removing the current app, returning to Home on success. The loader requests `?resource=app-bundle&transfer=chunks-v1`: a metadata message gives the total size, followed by complete ASCII text chunks of at most 8 KiB. A progress bar and received/total byte count show the transfer; the 15-second inactivity timeout resets on each valid chunk. Connection errors, early disconnects, inactivity and ordinary script/mount failures preserve the current app with **Retry reload**. Failure details include the stage, received bytes and close code/reason when available. Keep the PC at the configured address with the server running; firmware-hosted apps use the same protocol from the ESP. Legacy single-message responses are also accepted, without intermediate progress.
 
 ## Diagnostics
 

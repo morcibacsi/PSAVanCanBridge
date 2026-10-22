@@ -5,6 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <new>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <sys/socket.h>
+#include "esp_log.h"
 
 // All state and callbacks belong to the HTTP task, never a protocol task.
 class WebSocketAppTransfer
@@ -37,6 +42,7 @@ class WebSocketAppTransfer
     size_t offset = 0;
     Inflater* inflater = nullptr;
     bool firstFrame = true;
+    bool chunkMessages = false;
     unsigned references = 2; // Session context and queued work.
     bool connected = true;
     WebSocketAppTransfer* next = nullptr;
@@ -69,6 +75,29 @@ class WebSocketAppTransfer
         auto* transfer = static_cast<WebSocketAppTransfer*>(arg);
         transfer->connected = false;
         transfer->Release();
+    }
+
+    // ESP-IDF's WebSocket sender calls send_fn once per header/payload and
+    // accepts short writes. Finish each write before it can start another frame.
+    static int SendAll(httpd_handle_t, int fd, const char* bytes, size_t size, int flags)
+    {
+        size_t offset = 0;
+        while (offset < size)
+        {
+            const int sent = send(fd, bytes + offset, size - offset, flags);
+            if (sent < 0 && errno == EINTR)
+            {
+                continue;
+            }
+            if (sent <= 0)
+            {
+                ESP_LOGE("app-transfer", "Socket %d write failed at %u/%u bytes (errno %d)",
+                    fd, unsigned(offset), unsigned(size), errno);
+                return -1;
+            }
+            offset += size_t(sent);
+        }
+        return int(size);
     }
 
     // Only the header written by the build script is accepted: deflate, no
@@ -120,6 +149,32 @@ class WebSocketAppTransfer
         size_t size = 0;
         bool final = false;
         esp_err_t result = ESP_OK;
+        const char* stage = "inflate";
+        if (transfer->chunkMessages && transfer->firstFrame)
+        {
+            char metadata[128];
+            const int count = snprintf(metadata, sizeof(metadata),
+                "{\"ok\":true,\"id\":\"app-bundle\",\"type\":\"js\",\"transfer\":\"chunks-v1\",\"totalBytes\":%u}",
+                unsigned(transfer->inflater->expectedSize));
+            httpd_ws_frame_t frame = {};
+            frame.type = HTTPD_WS_TYPE_TEXT;
+            frame.payload = reinterpret_cast<uint8_t*>(metadata);
+            frame.len = size_t(count);
+            result = httpd_ws_send_frame_async(transfer->server, transfer->socket, &frame);
+            transfer->firstFrame = false;
+            if (result == ESP_OK)
+            {
+                result = httpd_queue_work(transfer->server, SendNextChunk, transfer);
+                if (result == ESP_OK)
+                {
+                    return;
+                }
+            }
+            ESP_LOGE("app-transfer", "Socket %d metadata/queue failed (%d)", transfer->socket, result);
+            httpd_sess_trigger_close(transfer->server, transfer->socket);
+            transfer->Release();
+            return;
+        }
         if (transfer->inflater == nullptr)
             transfer->NextPlainPayload(payload, size, final);
         else if (!transfer->NextInflatedPayload(payload, size, final))
@@ -128,13 +183,14 @@ class WebSocketAppTransfer
         if (result == ESP_OK)
         {
             httpd_ws_frame_t frame = {};
-            frame.type = transfer->firstFrame ? HTTPD_WS_TYPE_TEXT : HTTPD_WS_TYPE_CONTINUE;
+            frame.type = (transfer->chunkMessages || transfer->firstFrame) ? HTTPD_WS_TYPE_TEXT : HTTPD_WS_TYPE_CONTINUE;
             frame.payload = const_cast<uint8_t*>(payload);
             frame.len = size;
-            frame.fragmented = true;
-            frame.final = final;
+            frame.fragmented = !transfer->chunkMessages;
+            frame.final = transfer->chunkMessages || final;
             // Flash-backed bytes stay valid for the lifetime of the server. The
             // inflate window is reused only after this synchronous send returns.
+            stage = "send";
             result = httpd_ws_send_frame_async(transfer->server, transfer->socket, &frame);
             transfer->firstFrame = false;
         }
@@ -142,9 +198,16 @@ class WebSocketAppTransfer
         {
             // Yield to the HTTP loop between fragments so diagnostics and other
             // requests can run. No 64 KiB heap or task-stack buffer is needed.
+            stage = "queue";
             result = httpd_queue_work(transfer->server, SendNextChunk, transfer);
             if (result == ESP_OK)
                 return;
+        }
+
+        if (result != ESP_OK)
+        {
+            ESP_LOGE("app-transfer", "Socket %d %s failed (%d), inflated %u bytes", transfer->socket,
+                stage, result, unsigned(transfer->inflater ? transfer->inflater->inflatedSize : transfer->offset));
         }
 
         if (result == ESP_OK)
@@ -156,11 +219,26 @@ class WebSocketAppTransfer
             closeFrame.len = sizeof(normalClosure);
             httpd_ws_send_frame_async(transfer->server, transfer->socket, &closeFrame);
         }
+        else if (transfer->chunkMessages && strcmp(stage, "send") != 0)
+        {
+            // A failed socket write may have left a frame incomplete, so only
+            // send a reason when the stream is still at a message boundary.
+            const char* reason = strcmp(stage, "inflate") == 0 ?
+                "App decompression failed." : "Cannot schedule app transfer.";
+            uint8_t failure[64] = { 0x03, 0xF3 }; // 1011
+            const size_t reasonSize = strlen(reason);
+            memcpy(failure + 2, reason, reasonSize);
+            httpd_ws_frame_t closeFrame = {};
+            closeFrame.type = HTTPD_WS_TYPE_CLOSE;
+            closeFrame.payload = failure;
+            closeFrame.len = 2 + reasonSize;
+            httpd_ws_send_frame_async(transfer->server, transfer->socket, &closeFrame);
+        }
         httpd_sess_trigger_close(transfer->server, transfer->socket);
         transfer->Release();
     }
 
-    static esp_err_t Start(httpd_req_t* req, const uint8_t* data, size_t length, bool gzip)
+    static esp_err_t Start(httpd_req_t* req, const uint8_t* data, size_t length, bool gzip, bool chunks = false)
     {
         if (length == 0 || (gzip && !IsSupportedGzip(data, length)))
         {
@@ -188,6 +266,14 @@ class WebSocketAppTransfer
             const uint8_t* isize = data + length - 4;
             transfer->inflater->expectedSize = isize[0] | (isize[1] << 8) | (isize[2] << 16) | (size_t(isize[3]) << 24);
             transfer->offset = GZIP_HEADER_SIZE;
+        }
+
+        transfer->chunkMessages = chunks;
+        const esp_err_t sendOverride = httpd_sess_set_send_override(req->handle, transfer->socket, SendAll);
+        if (sendOverride != ESP_OK)
+        {
+            delete transfer;
+            return sendOverride;
         }
 
         req->sess_ctx = transfer;
@@ -219,9 +305,10 @@ class WebSocketAppTransfer
         return Start(req, data, length, false);
     }
 
-    // Streams a gzip asset as one text message, inflating it with the ROM tinfl.
-    static esp_err_t StartGzip(httpd_req_t* req, const uint8_t* data, size_t length)
+    // With chunks enabled, the asset must be an ASCII JSON envelope generated
+    // by prebuild_script.py. Otherwise it is one fragmented text message.
+    static esp_err_t StartGzip(httpd_req_t* req, const uint8_t* data, size_t length, bool chunks = false)
     {
-        return Start(req, data, length, true);
+        return Start(req, data, length, true, chunks);
     }
 };

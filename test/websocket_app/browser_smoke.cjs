@@ -46,14 +46,23 @@ async function main() {
                 const timer = setTimeout(function () {
                     timers.delete(timer);
                     assert.equal(typeof socket.onmessage, 'function');
-                    socket.onmessage({data: parsed.searchParams.has('resource') ? bundle : bootloader});
+                    if (parsed.searchParams.has('resource')) {
+                        assert.match(bundle, /^[\x00-\x7f]*$/);
+                        socket.onmessage({data: JSON.stringify({ok: true, id: 'app-bundle', type: 'js',
+                            transfer: 'chunks-v1', totalBytes: bundle.length})});
+                        for (let offset = 0; offset < bundle.length; offset += 8192) {
+                            socket.onmessage({data: bundle.slice(offset, offset + 8192)});
+                        }
+                    } else {
+                        socket.onmessage({data: bootloader});
+                    }
                 }, 0);
                 timers.add(timer);
             };
             for (const script of w.document.querySelectorAll('script')) w.eval(script.textContent);
             await new Promise(resolve => setTimeout(resolve, 150));
             assert.equal(requests.length, 2);
-            assert.equal(requests[1].search, '?resource=app-bundle');
+            assert.equal(requests[1].search, '?resource=app-bundle&transfer=chunks-v1');
             assert.equal(w.NacBoot.endpoint, 'ws://192.168.100.1' + entry);
             assert.ok(w.document.querySelector('.nac-app'), 'App did not mount');
             assert.ok(w.document.body.textContent.includes('Dashboard'));

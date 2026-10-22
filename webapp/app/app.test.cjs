@@ -257,7 +257,7 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
                 // Start-up socket: sends the bootloader, as the bridge does.
                 deliver(socket, state.startup, loader);
             } else {
-                assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?resource=app-bundle');
+                assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?resource=app-bundle&transfer=chunks-v1');
                 deliver(socket, state.resource, JSON.stringify({ok: true, id: 'app-bundle', type: 'js', content: state.source}));
             }
         }, 0);
@@ -393,7 +393,7 @@ for (const endpoint of ['ws://localhost:18765/custom/path/', 'wss://nac.example:
             assert.equal(b.sockets.at(-1).url, base + '?report=1');
             assert.match(b.text('report-status'), /Saved on PC/);
             await b.click('Back'); await b.click('Load latest app');
-            assert.equal(b.sockets.at(-1).url, base + '?resource=app-bundle');
+            assert.equal(b.sockets.at(-1).url, base + '?resource=app-bundle&transfer=chunks-v1');
             b.button('Dashboard');
         } finally { b.close(); }
     });
@@ -1310,7 +1310,7 @@ test('NAC start-up page loads the bootloader on a tap, tries again on later taps
         b.state.startup = 'success';
         b.w.document.body.click(); await tick();
         assert.deepEqual(b.sockets.map(socket => socket.url),
-            ['ws://0xc0a86401', 'ws://0xc0a86401', 'ws://0xc0a86401?resource=app-bundle']);
+            ['ws://0xc0a86401', 'ws://0xc0a86401', 'ws://0xc0a86401?resource=app-bundle&transfer=chunks-v1']);
         b.button('Dashboard');
         assert.equal(b.w.document.body.onclick, null);
         b.w.document.body.click(); await tick();
@@ -2022,3 +2022,88 @@ test('Loader rejects overlapping reloads and disposal cancels pending transfers'
         assert.equal(b.w.document.querySelector('.nac-app'), null);
     } finally { b.close(); }
 });
+
+function asciiEnvelope(source) {
+    return JSON.stringify({ok: true, id: 'app-bundle', type: 'js', content: source})
+        .replace(/[^\x00-\x7f]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+}
+function announce(socket, totalBytes) {
+    socket.onmessage({data: JSON.stringify({ok: true, id: 'app-bundle', type: 'js', transfer: 'chunks-v1', totalBytes})});
+}
+test('Chunk transfer shows received bytes, slides the idle deadline, and mounts only after the final chunk', async () => {
+    const b = browser();
+    try {
+        b.state.resource = 'timeout'; await b.start();
+        const socket = b.sockets.at(-1);
+        const source = asciiEnvelope(bundle + '\n// \u00c1rv\u00edz \ud83d\ude00');
+        announce(socket, source.length);
+        for (let offset = 0; offset < source.length; offset += 4096) {
+            const oldDeadline = Array.from(b.timers.keys())[0];
+            socket.onmessage({data: source.slice(offset, offset + 4096)});
+            const received = Math.min(offset + 4096, source.length);
+            if (received < source.length) {
+                assert.equal(b.w.document.querySelector('.nac-app'), null);
+                assert.match(b.w.document.body.textContent, new RegExp(received + ' / ' + source.length + ' bytes'));
+                assert.equal(b.w.document.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'),
+                    String(Math.floor(received * 100 / source.length)));
+                assert.equal(b.timers.size, 1);
+                assert.notEqual(Array.from(b.timers.keys())[0], oldDeadline);
+            }
+        }
+        b.button('Dashboard');
+        assert.equal(socket.readyState, 3);
+        assert.equal(b.timers.size, 0);
+    } finally { b.close(); }
+});
+test('A stalled chunk transfer reports received bytes and retry starts a fresh transfer', async () => {
+    const b = browser();
+    try {
+        b.state.resource = 'timeout'; await b.start();
+        const socket = b.sockets.at(-1);
+        announce(socket, 10000);
+        socket.onmessage({data: 'a'.repeat(4096)});
+        await b.expire();
+        assert.match(b.w.document.body.textContent, /No progress for 15 seconds/);
+        assert.match(b.w.document.body.textContent, /4096 \/ 10000 bytes/);
+        assert.equal(b.button('Retry').disabled, false);
+        assert.equal(socket.onmessage, null);
+        assert.equal(socket.onopen, null);
+        assert.equal(socket.readyState, 3);
+        b.state.resource = 'success'; await b.click('Retry'); b.button('Dashboard');
+    } finally { b.close(); }
+});
+test('Chunk close reports the WebSocket code and progress', async () => {
+    const b = browser();
+    try {
+        b.state.resource = 'timeout'; await b.start();
+        const socket = b.sockets.at(-1);
+        announce(socket, 10000); socket.onmessage({data: 'a'.repeat(2000)});
+        socket.onclose({code: 1011, reason: 'inflate failed'});
+        assert.match(b.w.document.body.textContent, /1011: inflate failed/);
+        assert.match(b.w.document.body.textContent, /2000 \/ 10000 bytes/);
+        assert.equal(b.timers.size, 0);
+    } finally { b.close(); }
+});
+for (const bad of ['', 'a'.repeat(8193), '\u00e1rv\u00edz', 'a'.repeat(11)]) {
+    test('Invalid chunk is rejected without running an incomplete app: ' + bad.length, async () => {
+        const b = browser();
+        try {
+            b.state.resource = 'timeout'; await b.start();
+            const socket = b.sockets.at(-1); announce(socket, 10);
+            socket.onmessage({data: bad});
+            assert.match(b.w.document.body.textContent, /Invalid app transfer chunk/);
+            assert.equal(b.timers.size, 0);
+        } finally { b.close(); }
+    });
+}
+for (const total of [0, -1, 524289, 1.5, '100']) {
+    test('Invalid chunk metadata is rejected: ' + total, async () => {
+        const b = browser();
+        try {
+            b.state.resource = 'timeout'; await b.start();
+            announce(b.sockets.at(-1), total);
+            assert.match(b.w.document.body.textContent, /Invalid app transfer header/);
+            assert.equal(b.timers.size, 0);
+        } finally { b.close(); }
+    });
+}

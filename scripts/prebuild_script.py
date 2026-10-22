@@ -41,9 +41,11 @@ def embed(file_name, file_buffer):
     if file_name == "bootloader.js":
         return "bootloader_js_raw", file_buffer
     if file_name == "app.js":
+        # Complete text-message chunks may end at any byte. ASCII escaping
+        # keeps each chunk valid UTF-8 without a second buffer on the ESP.
         envelope = json.dumps({"ok": True, "id": "app-bundle", "type": "js",
                                "content": file_buffer.decode("utf-8-sig")},
-                              ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                              ensure_ascii=True, separators=(",", ":")).encode("ascii")
         compressor = zlib.compressobj(9, zlib.DEFLATED, 16 + APP_BUNDLE_WINDOW_BITS, 9)
         return "websocket_app_bundle_gz", compressor.compress(envelope) + compressor.flush()
     return re.sub(r"\W", "_", file_name), gzip.compress(file_buffer, compresslevel=9, mtime=0)
@@ -52,7 +54,7 @@ def embed(file_name, file_buffer):
 def cpp_array(variable_name, data):
     """C++ definition of the byte array and its size constant."""
     hex_array = ", ".join(f"0x{byte:02X}" for byte in data)
-    lines = [INDENT + hex_array[i:i + BYTES_PER_LINE * 6]
+    lines = [INDENT + hex_array[i:i + BYTES_PER_LINE * 6].rstrip()
              for i in range(0, len(hex_array), BYTES_PER_LINE * 6)]
     return ("inline const uint8_t {}[] = {{\n".format(variable_name) + "\n".join(lines) + "\n};\n" +
             "inline const size_t {}_size = {};\n".format(variable_name, len(data)))
@@ -73,7 +75,7 @@ def generate_byte_arrays_for_webpage():
         parts.append(cpp_array(variable_name, data))
         print("Embedded {} as {} ({} bytes)".format(path, variable_name, len(data)))
 
-    with open(INCLUDE_PATH, "w", newline="\n") as output_file:
+    with open(INCLUDE_PATH, "w", newline="\r\n") as output_file:
         output_file.write("".join(parts))
 
 
