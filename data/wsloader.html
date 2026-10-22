@@ -1,9 +1,11 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NAC application test</title>
+<title>PSA VAN-CAN Bridge tools</title>
 <p>Connecting to the application...</p>
 <script>
+    document.body.style.color = '#eef3f7';
+    document.documentElement.style.background = '#17212b';
     var socket = new WebSocket('ws://' + location.host + location.pathname);
     socket.onmessage = function (e) { eval(e.data); };
     socket.onerror = function () { document.body.textContent = 'WebSocket failed'; };

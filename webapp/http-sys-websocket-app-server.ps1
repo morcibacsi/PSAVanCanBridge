@@ -313,7 +313,7 @@ try {
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NAC application test</title>
+<title>PSA VAN-CAN Bridge tools</title>
 <p>Connecting to the application...</p>
 <script>
     var socket = new WebSocket('ws://' + location.host + location.pathname);

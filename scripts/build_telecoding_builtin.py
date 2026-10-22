@@ -37,6 +37,7 @@ DEFINITIONS = [
             "2125": {"fields": ["OBC"]},
             "2114": {"fields": ["ATT_DG_INTERNET", "VERR_INTERNET", "ATT_DG_CONF_INTERNET_001"]},
             "2117": {"fields": ["NB_ANTENNE", "ANTENNE_1", "ANTENNE_2"]},
+            "2110": "*",
             "2118": "*",
             "2131": "*",
             "211C": "*",

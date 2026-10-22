@@ -52,7 +52,7 @@
             return;
         }
         busy = true;
-        status.textContent = 'Loading the app from the PC...';
+        status.textContent = 'Transferring the app...';
         retry.disabled = true;
 
         function finish(error) {
@@ -74,7 +74,7 @@
         }
 
         pending = function () { finish(new Error('App loading cancelled.')); };
-        timer = setTimeout(function () { finish(new Error('PC transfer timed out.')); }, 15000);
+        timer = setTimeout(function () { finish(new Error('Transfer timed out.')); }, 15000);
         try {
             socket = new WebSocket(endpoint + '?resource=app-bundle');
             socket.onmessage = function (event) {
@@ -85,7 +85,7 @@
                 if (finished || disposed) { return; }
                 try {
                     if (typeof event.data !== 'string' || event.data.length > 524288) {
-                        throw new Error('Invalid or oversized PC response.');
+                        throw new Error('Invalid or oversized bridge response.');
                     }
                     reply = JSON.parse(event.data);
                     if (!reply || reply.ok !== true || reply.id !== 'app-bundle' || reply.type !== 'js' ||
@@ -113,7 +113,7 @@
                 window.NacBoot = controller;
                 finish(null);
             };
-            socket.onerror = function () { finish(new Error('Cannot connect to the PC.')); };
+            socket.onerror = function () { finish(new Error('Cannot connect to the bridge.')); };
             socket.onclose = function () { finish(new Error('Connection closed before the app arrived.')); };
         } catch (error) { finish(error); }
     }

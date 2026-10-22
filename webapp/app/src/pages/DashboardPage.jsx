@@ -176,6 +176,9 @@ export default function DashboardPage({bridge, onExit}) {
     }
     function trips() {
         return <div>
+            {heading('Range & consumption')}
+            <div className="st-card">{[all.RemainingRange, all.TotalRange, all.InstantConsumption, all.ConsumptionForCMB]
+                .map(item => row(item))}</div>
             {heading('Trip computers')}
             <div className="db-tiles">{[1, 2].map(number => <div key={number} className="db-tile db-trip">
                 <span className="db-tlbl">Trip {number}</span>
@@ -183,9 +186,6 @@ export default function DashboardPage({bridge, onExit}) {
                     .map(stat => <span key={stat[0]} className="db-stat"><span className="db-slbl">{stat[1]}</span>
                         {value(all['Trip' + number + stat[0]], stat[2])}</span>)}
             </div>)}</div>
-            {heading('Range & consumption')}
-            <div className="st-card">{[all.RemainingRange, all.TotalRange, all.InstantConsumption, all.ConsumptionForCMB]
-                .map(item => row(item))}</div>
             {heading('Cruise control')}
             <div className="st-card">{row(all['cruise-function'], 'Selected function')}{row(all['cruise-status'], 'Function status')}
                 {row(all.CruiseControlSpeed, 'Set speed')}</div>
