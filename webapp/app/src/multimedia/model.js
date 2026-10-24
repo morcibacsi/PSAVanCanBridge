@@ -1,5 +1,7 @@
-// Explicit read-only Media and Radio getters (see _webportal-nac-reference). Nothing read here
-// leaves the device. Media.Audio.configure changes audio routing and is deliberately absent.
+// Two readers with one result shape. On the NAC the explicit read-only Media and Radio getters
+// (see _webportal-nac-reference) are used; elsewhere the bridge's GET multimedia, captured
+// from the head unit on the destination CAN bus. Nothing read here leaves the device.
+// Media.Audio.configure changes audio routing and is deliberately absent.
 export const MEDIA_STATES = {1: 'Stopped', 2: 'Playing', 3: 'Paused', 4: 'Seeking forward', 5: 'Seeking back'};
 export const MEDIA_TYPES = ['USB 1', 'iPod 1', 'External CD', 'Bluetooth streaming', 'AUX input', 'USB 2', 'iPod 2',
     'External DVD (USB)', 'Phone (MirrorLink)', 'Phone (DIPO)', 'Ringtone', 'Tuner FM/AM/DAB', 'Phone (Bluetooth)',
@@ -86,5 +88,91 @@ export function readMultimedia() {
             result.radio.band.status === 'ok' || result.radio.frequency.status === 'ok' ? 'radio' : 'media';
     result.progress = integer(raw.number) && integer(raw.total) && raw.total > 0 && raw.number >= 0 && raw.number <= raw.total ?
         raw.number / raw.total : null;
+    return result;
+}
+
+// The NAC exposes the native Media bridge; other head units only report over CAN.
+export function hasNativeMedia() {
+    try { return !!window.Media && typeof window.Media.GetMediaState === 'function'; } catch (error) { return false; }
+}
+
+// Bridge data older than this is shown as stale: the head unit stopped reporting.
+export const STALE_MS = 5000;
+export const SOURCES = {off: 'Off', tuner: 'Radio', cd: 'CD', cdChanger: 'CD changer', aux: 'AUX input', usb: 'USB',
+    ipod: 'iPod', bluetooth: 'Bluetooth streaming', other: 'Other source'};
+const PLAY_STATES = {stopped: 'Stopped', playing: 'Playing', paused: 'Paused', fastForward: 'Seeking forward',
+    rewind: 'Seeking back'};
+const MEDIA_SOURCES = ['cd', 'cdChanger', 'aux', 'usb', 'ipod', 'bluetooth', 'other'];
+const CALLS = {incoming: 'Incoming call', outgoing: 'Calling', active: 'In call', held: 'Call on hold'};
+const API = 'GET multimedia';
+
+const clock = seconds => Math.floor(seconds / 60) + ':' + ('0' + seconds % 60).slice(-2);
+function reading(label, value) {
+    if (value === null || value === undefined) { return {label, api: API, status: 'unavailable', value: 'Not reported'}; }
+    if (value === '') { return {label, api: API, status: 'empty', value: 'Empty'}; }
+    return {label, api: API, status: 'ok', value: String(value)};
+}
+const text = value => typeof value === 'string' ? value.replace(/^\s+|\s+$/g, '').slice(0, 255) : null;
+const count = value => integer(value) && value >= 0 ? value : null;
+
+// Call state from the bridge, shown on the NAC as well: the native API has no call getter.
+export function phoneFromBridge(data) {
+    const phone = data && data.phone || {};
+    const call = CALLS[phone.call] ? phone.call : 'none';
+    const duration = count(phone.duration);
+    return {
+        available: phone.available === true,
+        connected: phone.connected === true ? true : phone.connected === false ? false : null,
+        battery: count(phone.battery), signal: count(phone.signal),
+        call, label: CALLS[call] || '', calls: count(phone.calls) || 0,
+        caller: text(phone.caller) || '', duration: call !== 'none' && duration !== null ? clock(duration) : ''
+    };
+}
+
+// Maps the bridge reply onto the native reader's shape, so the page shows both alike.
+export function fromBridge(data) {
+    const media = data && data.media || {};
+    const radio = data && data.radio || {};
+    const source = SOURCES[data && data.source] ? data.source : 'unknown';
+    const band = text(radio.band);
+    const khz = count(radio.frequencyKhz);
+    const preset = count(radio.preset);
+    const pty = count(radio.pty);
+    const number = count(media.track);
+    const total = count(media.total);
+    const elapsed = count(media.elapsed);
+    const duration = count(media.duration);
+    const result = {
+        media: {
+            state: reading('Player state', PLAY_STATES[media.state] || null),
+            type: reading('Source', SOURCES[source] || null),
+            track: reading('Track', text(media.title)),
+            artist: reading('Artist', text(media.artist)),
+            album: reading('Album', text(media.album)),
+            folder: reading('Folder', null),
+            number: reading('Track number', number),
+            total: reading('Total tracks', total),
+            time: reading('Time', elapsed === null ? null : clock(elapsed) + (duration ? ' / ' + clock(duration) : ''))
+        },
+        radio: {
+            band: reading('Band', band),
+            frequency: reading('Frequency', khz !== null ? frequency(khz, band) :
+                band === 'DAB' && count(radio.frequencySteps) !== null ? frequency(radio.frequencySteps, band) : null),
+            preset: reading('Preset', preset === null ? null : preset ? preset : 'None'),
+            name: reading('Station name', text(radio.name)),
+            text: reading('Radio text', text(radio.text)),
+            rds: reading('RDS', radio.rds === true ? 'Yes' : null),
+            ta: reading('Traffic announcements', radio.ta === true ? 'Yes' : radio.ta === false ? 'No' : null),
+            pty: reading('Programme type', pty ? 'Code ' + pty : null)
+        },
+        volume: count(data && data.volume),
+        mute: data && data.mute === true,
+        power: data && data.power,
+        stale: !data || !integer(data.ageMs) || data.ageMs > STALE_MS,
+        received: !!data && integer(data.ageMs)
+    };
+    result.source = source === 'tuner' ? 'radio' : MEDIA_SOURCES.indexOf(source) !== -1 ? 'media' :
+        result.radio.band.status === 'ok' ? 'radio' : 'media';
+    result.progress = number !== null && total ? number <= total ? number / total : null : null;
     return result;
 }

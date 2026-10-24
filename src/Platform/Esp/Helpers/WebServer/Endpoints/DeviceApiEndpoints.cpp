@@ -101,7 +101,8 @@ const ApiCommand* DeviceApiEndpoints::GetCommands(size_t& count) const
         { "POST", "time", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandSetTime> },
         { "GET", "reboot", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandReboot>, true },
         { "GET", "getVin", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandRequestVinRead> },
-        { "POST", "multimediaControl", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandMultimediaControl> }
+        { "POST", "multimediaControl", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandMultimediaControl> },
+        { "GET", "multimedia", &DispatchCommandToGroup<DeviceApiEndpoints, &DeviceApiEndpoints::CommandGetMultimedia> }
     };
     count = sizeof(commands) / sizeof(commands[0]);
     return commands;
@@ -165,4 +166,10 @@ const char* DeviceApiEndpoints::CommandMultimediaControl(const cJSON* data, cJSO
         cJSON_AddBoolToObject(result, "accepted", true);
     }
     return error;
+}
+
+const char* DeviceApiEndpoints::CommandGetMultimedia(const cJSON*, cJSON* reply)
+{
+    cJSON_AddItemToObject(reply, "data", _deviceApi->GetMultimedia());
+    return nullptr;
 }

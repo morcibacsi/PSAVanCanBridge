@@ -62,9 +62,10 @@ void DeviceApi::RequestVinRead(int radioType)
 
 const char* DeviceApi::RequestMultimediaControl(const cJSON* data)
 {
-    if (_carState->DESTINATION_PROTOCOL != static_cast<uint8_t>(ProtocolType::AEE2010))
+    if (_carState->DESTINATION_PROTOCOL != static_cast<uint8_t>(ProtocolType::AEE2004) &&
+        _carState->DESTINATION_PROTOCOL != static_cast<uint8_t>(ProtocolType::AEE2010))
     {
-        return "Multimedia controls require an AEE2010 destination.";
+        return "Multimedia controls require an AEE2004 or AEE2010 destination.";
     }
     const char* action = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(data, "action"));
     if (!cJSON_IsObject(data) || action == nullptr)
@@ -87,4 +88,129 @@ const char* DeviceApi::RequestMultimediaControl(const cJSON* data)
         }
     }
     return "Unknown multimedia action.";
+}
+
+namespace
+{
+    using Snapshot = MultimediaSnapshot;
+
+    const char* SourceName(Snapshot::Source source)
+    {
+        static constexpr const char* names[] =
+            { "unknown", "off", "tuner", "cd", "cdChanger", "aux", "usb", "ipod", "bluetooth", "phone", "other" };
+        const size_t index = static_cast<size_t>(source);
+        return index < sizeof(names) / sizeof(names[0]) ? names[index] : "unknown";
+    }
+
+    const char* PlayStateName(Snapshot::PlayState state)
+    {
+        static constexpr const char* names[] = { "unknown", "stopped", "playing", "paused", "fastForward", "rewind" };
+        const size_t index = static_cast<size_t>(state);
+        return index < sizeof(names) / sizeof(names[0]) ? names[index] : "unknown";
+    }
+
+    const char* BandName(Snapshot::Band band)
+    {
+        static constexpr const char* names[] = { nullptr, "FM1", "FM2", "FM3", "FMT", "MW", "LW", "DAB" };
+        const size_t index = static_cast<size_t>(band);
+        return index < sizeof(names) / sizeof(names[0]) ? names[index] : nullptr;
+    }
+
+    const char* CallName(Snapshot::Call call)
+    {
+        static constexpr const char* names[] = { "none", "incoming", "outgoing", "active", "held" };
+        const size_t index = static_cast<size_t>(call);
+        return index < sizeof(names) / sizeof(names[0]) ? names[index] : "none";
+    }
+
+    // Unknown values are sent as null so the page can tell them from zero.
+    void AddNumber(cJSON* json, const char* name, uint32_t value, uint32_t unknown)
+    {
+        if (value == unknown)
+        {
+            cJSON_AddNullToObject(json, name);
+        }
+        else
+        {
+            cJSON_AddNumberToObject(json, name, value);
+        }
+    }
+
+    void AddFlag(cJSON* json, const char* name, bool known, bool value)
+    {
+        if (known)
+        {
+            cJSON_AddBoolToObject(json, name, value);
+        }
+        else
+        {
+            cJSON_AddNullToObject(json, name);
+        }
+    }
+}
+
+cJSON* DeviceApi::GetMultimedia() const
+{
+    // About 700 bytes: kept off the web server task's stack.
+    std::unique_ptr<Snapshot> data(new Snapshot());
+    const bool consistent = _carState->Multimedia.Read(*data);
+
+    cJSON* json = cJSON_CreateObject();
+    cJSON_AddNumberToObject(json, "protocol", _carState->DESTINATION_PROTOCOL);
+    cJSON_AddNumberToObject(json, "radioType", _carState->RADIO_TYPE);
+    if (!consistent || data->UpdatedAt == 0)
+    {
+        cJSON_AddNullToObject(json, "ageMs");
+    }
+    else
+    {
+        const uint64_t now = _carState->CurrenTime;
+        cJSON_AddNumberToObject(json, "ageMs", now > data->UpdatedAt ? static_cast<double>(now - data->UpdatedAt) : 0);
+    }
+    AddFlag(json, "power", data->HasPower, data->Power);
+    AddFlag(json, "mute", data->HasMute, data->Mute);
+    AddNumber(json, "volume", data->Volume, Snapshot::UnknownByte);
+    cJSON_AddStringToObject(json, "source", SourceName(data->ActiveSource));
+
+    cJSON* media = cJSON_AddObjectToObject(json, "media");
+    cJSON_AddStringToObject(media, "state", PlayStateName(data->Playback));
+    cJSON_AddStringToObject(media, "title", data->Title);
+    cJSON_AddStringToObject(media, "artist", data->Artist);
+    cJSON_AddStringToObject(media, "album", data->Album);
+    AddNumber(media, "track", data->TrackNumber, Snapshot::UnknownWord);
+    AddNumber(media, "total", data->TrackCount, Snapshot::UnknownWord);
+    AddNumber(media, "elapsed", data->ElapsedSeconds, Snapshot::UnknownWord);
+    AddNumber(media, "duration", data->DurationSeconds, Snapshot::UnknownWord);
+
+    cJSON* radio = cJSON_AddObjectToObject(json, "radio");
+    const char* band = BandName(data->TunerBand);
+    if (band == nullptr)
+    {
+        cJSON_AddNullToObject(radio, "band");
+    }
+    else
+    {
+        cJSON_AddStringToObject(radio, "band", band);
+    }
+    AddNumber(radio, "frequencyKhz", data->FrequencyKhz, 0);
+    AddNumber(radio, "frequencySteps", data->FrequencySteps, Snapshot::UnknownWord);
+    AddNumber(radio, "preset", data->Preset, Snapshot::UnknownByte);
+    cJSON_AddStringToObject(radio, "name", data->StationName);
+    cJSON_AddStringToObject(radio, "text", data->RadioText);
+    cJSON_AddBoolToObject(radio, "rds", data->HasRds);
+    cJSON_AddBoolToObject(radio, "ta", data->TrafficAnnouncements);
+    cJSON_AddBoolToObject(radio, "taActive", data->TrafficAnnouncementActive);
+    cJSON_AddBoolToObject(radio, "af", data->AlternativeFrequencies);
+    AddNumber(radio, "pty", data->ProgrammeType, Snapshot::UnknownByte);
+
+    cJSON* phone = cJSON_AddObjectToObject(json, "phone");
+    cJSON_AddBoolToObject(phone, "available", data->HasPhone);
+    AddFlag(phone, "connected", data->HasPhoneConnection, data->PhoneConnected);
+    AddNumber(phone, "battery", data->PhoneBattery, Snapshot::UnknownByte);
+    AddNumber(phone, "signal", data->PhoneSignal, Snapshot::UnknownByte);
+    cJSON_AddStringToObject(phone, "call", CallName(data->CallState));
+    cJSON_AddNumberToObject(phone, "calls", data->CallCount);
+    cJSON_AddStringToObject(phone, "caller", data->Caller);
+    AddNumber(phone, "duration", data->CallDurationSeconds, 0xFFFFFFFF);
+    return json;
 }

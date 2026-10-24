@@ -31,4 +31,5 @@ class DeviceApiEndpoints : public HttpEndpointGroup, public ApiCommandGroup
     const char* CommandReboot(const cJSON* data, cJSON* reply);
     const char* CommandRequestVinRead(const cJSON* data, cJSON* reply);
     const char* CommandMultimediaControl(const cJSON* data, cJSON* reply);
+    const char* CommandGetMultimedia(const cJSON* data, cJSON* reply);
 };

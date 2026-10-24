@@ -37,6 +37,7 @@ The webapp in `webapp/` (Preact, compiled to ES5 for the NAC's Qt5 WebKit) is se
 - The firmware embeds `data/bootloader.js` and `data/app.js` (via `scripts/prebuild_script.py`), so firmware builds need no Node. After app changes run `build_webapp.bat` (or `python scripts/update_webapp.py`; `--check` verifies) and commit `data/` with the app sources. `run_webapp.bat` builds and serves the app on the PC with the test server.
 - Delivery: `docs/WEBSOCKET-APP.md` describes the HTML loader, bootloader and `app-bundle` WebSocket transfer (`src/Helpers/WebServer/WebSocketAppTransfer.hpp`).
 - API: the app talks to the firmware only over WebSocket at `/` with `?api=1` (the PC test server uses `/a/` instead; `src/Platform/Esp/Helpers/WebServer/Endpoints/AppWebSocketEndpoint.cpp`, command table `API_COMMANDS`; JSON via `src/Helpers/WebServer/DeviceApi`, `CarStateJson`). The only HTTP exception is firmware upload `POST /api/update` (`OtaUpdateEndpoint.cpp`).
+- Multimedia: `GET multimedia` serves what the head unit reports on the destination CAN bus, captured passively by parse-only handlers; see `docs/CAN-MULTIMEDIA.md`.
 - Changing a command path, request or reply shape is a contract change: update the webapp bridge, its mock replies in `webapp/data/api/` and the matching `webapp/*_PAGE.md` in the same change.
 
 ## Core Architecture

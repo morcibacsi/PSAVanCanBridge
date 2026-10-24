@@ -10,6 +10,7 @@
 #include "CarRadioRemote.h"
 #include "RadioRemoteVolumeControl.hpp"
 #include "MultimediaControl.hpp"
+#include "MultimediaState.hpp"
 #include "CarSteeringWheelRemote.h"
 #include "AirConditionerState.h"
 #include "DisplayMessage.h"
@@ -157,6 +158,9 @@ struct CarState
     CarRadioRemoteStruct RadioRemote{};
     RadioRemoteVolumeControl RadioRemoteVolumeControlState{};
     MultimediaControl MultimediaControlState{};
+
+    //165, 1A3, 1A5, 0A4, 123, 328 ... captured from the head unit on the destination bus
+    MultimediaState Multimedia{};
 
     //0A2
     CarSteeringWheelRemoteStruct SteeringWheelRemote{};

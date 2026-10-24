@@ -1,0 +1,42 @@
+{
+    "protocol": 3,
+    "radioType": 3,
+    "ageMs": 120,
+    "power": true,
+    "mute": false,
+    "volume": 12,
+    "source": "usb",
+    "media": {
+        "state": "unknown",
+        "title": "Demo track",
+        "artist": "Demo artist",
+        "album": "Demo album",
+        "track": 3,
+        "total": 12,
+        "elapsed": 65,
+        "duration": 222
+    },
+    "radio": {
+        "band": "FM1",
+        "frequencyKhz": 89800,
+        "frequencySteps": 796,
+        "preset": 2,
+        "name": "DEMO FM",
+        "text": "",
+        "rds": true,
+        "ta": true,
+        "taActive": false,
+        "af": true,
+        "pty": 10
+    },
+    "phone": {
+        "available": true,
+        "connected": true,
+        "battery": 80,
+        "signal": 60,
+        "call": "none",
+        "calls": 0,
+        "caller": "",
+        "duration": null
+    }
+}

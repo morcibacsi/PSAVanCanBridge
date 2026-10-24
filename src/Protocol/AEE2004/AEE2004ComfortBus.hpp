@@ -53,6 +53,21 @@
 
 #include "Handlers/VTH/MessageHandler_297_2004.hpp"
 
+#include "Handlers/RAD/MessageHandler_0A4_2004.hpp"
+#include "Handlers/RAD/MessageHandler_165_2004.hpp"
+#include "Handlers/RAD/MessageHandler_1A5_2004.hpp"
+#include "Handlers/RAD/MessageHandler_225_2004.hpp"
+#include "Handlers/RAD/MessageHandler_265_2004.hpp"
+#include "Handlers/RAD/MessageHandler_2A5_2004.hpp"
+#include "Handlers/RAD/MessageHandler_2E3_2004.hpp"
+#include "Handlers/RAD/MessageHandler_325_2004.hpp"
+#include "Handlers/RAD/MessageHandler_363_2004.hpp"
+#include "Handlers/RAD/MessageHandler_3A5_2004.hpp"
+
+#include "Handlers/KML/MessageHandler_123_2004.hpp"
+#include "Handlers/KML/MessageHandler_1A3_2004.hpp"
+#include "Handlers/KML/MessageHandler_223_2004.hpp"
+
 class AEE2004ComfortBus : public IProtocolHandler
 {
     private:
@@ -111,7 +126,20 @@ class AEE2004ComfortBus : public IProtocolHandler
         MessageHandler_1E3,
         MessageHandler_167,
         MessageHandler_228_2004,
-        MessageHandler_297
+        MessageHandler_297,
+        MessageHandler_0A4_2004,
+        MessageHandler_165_2004,
+        MessageHandler_1A5_2004,
+        MessageHandler_225_2004,
+        MessageHandler_265_2004,
+        MessageHandler_2A5_2004,
+        MessageHandler_2E3_2004,
+        MessageHandler_325_2004,
+        MessageHandler_363_2004,
+        MessageHandler_3A5_2004,
+        MessageHandler_123_2004,
+        MessageHandler_1A3_2004,
+        MessageHandler_223_2004
     > handlers;
 
     constexpr static auto SupportedMessageIds = ExtractMessageIds<decltype(handlers)>();

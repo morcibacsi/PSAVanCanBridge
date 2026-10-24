@@ -36,6 +36,8 @@ class DeviceApi
 
     void RequestVinRead(int radioType);
     const char* RequestMultimediaControl(const cJSON* data);
+    // What the head unit reports on the destination bus; the caller owns the result.
+    cJSON* GetMultimedia() const;
 
   private:
     CarState* _carState = nullptr;

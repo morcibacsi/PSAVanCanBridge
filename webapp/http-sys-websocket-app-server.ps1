@@ -7,7 +7,7 @@ param(
     [string]$AppScript = (Join-Path $PSScriptRoot 'bootloader.js'),
     [string]$ReportDirectory = (Join-Path $PSScriptRoot 'browser-evidence\live-reports'),
     # Files answered to the app API reads (PC testing; read-only): config.json,
-    # carstate.json and fuel_tracker.json.
+    # carstate.json, fuel_tracker.json and multimedia.json.
     [string]$ApiDirectory = (Join-Path $PSScriptRoot 'data\api')
 )
 
@@ -92,7 +92,7 @@ function Get-NacAppBundle {
     }
 }
 
-# App API for PC testing (Setup and Dashboard): answers the reads from fixed files in
+# App API for PC testing (Setup, Dashboard and Multimedia): answers the reads from fixed files in
 # -ApiDirectory and GET time from the PC clock. Saving, clock changes, VIN reads, restarts
 # and fuel-history deletion need the ESP32 bridge.
 function Receive-NacApiRequest {
@@ -131,7 +131,7 @@ function Receive-NacApiRequest {
           }
         # Fixed allowlist: requests never select filesystem paths.
         $files = @{'GET config.json' = 'config.json'; 'GET carstate.json' = 'carstate.json'
-            'GET fuel_tracker.json' = 'fuel_tracker.json'}
+            'GET fuel_tracker.json' = 'fuel_tracker.json'; 'GET multimedia' = 'multimedia.json'}
         if ($files.ContainsKey($command) -and $command -cin @($files.Keys)) {
             $file = Join-Path $ApiDirectory $files[$command]
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {

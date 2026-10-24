@@ -54,6 +54,17 @@
 
 #include "Handlers/CMB/MessageHandler_122_2010.hpp"
 #include "Handlers/CMB/MessageHandler_217_2010.hpp"
+#include "Handlers/BTEL/MessageHandler_2A9_2010.hpp"
+#include "Handlers/BTEL/MessageHandler_328_2010.hpp"
+#include "Handlers/RAD/MessageHandler_0A4_2010.hpp"
+#include "Handlers/RAD/MessageHandler_123_2010.hpp"
+#include "Handlers/RAD/MessageHandler_165_2010.hpp"
+#include "Handlers/RAD/MessageHandler_1A3_2010.hpp"
+#include "Handlers/RAD/MessageHandler_1A5_2010.hpp"
+#include "Handlers/RAD/MessageHandler_223_2010.hpp"
+#include "Handlers/RAD/MessageHandler_225_2010.hpp"
+#include "Handlers/RAD/MessageHandler_265_2010.hpp"
+#include "Handlers/RAD/MessageHandler_3A5_2010.hpp"
 
 class AEE2010ComfortBus : public IProtocolHandler
 {
@@ -117,7 +128,18 @@ class AEE2010ComfortBus : public IProtocolHandler
         MessageHandler_15B_2010,
         MessageHandler_39B_2010,
         MessageHandler_122_2010,
-        MessageHandler_217_2010
+        MessageHandler_217_2010,
+        MessageHandler_2A9_2010,
+        MessageHandler_328_2010,
+        MessageHandler_0A4_2010,
+        MessageHandler_123_2010,
+        MessageHandler_165_2010,
+        MessageHandler_1A3_2010,
+        MessageHandler_1A5_2010,
+        MessageHandler_223_2010,
+        MessageHandler_225_2010,
+        MessageHandler_265_2010,
+        MessageHandler_3A5_2010
     > handlers;
 
     constexpr static auto SupportedMessageIds = ExtractMessageIds<decltype(handlers)>();

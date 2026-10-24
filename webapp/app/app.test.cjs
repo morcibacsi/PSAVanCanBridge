@@ -124,6 +124,7 @@ function fakeFirmware() {
     let offset = 0;
     const requests = [];
     const firmware = {requests, carstate: JSON.parse(JSON.stringify(dashboardSample.car)),
+        multimedia: JSON.parse(fs.readFileSync(path.join(__dirname, '../data/api/multimedia.json'), 'utf8')),
         fuel: JSON.parse(JSON.stringify(dashboardSample.fuel)), handle, config: () => config,
         // NAC start-up URL jobs: each GET advances one step; `fail` ends the job with that error,
         // `refuse` rejects the start.
@@ -142,6 +143,9 @@ function fakeFirmware() {
         case 'POST multimediaControl':
             if (firmware.mediaError) { return {ok: false, error: firmware.mediaError}; }
             return {ok: true, data: {accepted: true}};
+        case 'GET multimedia':
+            if (firmware.multimediaError) { return {ok: false, error: firmware.multimediaError}; }
+            return {ok: true, data: JSON.parse(JSON.stringify(firmware.multimedia))};
         case 'GET config.json': return {ok: true, data: config};
         case 'POST config': config = JSON.parse(JSON.stringify(data)); return {ok: true, data: null};
         case 'GET time': return {ok: true, data: clock()};
@@ -1777,7 +1781,7 @@ test('Car status reads only the selected APIs on refresh and keeps values on the
     } finally { b.close(); }
 });
 
-test('Multimedia reads only the documented Media and Radio getters and keeps values on the device', async () => {
+test('Multimedia on the NAC reads only the documented Media and Radio getters and keeps values on the device', async () => {
     const b = browser();
     const calls = [];
     const media = {GetMediaState: 2, GetTypeName: 3, GetTrackName: ' Demo track ', GetArtistName: 'Demo artist',
@@ -1807,7 +1811,7 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         await b.click('Multimedia');
         await until(() => calls.length === 16, 'first read'); // Effects run after paint.
         await tick();
-        assert.match(b.text('mm-status'), /Read at .* · Live every 3 s · Active source: Media/);
+        assert.match(b.text('mm-status'), /Read at .* · Live every 1 s · Active source: Media/);
         assert.match(b.text('mm-now'), /Bluetooth streaming.*Playing.*Demo track.*Demo artist.*Music.*Track 3 of 12/);
         assert.ok(q('.mm-play'));
         assert.ok(b.button('Play/pause')); // Mute pauses media, so the centre key follows the active source.
@@ -1859,16 +1863,102 @@ test('Multimedia reads only the documented Media and Radio getters and keeps val
         await new Promise(resolve => setTimeout(resolve, 3200));
         assert.equal(calls.length, closed);
         assert.ok(calls.every(call => /^(Media\.(Get\w+)|Radio\.(GetBand|GetFrequency|GetPreset|PSName|Text|RDS|TA|PTY))$/.test(call)));
-        assert.equal(b.sockets.length, sockets);
+        // The only traffic is the bridge read for the call banner, volume and mute.
+        assert.ok(b.state.firmware.requests.every(r => r.method === 'GET' && r.path === 'multimedia'));
+        assert.ok(b.sockets.length > sockets);
         assert.equal(b.reports.length, 0);
+    } finally { b.close(); }
+});
+
+test('Multimedia shows what the head unit reports over CAN and the call banner', async () => {
+    const b = browser();
+    const reads = () => b.state.firmware.requests.filter(r => r.method === 'GET' && r.path === 'multimedia').length;
+    const firmware = () => b.state.firmware;
+    const q = selector => b.w.document.querySelector(selector);
+    try {
+        await b.start();
+        assert.equal(reads(), 0); // Nothing is read while the app mounts.
+        await b.click('Multimedia');
+        await until(() => /Demo track/.test(b.text('mm-now')), 'first bridge read');
+        assert.match(b.text('mm-status'), /Read at .* · Live every 1 s · Active source: Media/);
+        assert.match(b.text('mm-now'), /USB.*Volume 12.*Demo track.*Demo artist · Demo album.*1:05 \/ 3:42.*Track 3 of 12/);
+        assert.equal(q('[data-testid="mm-call"]'), null);
+        // Live polls once per second and follows a source change to the tuner.
+        const first = reads();
+        firmware().multimedia.source = 'tuner';
+        await until(() => /DEMO FM/.test(b.text('mm-now')), 'tuner source');
+        assert.ok(reads() > first);
+        assert.match(b.text('mm-status'), /Active source: Radio/);
+        assert.match(b.text('mm-now'), /FM1.*Preset 2.*RDS.*TA.*PTY 10.*89\.8 MHz.*DEMO FM/);
+        assert.ok(b.button('Mute'));
+        // A call reported by the hands-free kit shows above the now-playing card.
+        Object.assign(firmware().multimedia.phone, {call: 'incoming', calls: 1, caller: 'Demo caller'});
+        await until(() => q('[data-testid="mm-call"]'), 'call banner');
+        assert.match(b.text('mm-call'), /Incoming call.*Demo caller/);
+        Object.assign(firmware().multimedia.phone, {call: 'active', duration: 75});
+        await until(() => /In call.*Demo caller.*1:15/.test(b.text('mm-call')), 'active call');
+        firmware().multimedia.phone.call = 'none';
+        await until(() => !q('[data-testid="mm-call"]'), 'call ended');
+        // Stale and missing data, and bridge errors, are reported instead of shown as values.
+        firmware().multimedia.ageMs = 9000;
+        await until(() => /Head unit silent/.test(b.text('mm-status')), 'stale data');
+        firmware().multimedia.ageMs = null;
+        await until(() => /No multimedia data from the head unit yet/.test(b.text('mm-now')), 'no data');
+        firmware().multimediaError = 'Multimedia data is not available.';
+        q('.st-back').click(); await tick(); await b.click('Multimedia');
+        await until(() => /Multimedia data is not available/.test(b.text('mm-now')), 'bridge error');
+        // Switching Live off or leaving stops the polling.
+        q('[aria-label="Live update"]').click(); await tick();
+        const paused = reads();
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        assert.equal(reads(), paused);
+        q('.st-back').click(); await tick();
+        const closed = reads();
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        assert.equal(reads(), closed);
+        assert.equal(b.reports.length, 0);
+    } finally { b.close(); }
+});
+
+test('Multimedia scrolls a track name that is wider than the card and stops when it fits', async () => {
+    const b = browser();
+    // jsdom has no layout: text is 10 px per character and the card fits 300 px.
+    const proto = b.w.HTMLElement.prototype;
+    let cardWidth = 300;
+    Object.defineProperty(proto, 'offsetWidth', {configurable: true, get() { return this.textContent.length * 10; }});
+    Object.defineProperty(proto, 'clientWidth', {configurable: true,
+        get() { return /mm-tk/.test(this.className) ? cardWidth : 0; }});
+    const q = selector => b.w.document.querySelector(selector);
+    try {
+        await b.start(); await b.click('Multimedia');
+        await until(() => /Demo track/.test(b.text('mm-now')), 'first bridge read');
+        assert.equal(q('.mm-tk-on'), null); // "Demo track" fits.
+        assert.equal(b.w.document.querySelectorAll('.mm-tk-c').length, 1);
+        const title = 'A very long demo track name that does not fit';
+        b.state.firmware.multimedia.media.title = title;
+        await until(() => q('.mm-tk-on'), 'ticker start');
+        const copies = b.w.document.querySelectorAll('.mm-tk-c');
+        assert.equal(copies.length, 2);
+        assert.equal(copies[1].getAttribute('aria-hidden'), 'true'); // Read once by assistive tools.
+        assert.equal(q('.mm-tk').getAttribute('title'), title);
+        // (450 px text + 48 px gap) / 40 px/s, plus the 20% hold at the start. jsdom keeps only the
+        // unprefixed property; WebKit reads the -webkit- one.
+        assert.match(q('.mm-tk-on').getAttribute('style'), /animation-duration: ?15\.6s/);
+        // A wider screen that fits the name stops the ticker on resize.
+        cardWidth = 1000;
+        b.w.dispatchEvent(new b.w.Event('resize'));
+        await until(() => !q('.mm-tk-on'), 'ticker stop');
+        assert.equal(b.w.document.querySelectorAll('.mm-tk-c').length, 1);
     } finally { b.close(); }
 });
 
 test('Multimedia remote buttons send one command, show errors and cancel on leaving', async () => {
     const b = browser();
     const commands = () => b.state.firmware.requests.filter(r => r.path === 'multimediaControl');
+    b.state.firmware.multimedia.source = 'tuner'; // The centre key mutes the radio.
     try {
         await b.start(); await b.click('Multimedia');
+        await until(() => b.w.document.querySelector('[aria-label="Mute"]'), 'radio source');
         assert.equal(commands().length, 0);
         const actions = [['Previous', 'previous'], ['Mute', 'mute'], ['Next', 'next'],
             ['Volume −', 'volumeDown'], ['Source', 'source'], ['Volume +', 'volumeUp']];
@@ -1887,6 +1977,8 @@ test('Multimedia remote buttons send one command, show errors and cancel on leav
         await until(() => /already in progress/.test(b.text('mm-status')), 'command error');
         await until(() => !b.button('Next').disabled, 'error recovery');
         assert.equal(commands().length, 7); // Never retry side effects.
+        assert.ok(b.state.firmware.requests.every(r => r.path === 'multimediaControl' ||
+            r.method === 'GET' && r.path === 'multimedia'));
         await b.click('Mute');
         b.w.document.querySelector('.st-back').click(); await tick();
         await new Promise(resolve => setTimeout(resolve, 500));
@@ -1916,6 +2008,25 @@ test('Multimedia formats frequencies by band and reports missing bridges', () =>
     assert.equal(empty.media.state.value, 'Not exposed');
     assert.equal(empty.radio.rds.value, 'Not exposed');
     assert.equal(empty.progress, null);
+    // Bridge replies map onto the same shape; unknown values are not reported, never zero.
+    const tuner = m.fromBridge({ageMs: 10, source: 'tuner', media: {}, phone: {},
+        radio: {band: 'MW', frequencyKhz: 1008, preset: 0, name: ' AM ', rds: false, pty: null}});
+    assert.equal(tuner.source, 'radio');
+    assert.equal(tuner.radio.frequency.value, '1008 kHz');
+    assert.equal(tuner.radio.preset.value, 'None');
+    assert.equal(tuner.radio.name.value, 'AM');
+    assert.equal(tuner.radio.pty.status, 'unavailable');
+    assert.equal(tuner.volume, null);
+    assert.equal(tuner.stale, false);
+    const dab = m.fromBridge({ageMs: 10, source: 'tuner', radio: {band: 'DAB', frequencyKhz: null, frequencySteps: 12}});
+    assert.equal(dab.radio.frequency.value, 'Channel 12');
+    const unknown = m.fromBridge({ageMs: null, source: 'bogus', media: {state: 'bogus', track: -1}});
+    assert.equal(unknown.received, false);
+    assert.equal(unknown.media.state.status, 'unavailable');
+    assert.equal(unknown.media.number.status, 'unavailable');
+    assert.equal(m.phoneFromBridge({phone: {call: 'held', caller: 'x', duration: 3661}}).duration, '61:01');
+    assert.equal(m.phoneFromBridge(null).call, 'none');
+    assert.equal(m.hasNativeMedia(), false);
 });
 
 test('Car status isolates absent, failing and invalid APIs without displaying misleading zeros', async () => {

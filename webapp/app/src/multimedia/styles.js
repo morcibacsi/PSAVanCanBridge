@@ -14,7 +14,12 @@ const speaker = [
     ['.mm-i-mute:after,.mm-i-vdn:after,.mm-i-vup:after', shape + 'left:3px;top:6px;' + tri('right', 12, 10)]
 ];
 
-export default css([
+// Holds the start for the first fifth (TICKER_HOLD), then moves one text copy to the left.
+const ticker = '@-webkit-keyframes mm-tk{0%,20%{-webkit-transform:translateX(0)}' +
+    '100%{-webkit-transform:translateX(-50%)}}' +
+    '@keyframes mm-tk{0%,20%{transform:translateX(0)}100%{transform:translateX(-50%)}}';
+
+export default ticker + css([
     // Top-bar actions: view segments, Live toggle and an icon Refresh.
     ['.mm-acts', 'display:inline-block;white-space:nowrap;font-size:0;'],
     ['.st .mm-acts .st-seg button', 'height:44px;min-width:0;'],
@@ -24,6 +29,10 @@ export default css([
     ['.st .mm-live.on', 'color:#9fd0ff;border-color:#4aa3f0;'],
     ['.mm-live.on:before', 'background:#6fd19a;'],
     ['.st .mm-refresh', 'width:48px;padding:0;'],
+    // Call banner above the now-playing card while the hands-free kit reports a call.
+    ['.mm-call', 'display:block;box-sizing:border-box;margin:2px 0 10px;padding:10px 16px;background:#173a2a;' +
+        'border:1px solid #2f7a52;border-radius:10px;'],
+    ['.mm-call .mm-tag.mm-on', 'border-color:#6fd19a;color:#bff0d2;'],
     // Now playing card: state or band tile on the left, text on the right.
     ['.mm-hero', 'display:block;overflow:hidden;box-sizing:border-box;margin:2px 0 14px;padding:12px 16px;background:#1e2c39;' +
         'border:1px solid #2c3e4f;border-radius:10px;'],
@@ -43,6 +52,11 @@ export default css([
     ['.mm-big', 'display:block;font-size:40px;line-height:46px;font-weight:bold;'],
     ['.mm-title', 'display:block;font-size:26px;line-height:32px;font-weight:bold;word-wrap:break-word;'],
     ['.mm-line', 'display:block;font-size:18px;line-height:24px;color:#cfe0ee;word-wrap:break-word;'],
+    // Track name ticker (one line); the gap matches the 48 px used for its timing.
+    ['.mm-tk', 'overflow:hidden;white-space:nowrap;word-wrap:normal;'],
+    ['.mm-tk-run', 'display:inline-block;'],
+    ['.mm-tk-on', '-webkit-animation:mm-tk 10s linear infinite;animation:mm-tk 10s linear infinite;'],
+    ['.mm-tk-on .mm-tk-c', 'display:inline-block;padding-right:48px;'],
     ['.mm-dim', 'color:#9fb2c3;'],
     ['.mm-track', 'display:block;margin-top:4px;font-size:14px;color:#9fb2c3;'],
     ['.mm-track .db-meter', 'margin:4px 0 0;'],

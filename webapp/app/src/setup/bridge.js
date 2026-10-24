@@ -5,7 +5,8 @@ import {FACTORY_URL, DEFAULT_AP_IP, ipError, startUrl, loaderUrl} from './nacUrl
 // A bridge is any object with request(method, path, data, done) -> cancel.
 // method/path mirror the firmware HTTP API: Setup uses GET config.json, POST config,
 // GET/POST time, GET reboot and GET getVin; Dashboard uses GET carstate.json and
-// GET/DELETE fuel_tracker.json; the NAC app section uses POST/GET nacUrl. A WebSocket transport forwards them to the same handlers.
+// GET/DELETE fuel_tracker.json; the NAC app section uses POST/GET nacUrl; Multimedia uses
+// GET multimedia and POST multimediaControl. A WebSocket transport forwards them to the same handlers.
 // done(error, data) is called at most once, never after cancel().
 //
 // This demo bridge keeps everything in memory for the PC preview and UI work. It is
@@ -35,6 +36,7 @@ export function createDemoBridge(delay) {
     }
     const routes = {
         'POST multimediaControl': () => { throw new Error('Media controls require a connected bridge.'); },
+        'GET multimedia': () => { throw new Error('Multimedia data requires a connected bridge.'); },
         'GET config.json': () => copy(config),
         'POST config': data => { config = copy(data); },
         'GET time': clock,
