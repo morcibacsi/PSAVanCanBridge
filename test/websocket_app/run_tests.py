@@ -8,6 +8,7 @@ import re
 import runpy
 import random
 import zlib
+import hashlib
 
 root = Path(__file__).resolve().parents[2]
 build = root / ".pio/websocket_app_tests"
@@ -266,6 +267,55 @@ int main() {
     assert(sent.back().type == HTTPD_WS_TYPE_CLOSE && sent.back().bytes[0] == 3 && sent.back().bytes[1] == 243);
     assert(std::string(sent.back().bytes.begin() + 2, sent.back().bytes.end()) == "App decompression failed.");
     Close(corruptChunks);
+    // Resume at arbitrary received-byte offsets, including inside a window.
+    for (size_t i = 1; i < gzipAssets.size(); ++i) {
+        const auto& expected = gzipSources[i];
+        for (size_t resume : {size_t(1), size_t(8191), size_t(8192), size_t(8193),
+                expected.size() * 15 / 100, expected.size() * 76 / 100, expected.size() - 1}) {
+            if (resume >= expected.size()) { continue; }
+            Reset(); httpd_req_t resumed{server, 7};
+            assert(WebSocketAppTransfer::StartGzip(&resumed, gzipAssets[i].data(), gzipAssets[i].size(),
+                true, resume, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") == ESP_OK);
+            Step();
+            std::string header(sent.front().bytes.begin(), sent.front().bytes.end());
+            assert(header.find("\"offset\":" + std::to_string(resume)) != std::string::npos);
+            assert(header.find("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") != std::string::npos);
+            std::vector<uint8_t> suffix;
+            while (!work.empty()) {
+                size_t before = sent.size(); Step();
+                for (size_t n = before; n < sent.size(); ++n) {
+                    const auto& frame = sent[n];
+                    if (frame.type == HTTPD_WS_TYPE_CLOSE) { continue; }
+                    assert(frame.type == HTTPD_WS_TYPE_TEXT && frame.final && !frame.fragmented);
+                    assert(!frame.bytes.empty() && frame.bytes.size() <= WebSocketAppTransfer::WINDOW_SIZE);
+                    suffix.insert(suffix.end(), frame.bytes.begin(), frame.bytes.end());
+                }
+            }
+            assert(suffix == std::vector<uint8_t>(expected.begin() + resume, expected.end()));
+            assert(sent.back().type == HTTPD_WS_TYPE_CLOSE); Close(resumed);
+        }
+    }
+    Reset(); httpd_req_t skipGone{server, 7};
+    assert(WebSocketAppTransfer::StartGzip(&skipGone, gzipAssets[5].data(), gzipAssets[5].size(), true, 100000) == ESP_OK);
+    Step(); Step(); // Metadata, then discard one prefix window.
+    assert(sent.size() == 1);
+    Close(skipGone); Step(); assert(work.empty() && sent.size() == 1);
+    Reset(); httpd_req_t outside{server, 7};
+    assert(WebSocketAppTransfer::StartGzip(&outside, gzipAssets[1].data(), gzipAssets[1].size(),
+        true, gzipSources[1].size()) == ESP_OK);
+    Step();
+    std::string resetHeader(sent.front().bytes.begin(), sent.front().bytes.end());
+    assert(resetHeader.find("\"offset\":0") != std::string::npos);
+    std::vector<uint8_t> restarted;
+    while (!work.empty()) {
+        size_t before = sent.size(); Step();
+        for (size_t n = before; n < sent.size(); ++n) {
+            if (sent[n].type != HTTPD_WS_TYPE_CLOSE) {
+                restarted.insert(restarted.end(), sent[n].bytes.begin(), sent[n].bytes.end());
+            }
+        }
+    }
+    assert(restarted == gzipSources[1]); Close(outside);
     for (int failure : {0, -1}) {
         Reset(); httpd_req_t broken{server, 7};
         assert(WebSocketAppTransfer::Start(&broken, source.data(), source.size()) == ESP_OK);
@@ -336,6 +386,8 @@ def asset(name):
 bundle = asset("websocket_app_bundle_gz")
 assert bundle[:4] == b"\x1f\x8b\x08\x00"
 assert zlib.decompress(bundle, 16 + 13).isascii()
+bundle_id = hashlib.sha256(gzip.decompress(bundle)).hexdigest()[:32]
+assert 'inline const char websocket_app_bundle_id[] = "' + bundle_id + '";' in header
 assert json.loads(zlib.decompressobj(16 + 13).decompress(bundle)) == {
     "ok": True, "id": "app-bundle", "type": "js", "content": app}
 assert asset("bootloader_js_raw") == bootloader

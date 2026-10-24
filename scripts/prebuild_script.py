@@ -4,6 +4,7 @@ import gzip
 import re
 import json
 import zlib
+import hashlib
 
 # Embeds the web assets in data/ into src/Helpers/WebServer/gzipped_webpage_data.h:
 # - bootloader.js: plain text (bootloader_js_raw), sent as one WebSocket message.
@@ -73,6 +74,10 @@ def generate_byte_arrays_for_webpage():
         with open(path, "rb") as f:
             variable_name, data = embed(os.path.basename(path), f.read())
         parts.append(cpp_array(variable_name, data))
+        if variable_name == "websocket_app_bundle_gz":
+            # Identify the exact envelope so reconnects cannot mix app versions.
+            bundle_id = hashlib.sha256(gzip.decompress(data)).hexdigest()[:32]
+            parts.append('inline const char websocket_app_bundle_id[] = "' + bundle_id + '";\n')
         print("Embedded {} as {} ({} bytes)".format(path, variable_name, len(data)))
 
     with open(INCLUDE_PATH, "w", newline="\r\n") as output_file:

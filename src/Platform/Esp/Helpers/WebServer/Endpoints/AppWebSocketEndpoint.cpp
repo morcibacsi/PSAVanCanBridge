@@ -63,7 +63,42 @@ esp_err_t AppWebSocketEndpoint::OnConnected(httpd_req_t *req)
             const bool chunks = httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
                 httpd_query_key_value(query, "transfer", transfer, sizeof(transfer)) == ESP_OK &&
                 strcmp(transfer, "chunks-v1") == 0;
-            return WebSocketAppTransfer::StartGzip(req, websocket_app_bundle_gz, websocket_app_bundle_gz_size, chunks);
+            size_t resumeOffset = 0;
+            char offset[16];
+            char bundleId[33];
+            if (chunks)
+            {
+                const esp_err_t offsetResult = httpd_query_key_value(query, "offset", offset, sizeof(offset));
+                bool valid = offsetResult == ESP_ERR_NOT_FOUND;
+                if (offsetResult == ESP_OK)
+                {
+                    valid = offset[0] != '\0' &&
+                        httpd_query_key_value(query, "bundleId", bundleId, sizeof(bundleId)) == ESP_OK;
+                    for (const char* digit = offset; valid && *digit != '\0'; ++digit)
+                    {
+                        if (*digit < '0' || *digit > '9' || resumeOffset > 52428)
+                        {
+                            valid = false;
+                        }
+                        else
+                        {
+                            resumeOffset = resumeOffset * 10 + size_t(*digit - '0');
+                        }
+                    }
+                    valid = valid && resumeOffset <= 524288;
+                }
+                if (!valid)
+                {
+                    static constexpr uint8_t error[] = "{\"ok\":false,\"error\":\"Invalid app resume request.\"}";
+                    return WebSocketAppTransfer::Start(req, error, sizeof(error) - 1);
+                }
+                if (offsetResult != ESP_OK || strcmp(bundleId, websocket_app_bundle_id) != 0)
+                {
+                    resumeOffset = 0;
+                }
+            }
+            return WebSocketAppTransfer::StartGzip(req, websocket_app_bundle_gz, websocket_app_bundle_gz_size,
+                chunks, resumeOffset, websocket_app_bundle_id);
         }
         case AppResource::AppApi:
             // Wait for the request frame; HandleRequest answers it.

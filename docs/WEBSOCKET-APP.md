@@ -1,5 +1,7 @@
 # WebSocket application endpoint
 
+See [Webapp build and serving flow](WEBAPP-SERVING-FLOW.md) for developer diagrams covering asset compilation, firmware embedding, NAC startup and runtime transfer.
+
 The existing web server exposes the application at `192.168.100.1` in AP mode:
 
 - HTTP `GET /` returns `data/wsloader.html` as gzip-compressed HTML. Keep its `viewport` meta tag, or phone browsers render the app at desktop width.
@@ -11,8 +13,8 @@ The existing web server exposes the application at `192.168.100.1` in AP mode:
 
 The bootloader requests `?resource=app-bundle&transfer=chunks-v1`. The server
 first sends a text metadata message with `ok: true`, `id: "app-bundle"`,
-`type: "js"`, `transfer: "chunks-v1"` and `totalBytes` (the uncompressed JSON
-envelope size). It then sends that envelope as complete text messages of at most
+`type: "js"`, `transfer: "chunks-v1"`, `totalBytes` (the uncompressed JSON
+envelope size), `offset` and `bundleId`. It then sends the remaining envelope as complete text messages of at most
 8,192 bytes. The build script escapes non-ASCII characters in the JSON envelope,
 so every chunk boundary is valid text, including boundaries inside escaped
 characters. The loader joins the chunks before parsing JSON or executing code.
@@ -21,11 +23,36 @@ The 15-second inactivity timeout resets on connection, metadata and each valid
 nonempty chunk; a transfer can take longer than 15 seconds while progressing.
 Failures show the stage, byte count and WebSocket close code/reason if available.
 
+On a connection failure or 15 seconds without data, the loader closes that socket,
+keeps complete received chunks in browser RAM, and reconnects with
+`&offset=<received bytes>&bundleId=<fingerprint>`. Only complete messages count
+toward the offset; an interrupted message is requested again. The server accepts
+the offset only for the same bundle. The ID is the first 32 lowercase hex digits
+of SHA-256 of the exact ASCII JSON envelope, calculated during the firmware build.
+For a different ID or an offset outside the envelope, it returns `offset: 0` and
+the current ID; the loader discards its old chunks and starts the new app cleanly.
+Malformed resume query parameters are refused. The browser checks the returned
+offset, ID and total before appending any resumed bytes.
+
+Reconnect delays are 1, 2, 4, 8 and 8 seconds. Five automatic reconnects without
+new byte progress end with Retry enabled; exceeding the previous received-byte
+count resets this budget. Progress stays visible during reconnects. Manual Retry
+retains the partial transfer after that budget is exhausted. Validation, script
+and mount errors, or an explicit server close with code 1011, stop without automatic
+retry. Closing the page or disposing the bootloader drops the in-memory progress.
+No app code is executed until the complete envelope is received and validated.
+
+The ESP rebuilds its deflate window by inflating and discarding the prefix,
+one 8 KiB window per queued HTTP work item, then sends only the requested suffix.
+It needs no retained server session, additional full-app RAM buffer or bus-task work.
+
 Requests without `transfer=chunks-v1` retain the original single-message format,
 fragmented into frames of at most 65,536 bytes (8,192 bytes for the app bundle).
 The browser reassembles continuation frames before `onmessage`, so old loaders
 continue to work. The new loader also accepts a legacy single-message reply,
 although intermediate progress is unavailable with an old server.
+Older `chunks-v1` servers without `bundleId` are also accepted; reconnects to
+those servers restart at zero because their bundle identity cannot be verified.
 After sending the app, the server sends a normal close (1000).
 Transfer sockets install a send override that completes partial writes and
 retries interrupted writes before sending another header or payload. Socket

@@ -25,7 +25,7 @@ export default function ReloadPage({platform, onOpen, onExit}) {
         ['Drafts', 'Unsaved drafts are discarded']
     ] : [
         ['Source', platform.endpoint || 'Startup WebSocket endpoint'],
-        ['While loading', 'Transfer progress is shown; timeout after 15 s without progress'],
+        ['While loading', 'Progress is kept; automatically reconnect after 15 s without data'],
         ['On success', 'The new app replaces this one and opens Home'],
         ['On failure', 'This app is kept and Retry reload appears']
     ];

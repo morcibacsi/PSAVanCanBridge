@@ -366,12 +366,32 @@ try {
                 throw "Response exceeds the $sendLimit byte payload limit."
             }
             if ($chunks) {
-                $metadata = @{ok = $true; id = 'app-bundle'; type = 'js'; transfer = 'chunks-v1'; totalBytes = $bytes.Length} |
+                $hash = [Security.Cryptography.SHA256]::Create()
+                try {
+                    $bundleId = ([BitConverter]::ToString($hash.ComputeHash($bytes))).Replace('-', '').ToLowerInvariant().Substring(0, 32)
+                } finally { $hash.Dispose() }
+                $startOffset = 0
+                $requestedOffset = $context.Request.QueryString['offset']
+                if ($null -ne $requestedOffset) {
+                    $parsedOffset = 0
+                    if ($requestedOffset -cnotmatch '^[0-9]+$' -or
+                        -not [int]::TryParse($requestedOffset, [ref]$parsedOffset) -or $parsedOffset -gt 524288 -or
+                        $null -eq $context.Request.QueryString['bundleId']) {
+                        $socket.CloseOutputAsync([Net.WebSockets.WebSocketCloseStatus]::InternalServerError,
+                            'Invalid app resume request.', $timeout.Token).GetAwaiter().GetResult() | Out-Null
+                        continue
+                    }
+                    if ($context.Request.QueryString['bundleId'] -ceq $bundleId -and $parsedOffset -lt $bytes.Length) {
+                        $startOffset = $parsedOffset
+                    }
+                }
+                $metadata = @{ok = $true; id = 'app-bundle'; type = 'js'; transfer = 'chunks-v1';
+                    totalBytes = $bytes.Length; offset = $startOffset; bundleId = $bundleId} |
                     ConvertTo-Json -Compress
                 $header = [Text.Encoding]::UTF8.GetBytes($metadata)
                 $socket.SendAsync([ArraySegment[byte]]::new($header), [Net.WebSockets.WebSocketMessageType]::Text,
                     $true, $timeout.Token).GetAwaiter().GetResult() | Out-Null
-                for ($offset = 0; $offset -lt $bytes.Length; $offset += 8192) {
+                for ($offset = $startOffset; $offset -lt $bytes.Length; $offset += 8192) {
                     $timeout.CancelAfter(15000)
                     $count = [Math]::Min(8192, $bytes.Length - $offset)
                     $segment = [ArraySegment[byte]]::new($bytes, $offset, $count)

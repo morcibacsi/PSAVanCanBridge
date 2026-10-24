@@ -43,6 +43,8 @@ class WebSocketAppTransfer
     Inflater* inflater = nullptr;
     bool firstFrame = true;
     bool chunkMessages = false;
+    size_t resumeOffset = 0;
+    const char* bundleId = "";
     unsigned references = 2; // Session context and queued work.
     bool connected = true;
     WebSocketAppTransfer* next = nullptr;
@@ -152,10 +154,10 @@ class WebSocketAppTransfer
         const char* stage = "inflate";
         if (transfer->chunkMessages && transfer->firstFrame)
         {
-            char metadata[128];
+            char metadata[192];
             const int count = snprintf(metadata, sizeof(metadata),
-                "{\"ok\":true,\"id\":\"app-bundle\",\"type\":\"js\",\"transfer\":\"chunks-v1\",\"totalBytes\":%u}",
-                unsigned(transfer->inflater->expectedSize));
+                "{\"ok\":true,\"id\":\"app-bundle\",\"type\":\"js\",\"transfer\":\"chunks-v1\",\"totalBytes\":%u,\"offset\":%u,\"bundleId\":\"%s\"}",
+                unsigned(transfer->inflater->expectedSize), unsigned(transfer->resumeOffset), transfer->bundleId);
             httpd_ws_frame_t frame = {};
             frame.type = HTTPD_WS_TYPE_TEXT;
             frame.payload = reinterpret_cast<uint8_t*>(metadata);
@@ -180,7 +182,20 @@ class WebSocketAppTransfer
         else if (!transfer->NextInflatedPayload(payload, size, final))
             result = ESP_FAIL; // Corrupt asset: close without completing the message.
 
-        if (result == ESP_OK)
+        if (result == ESP_OK && transfer->resumeOffset > 0)
+        {
+            // Deflate needs its prefix to rebuild the window. Discard one
+            // window per HTTP work item, without retransmitting those bytes.
+            const size_t begin = transfer->inflater->inflatedSize - size;
+            if (transfer->resumeOffset > begin)
+            {
+                const size_t skip = transfer->resumeOffset - begin;
+                const size_t skipped = skip < size ? skip : size;
+                payload += skipped;
+                size -= skipped;
+            }
+        }
+        if (result == ESP_OK && (size > 0 || !transfer->chunkMessages))
         {
             httpd_ws_frame_t frame = {};
             frame.type = (transfer->chunkMessages || transfer->firstFrame) ? HTTPD_WS_TYPE_TEXT : HTTPD_WS_TYPE_CONTINUE;
@@ -238,7 +253,8 @@ class WebSocketAppTransfer
         transfer->Release();
     }
 
-    static esp_err_t Start(httpd_req_t* req, const uint8_t* data, size_t length, bool gzip, bool chunks = false)
+    static esp_err_t Start(httpd_req_t* req, const uint8_t* data, size_t length, bool gzip,
+        bool chunks = false, size_t resumeOffset = 0, const char* bundleId = "")
     {
         if (length == 0 || (gzip && !IsSupportedGzip(data, length)))
         {
@@ -266,9 +282,14 @@ class WebSocketAppTransfer
             const uint8_t* isize = data + length - 4;
             transfer->inflater->expectedSize = isize[0] | (isize[1] << 8) | (isize[2] << 16) | (size_t(isize[3]) << 24);
             transfer->offset = GZIP_HEADER_SIZE;
+            if (chunks && resumeOffset < transfer->inflater->expectedSize)
+            {
+                transfer->resumeOffset = resumeOffset;
+            }
         }
 
         transfer->chunkMessages = chunks;
+        transfer->bundleId = bundleId;
         const esp_err_t sendOverride = httpd_sess_set_send_override(req->handle, transfer->socket, SendAll);
         if (sendOverride != ESP_OK)
         {
@@ -307,8 +328,9 @@ class WebSocketAppTransfer
 
     // With chunks enabled, the asset must be an ASCII JSON envelope generated
     // by prebuild_script.py. Otherwise it is one fragmented text message.
-    static esp_err_t StartGzip(httpd_req_t* req, const uint8_t* data, size_t length, bool chunks = false)
+    static esp_err_t StartGzip(httpd_req_t* req, const uint8_t* data, size_t length,
+        bool chunks = false, size_t resumeOffset = 0, const char* bundleId = "")
     {
-        return Start(req, data, length, true, chunks);
+        return Start(req, data, length, true, chunks, resumeOffset, bundleId);
     }
 };

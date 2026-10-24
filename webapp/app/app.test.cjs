@@ -214,6 +214,7 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
     const sockets = [];
     const reports = [];
     const timers = new Map();
+    const reconnectTimers = new Map();
     let timerId = 0;
     const state = {resource: 'success', report: 'success', source: bundle, firmware: fakeFirmware()};
     // Preact must work without these modern runtime APIs or an HTTP fallback.
@@ -222,12 +223,17 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
     const setTimer = w.setTimeout.bind(w);
     const clearTimer = w.clearTimeout.bind(w);
     w.setTimeout = (fn, delay) => {
+        if (fn.name === 'connect' && [1000, 2000, 4000, 8000].includes(delay)) {
+            const id = ++timerId + 100000;
+            reconnectTimers.set(id, {fn, delay});
+            return id;
+        }
         if (delay !== 15000) { return setTimer(fn, delay); }
         const id = ++timerId + 100000;
         timers.set(id, fn);
         return id;
     };
-    w.clearTimeout = id => { if (!timers.delete(id)) { clearTimer(id); } };
+    w.clearTimeout = id => { if (!timers.delete(id) && !reconnectTimers.delete(id)) { clearTimer(id); } };
     function deliver(socket, mode, content) {
         if (socket.readyState !== 1) { return; }
         if (mode === 'timeout') { return; }
@@ -257,7 +263,7 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
                 // Start-up socket: sends the bootloader, as the bridge does.
                 deliver(socket, state.startup, loader);
             } else {
-                assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?resource=app-bundle&transfer=chunks-v1');
+                assert.ok(url.startsWith(endpoint.replace(/[?#].*$/, '') + '?resource=app-bundle&transfer=chunks-v1'));
                 deliver(socket, state.resource, JSON.stringify({ok: true, id: 'app-bundle', type: 'js', content: state.source}));
             }
         }, 0);
@@ -290,7 +296,17 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
         assert.ok(result, 'Missing button: ' + label);
         return result;
     }
-    return {w, state, reports, sockets, timers, button,
+    async function reconnect() {
+        const [id, item] = reconnectTimers.entries().next().value;
+        reconnectTimers.delete(id); item.fn(); await tick();
+    }
+    return {w, state, reports, sockets, timers, reconnectTimers, reconnect, button,
+        exhaust: async () => {
+            for (let count = 0; count < 16 && (timers.size || reconnectTimers.size); count += 1) {
+                if (reconnectTimers.size) { await reconnect(); }
+                else { Array.from(timers.values()).forEach(fn => fn()); await tick(); }
+            }
+        },
         start: async () => {
             // Same direct-eval handler and receiver as the calibration URL.
             const onmessage = w.Function('e', 'eval(e.data);');
@@ -1985,6 +2001,7 @@ failures.forEach(([mode, source], index) => {
                 assert.equal(b.w.document.querySelector('.st-back').disabled, true);
                 await b.expire();
             }
+            if (['error', 'close', 'timeout'].includes(mode)) { await b.exhaust(); }
             assert.equal(b.w.document.body.firstChild, root);
             assert.match(b.text('reload-status'), /Reload failed/);
             assert.equal(b.w.document.querySelector('.st-back').disabled, false);
@@ -2000,7 +2017,7 @@ failures.forEach(([mode, source], index) => {
 test('Initial load failure displays Retry and recovers', async () => {
     const b = browser();
     try {
-        b.state.resource = 'timeout'; await b.start(); await b.expire();
+        b.state.resource = 'timeout'; await b.start(); await b.exhaust();
         assert.match(b.w.document.body.textContent, /App loading failed/);
         b.state.resource = 'success'; await b.click('Retry'); b.button('Dashboard');
     } finally { b.close(); }
@@ -2027,8 +2044,8 @@ function asciiEnvelope(source) {
     return JSON.stringify({ok: true, id: 'app-bundle', type: 'js', content: source})
         .replace(/[^\x00-\x7f]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 }
-function announce(socket, totalBytes) {
-    socket.onmessage({data: JSON.stringify({ok: true, id: 'app-bundle', type: 'js', transfer: 'chunks-v1', totalBytes})});
+function announce(socket, totalBytes, extra) {
+    socket.onmessage({data: JSON.stringify({ok: true, id: 'app-bundle', type: 'js', transfer: 'chunks-v1', totalBytes, ...extra})});
 }
 test('Chunk transfer shows received bytes, slides the idle deadline, and mounts only after the final chunk', async () => {
     const b = browser();
@@ -2065,10 +2082,12 @@ test('A stalled chunk transfer reports received bytes and retry starts a fresh t
         await b.expire();
         assert.match(b.w.document.body.textContent, /No progress for 15 seconds/);
         assert.match(b.w.document.body.textContent, /4096 \/ 10000 bytes/);
-        assert.equal(b.button('Retry').disabled, false);
+        assert.equal(b.button('Retry').disabled, true);
         assert.equal(socket.onmessage, null);
         assert.equal(socket.onopen, null);
         assert.equal(socket.readyState, 3);
+        await b.exhaust();
+        assert.equal(b.button('Retry').disabled, false);
         b.state.resource = 'success'; await b.click('Retry'); b.button('Dashboard');
     } finally { b.close(); }
 });
@@ -2107,3 +2126,150 @@ for (const total of [0, -1, 524289, 1.5, '100']) {
         } finally { b.close(); }
     });
 }
+
+function feedChunks(socket, text, start = 0, end = text.length) {
+    for (let offset = start; offset < end; offset += 8192) {
+        socket.onmessage({data: text.slice(offset, Math.min(offset + 8192, end))});
+    }
+}
+const resumeId = 'a'.repeat(32);
+test('App transfer resumes automatically after a timeout at 15% and a disconnect at 76%', async () => {
+    const b = browser();
+    try {
+        b.state.resource = 'timeout'; await b.start();
+        const source = asciiEnvelope(bundle);
+        let socket = b.sockets.at(-1);
+        announce(socket, source.length, {bundleId: resumeId, offset: 0});
+        let received = 0;
+        for (const percent of [15, 76]) {
+            const next = Math.floor(source.length * percent / 100);
+            feedChunks(socket, source, received, next);
+            received = next;
+            const staleMessage = socket.onmessage;
+            if (percent === 15) { await b.expire(); }
+            else { socket.onclose({code: 1006, reason: ''}); }
+            assert.match(b.w.document.body.textContent, /Reconnecting/);
+            assert.equal(b.button('Retry').disabled, true);
+            assert.equal(b.reconnectTimers.size, 1);
+            assert.equal(b.reconnectTimers.values().next().value.delay, 1000);
+            assert.equal(socket.onmessage, null);
+            await b.reconnect();
+            socket = b.sockets.at(-1);
+            const request = new URL(socket.url);
+            assert.equal(request.searchParams.get('offset'), String(received));
+            assert.equal(request.searchParams.get('bundleId'), resumeId);
+            announce(socket, source.length, {bundleId: resumeId, offset: received});
+            staleMessage({data: 'must be ignored'});
+            assert.match(b.w.document.body.textContent, /Resuming the app/);
+        }
+        feedChunks(socket, source, received);
+        b.button('Dashboard');
+        assert.equal(b.sockets.length, 3);
+        assert.equal(b.timers.size + b.reconnectTimers.size, 0);
+    } finally { b.close(); }
+});
+test('Progress resets the reconnect budget even after more than five interruptions', async () => {
+    const b = browser();
+    try {
+        b.state.resource = 'timeout'; await b.start();
+        const source = asciiEnvelope(bundle);
+        let received = 0;
+        let socket = b.sockets.at(-1);
+        for (let attempt = 0; attempt < 7; attempt += 1) {
+            announce(socket, source.length, {bundleId: resumeId, offset: received});
+            feedChunks(socket, source, received, received + 4096); received += 4096;
+            socket.onerror({});
+            assert.equal(b.reconnectTimers.values().next().value.delay, 1000);
+            await b.reconnect(); socket = b.sockets.at(-1);
+        }
+        announce(socket, source.length, {bundleId: resumeId, offset: received});
+        feedChunks(socket, source, received); b.button('Dashboard');
+        assert.equal(b.timers.size + b.reconnectTimers.size, 0);
+    } finally { b.close(); }
+});
+test('After five reconnects without progress manual Retry retains the partial app', async () => {
+    const b = browser();
+    try {
+        b.state.resource = 'timeout'; await b.start();
+        const source = asciiEnvelope(bundle);
+        const socket = b.sockets.at(-1);
+        announce(socket, source.length, {bundleId: resumeId, offset: 0});
+        feedChunks(socket, source, 0, 8192);
+        await b.expire();
+        const delays = [];
+        while (b.reconnectTimers.size) {
+            delays.push(b.reconnectTimers.values().next().value.delay);
+            await b.reconnect(); await b.expire();
+        }
+        assert.deepEqual(delays, [1000, 2000, 4000, 8000, 8000]);
+        assert.equal(b.button('Retry').disabled, false);
+        assert.match(b.w.document.body.textContent, /8192 \/ /);
+        await b.click('Retry');
+        const resumed = b.sockets.at(-1);
+        assert.equal(new URL(resumed.url).searchParams.get('offset'), '8192');
+        announce(resumed, source.length, {bundleId: resumeId, offset: 8192});
+        feedChunks(resumed, source, 8192); b.button('Dashboard');
+    } finally { b.close(); }
+});
+test('A changed bundle restarts at zero even when its length is unchanged', async () => {
+    const b = browser();
+    try {
+        b.state.resource = 'timeout'; await b.start();
+        const oldSource = asciiEnvelope('window.testBundleVersion="old";\n' + bundle);
+        const newSource = asciiEnvelope('window.testBundleVersion="new";\n' + bundle);
+        assert.equal(oldSource.length, newSource.length);
+        const socket = b.sockets.at(-1);
+        announce(socket, oldSource.length, {bundleId: resumeId, offset: 0});
+        feedChunks(socket, oldSource, 0, 8192);
+        socket.onclose({code: 1006}); await b.reconnect();
+        const resumed = b.sockets.at(-1);
+        announce(resumed, newSource.length, {bundleId: 'b'.repeat(32), offset: 0});
+        assert.equal(b.w.document.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '0');
+        feedChunks(resumed, newSource); b.button('Dashboard');
+        assert.equal(b.w.testBundleVersion, 'new');
+    } finally { b.close(); }
+});
+for (const metadata of [{offset: 4095, bundleId: resumeId}, {offset: 4096, bundleId: 'b'.repeat(32)},
+    {offset: 4096, bundleId: resumeId, totalBytes: 20001}]) {
+    test('Resume rejects a mismatching offset, fingerprint or total: ' + JSON.stringify(metadata), async () => {
+        const b = browser();
+        try {
+            b.state.resource = 'timeout'; await b.start();
+            const socket = b.sockets.at(-1);
+            announce(socket, 20000, {bundleId: resumeId, offset: 0});
+            feedChunks(socket, 'a'.repeat(4096));
+            socket.onerror({}); await b.reconnect();
+            announce(b.sockets.at(-1), 20000, metadata);
+            assert.match(b.w.document.body.textContent, /resume offset or version does not match/);
+            assert.equal(b.timers.size + b.reconnectTimers.size, 0);
+        } finally { b.close(); }
+    });
+}
+test('Disposal cancels a scheduled reconnect and late callbacks cannot restart it', async () => {
+    const b = browser();
+    try {
+        b.state.resource = 'timeout'; await b.start(); await b.expire();
+        const late = b.reconnectTimers.values().next().value.fn;
+        const count = b.sockets.length;
+        b.w.NacBoot.dispose(); late();
+        assert.equal(b.sockets.length, count);
+        assert.equal(b.timers.size + b.reconnectTimers.size, 0);
+    } finally { b.close(); }
+});
+test('Replaying the same prefix from an older server does not reset the no-progress budget', async () => {
+    const b = browser();
+    try {
+        b.state.resource = 'timeout'; await b.start();
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+            const socket = b.sockets.at(-1);
+            announce(socket, 20000);
+            feedChunks(socket, 'a'.repeat(4096));
+            socket.onerror({});
+            if (b.reconnectTimers.size) { await b.reconnect(); }
+        }
+        assert.match(b.w.document.body.textContent, /App loading failed/);
+        assert.equal(b.button('Retry').disabled, false);
+        assert.equal(b.sockets.length, 6);
+        assert.equal(b.timers.size + b.reconnectTimers.size, 0);
+    } finally { b.close(); }
+});

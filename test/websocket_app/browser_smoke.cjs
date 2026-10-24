@@ -18,6 +18,8 @@ function asset(name) {
 }
 // The firmware inflates the gzip bundle and sends the JSON text.
 const bundle = zlib.gunzipSync(asset('websocket_app_bundle_gz')).toString('utf8');
+const bundleId = require('node:crypto').createHash('sha256').update(bundle, 'ascii').digest('hex').slice(0, 32);
+assert.ok(header.includes('inline const char websocket_app_bundle_id[] = "' + bundleId + '";'));
 assert.equal(JSON.parse(bundle).content,
     fs.readFileSync(path.join(root, 'data/app.js'), 'utf8').replace(/^\uFEFF/, ''));
 const originalBootloader = fs.readFileSync(path.join(root, 'data/bootloader.js'), 'utf8');
@@ -31,7 +33,10 @@ async function main() {
         const w = dom.window;
         const requests = [];
         const timers = new Set();
+        let interrupted = false;
         try {
+            const setTimer = w.setTimeout.bind(w);
+            w.setTimeout = (fn, delay) => setTimer(fn, fn.name === 'connect' ? 0 : delay);
             w.fetch = w.XMLHttpRequest = function () { throw new Error('Unexpected HTTP request'); };
             w.WebSocket = function (url) {
                 const parsed = new URL(url);
@@ -48,9 +53,17 @@ async function main() {
                     assert.equal(typeof socket.onmessage, 'function');
                     if (parsed.searchParams.has('resource')) {
                         assert.match(bundle, /^[\x00-\x7f]*$/);
+                        const start = Number(parsed.searchParams.get('offset') || 0);
+                        if (start > 0) { assert.equal(parsed.searchParams.get('bundleId'), bundleId); }
                         socket.onmessage({data: JSON.stringify({ok: true, id: 'app-bundle', type: 'js',
-                            transfer: 'chunks-v1', totalBytes: bundle.length})});
-                        for (let offset = 0; offset < bundle.length; offset += 8192) {
+                            transfer: 'chunks-v1', totalBytes: bundle.length, bundleId, offset: start})});
+                        for (let offset = start; offset < bundle.length; offset += 8192) {
+                            if (!interrupted && offset === 16384) {
+                                interrupted = true;
+                                socket.readyState = 3;
+                                socket.onclose({code: 1006, reason: ''});
+                                return;
+                            }
                             socket.onmessage({data: bundle.slice(offset, offset + 8192)});
                         }
                     } else {
@@ -61,13 +74,14 @@ async function main() {
             };
             for (const script of w.document.querySelectorAll('script')) w.eval(script.textContent);
             await new Promise(resolve => setTimeout(resolve, 150));
-            assert.equal(requests.length, 2);
+            assert.equal(requests.length, 3);
             assert.equal(requests[1].search, '?resource=app-bundle&transfer=chunks-v1');
+            assert.equal(requests[2].searchParams.get('offset'), '16384');
             assert.equal(w.NacBoot.endpoint, 'ws://192.168.100.1' + entry);
             assert.ok(w.document.querySelector('.nac-app'), 'App did not mount');
             assert.ok(w.document.body.textContent.includes('Dashboard'));
             await new Promise((resolve, reject) => w.NacBoot.reload(error => error ? reject(error) : resolve()));
-            assert.equal(requests.length, 3);
+            assert.equal(requests.length, 4);
             assert.equal(w.document.querySelectorAll('.nac-app').length, 1);
             w.NacBoot.dispose();
         } finally {

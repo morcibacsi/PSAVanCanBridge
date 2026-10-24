@@ -10,7 +10,7 @@ $job = Start-Job -ScriptBlock {
 } -ArgumentList (Join-Path $PSScriptRoot 'http-sys-websocket-app-server.ps1'), $prefix, $reportPath
 
 function Invoke-CheckTransfer {
-    param([string]$Query, [string]$Report)
+    param([string]$Query, [string]$Report, [int]$PartialChunks = 0, [int]$ExpectedOffset = 0)
     $socket = [Net.WebSockets.ClientWebSocket]::new()
     $timeout = [Threading.CancellationTokenSource]::new(10000)
     $stream = [IO.MemoryStream]::new()
@@ -35,9 +35,13 @@ function Invoke-CheckTransfer {
             if ($header.transfer -cne 'chunks-v1' -or $header.totalBytes -lt 1 -or $header.totalBytes -gt 524288) {
                 throw 'Invalid chunk header.'
             }
+            if ($header.offset -ne $ExpectedOffset -or $header.bundleId -cnotmatch '^[a-f0-9]{32}$') {
+                throw 'Invalid resume metadata.'
+            }
             $stream.SetLength(0)
             $messages = 0
-            while ($stream.Length -lt $header.totalBytes) {
+            $remaining = $header.totalBytes - $header.offset
+            while ($stream.Length -lt $remaining) {
                 $timeout.CancelAfter(10000)
                 $chunkBytes = 0
                 do {
@@ -46,12 +50,16 @@ function Invoke-CheckTransfer {
                     $chunkBytes += $received.Count
                     $stream.Write($buffer, 0, $received.Count)
                 } while (-not $received.EndOfMessage)
-                if ($chunkBytes -lt 1 -or $chunkBytes -gt 8192 -or $stream.Length -gt $header.totalBytes) {
+                if ($chunkBytes -lt 1 -or $chunkBytes -gt 8192 -or $stream.Length -gt $remaining) {
                     throw 'Invalid app chunk length.'
                 }
                 $messages += 1
+                if ($PartialChunks -gt 0 -and $messages -eq $PartialChunks) {
+                    $socket.Abort()
+                    return @{header = $header; text = [Text.Encoding]::UTF8.GetString($stream.ToArray())}
+                }
             }
-            if ($messages -lt 2) { throw 'Expected multiple complete app messages.' }
+            if ($remaining -gt 8192 -and $messages -lt 2) { throw 'Expected multiple complete app messages.' }
             $text = [Text.Encoding]::UTF8.GetString($stream.ToArray())
         }
         $socket.CloseAsync([Net.WebSockets.WebSocketCloseStatus]::NormalClosure,
@@ -88,6 +96,18 @@ try {
     }
     $chunkReply = Invoke-CheckTransfer -Query '?resource=app-bundle&transfer=chunks-v1' | ConvertFrom-Json
     if ($chunkReply.content -cne $reply.content) { throw 'Chunked app differs from the legacy app response.' }
+    # Drop two sockets partway through, then reconstruct only the unsent suffix.
+    $partial = Invoke-CheckTransfer -Query '?resource=app-bundle&transfer=chunks-v1' -PartialChunks 3
+    $resumeQuery = '?resource=app-bundle&transfer=chunks-v1&offset=' + $partial.text.Length + '&bundleId=' + $partial.header.bundleId
+    $second = Invoke-CheckTransfer -Query $resumeQuery -ExpectedOffset $partial.text.Length -PartialChunks 5
+    $prefix = $partial.text + $second.text
+    $resumeQuery = '?resource=app-bundle&transfer=chunks-v1&offset=' + $prefix.Length + '&bundleId=' + $partial.header.bundleId
+    $suffix = Invoke-CheckTransfer -Query $resumeQuery -ExpectedOffset $prefix.Length
+    $resumedReply = ($prefix + $suffix) | ConvertFrom-Json
+    if ($resumedReply.content -cne $chunkReply.content) { throw 'Resumed bundle differs after two interruptions.' }
+    $changedQuery = '?resource=app-bundle&transfer=chunks-v1&offset=8192&bundleId=' + ('0' * 32)
+    $changedReply = Invoke-CheckTransfer -Query $changedQuery | ConvertFrom-Json
+    if ($changedReply.content -cne $chunkReply.content) { throw 'Mismatching bundle ID did not restart from zero.' }
     foreach ($id in @('missing', '../AGENTS.md', 'APP-BUNDLE', 'app/dist/app.js', '')) {
         $reply = Invoke-CheckTransfer -Query ('?resource=' + [Uri]::EscapeDataString($id)) | ConvertFrom-Json
         if ($reply.ok -ne $false) { throw "Invalid resource was accepted: $id" }
