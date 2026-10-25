@@ -275,7 +275,7 @@
         ],
         "ENABLE_MANUAL_GEARBOX_DISPLAY": [
             "Show the gear of a manual gearbox",
-            "Only for cars with a manual gearbox: the calculated gear is sent to the instrument cluster as the position of an automatic gearbox"
+            "Only for cars with a manual gearbox: the calculated gear is sent to the instrument cluster as an automatic gearbox in manual mode (M1, M2...)"
         ],
         "MANUAL_GEAR_RATIOS": [
             "Gear ratios",

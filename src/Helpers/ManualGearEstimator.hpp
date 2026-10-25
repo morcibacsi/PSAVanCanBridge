@@ -65,9 +65,9 @@ class ManualGearEstimator
             {
                 return;
             }
-            // Reported as an automatic gearbox so the CMB displays the calculated gear
+            // Reported as an automatic gearbox in manual (sequential) mode, so the CMB shows M1, M2...
             carState->GearBoxSelection = CAN_DASH_GEAR_SELECTION_BVA;
-            carState->GearBoxMode      = CAN_DASH_GEAR_MODE_AUTO;
+            carState->GearBoxMode      = CAN_DASH_GEAR_MODE_SEQUENTIAL;
             carState->GearPositionCmb  = gearPosition;
         }
 

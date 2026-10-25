@@ -74,12 +74,15 @@ function gearbox(data) {
     if (data.GearBoxSelection === 2) { return 'Automated manual'; }
     if (data.GearBoxSelection !== 0) { return 'Unavailable'; }
     // AEE2010 "no gear to display", e.g. the gear calculated for a manual gearbox while none is engaged.
-    if (data.GearPositionCmb === 11) { return 'No gear'; }
+    if (data.GearPositionCmb === 11) { return '-'; }
     const position = {0: 'P', 1: 'R', 2: 'N', 3: 'D', 4: '6', 5: '5', 6: '4', 7: '3', 8: '2', 9: '1'}[data.GearPositionCmb];
     if (!position) { return 'Unavailable'; }
     const mode = data.GearBoxMode;
     const gear = data.GearPositionInDriving;
-    return (mode === 4 || mode === 5 ? 'M ' : '') + position +
+    // Manual (sequential) mode reads like the cluster: M1, M2... for gears, P/R/N/D as they are
+    // (also the gear calculated for a manual gearbox)
+    const manual = (mode === 4 || mode === 5) && /^\d$/.test(position) ? 'M' : '';
+    return manual + position +
         (gear >= 1 && gear <= 6 ? ' ' + gear : '') + (mode === 2 || mode === 5 ? ' Sport' : mode === 6 ? ' Snow' : '');
 }
 

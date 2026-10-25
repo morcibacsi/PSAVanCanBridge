@@ -913,9 +913,11 @@ test('Dashboard decodes exact 64-bit decimal strings and distinguishes missing r
     assert.equal(gear({GearPositionCmb: 1}), 'Manual R');
     assert.equal(gear({GearPositionCmb: 11}), 'Manual');
     assert.equal(gear({GearPositionCmb: 15}), 'Manual');
-    // The gear calculated for a manual gearbox is reported as an automatic gearbox.
+    // The gear calculated for a manual gearbox is reported as an automatic gearbox in manual mode.
+    assert.equal(gear({GearBoxSelection: 0, GearBoxMode: 4, GearPositionCmb: 7}), 'M3');
+    assert.equal(gear({GearBoxSelection: 0, GearBoxMode: 4, GearPositionCmb: 1}), 'R');
+    assert.equal(gear({GearBoxSelection: 0, GearBoxMode: 4, GearPositionCmb: 11}), '-');
     assert.equal(gear({GearBoxSelection: 0, GearPositionCmb: 7}), '3');
-    assert.equal(gear({GearBoxSelection: 0, GearPositionCmb: 11}), 'No gear');
     assert.equal(gear({GearBoxSelection: 0, GearPositionCmb: 15}), 'Unavailable');
 });
 // Setup helpers. Width comes from the window in jsdom (elements have no layout).
