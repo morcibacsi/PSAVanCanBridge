@@ -6,6 +6,8 @@ import {updateUrl, uploadBlocker, uploadFirmware} from '../setup/firmwareUpdate'
 import {stamp, plural} from '../format';
 import {useWide, Frame, Nav, Dot, Row, Switch, Choice, Options, Stepper, Buttons, Button} from '../components/ui';
 
+const PROJECT_URL = 'https://github.com/morcibacsi/PSAVanCanBridge';
+
 function timeData(d) {
     return {year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(),
         hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds()};
@@ -262,6 +264,10 @@ export default function SetupPage({bridge, onExit, resume}) {
                 {button('Set', setManualTime)}</span>, true],
             '@firmware': ['Firmware version', clock && clock.chip ? 'Chip: ' + clock.chip : '',
                 <span className="st-val">{clock ? clock.fw : 'Unknown'}</span>],
+            // Plain text on the NAC: it has no internet and leaving the page drops the app.
+            '@about': ['About', 'PSA VAN-CAN Bridge by morcibacsi', window.Device ?
+                <span className="st-val">{PROJECT_URL.replace('https://', '')}</span> :
+                <a className="st-val" href={PROJECT_URL} target="_blank" rel="noopener noreferrer">{PROJECT_URL.replace('https://', '')}</a>, true],
             '@reload': ['Reload from bridge', changed.length ? 'Discards unsaved changes.' : '',
                 button('Reload', () => changed.length ? confirm('Reload settings', 'Discard ' + plural(changed.length, 'unsaved change') +
                     ' and reload from the bridge?', 'Reload', () => { setOverlay(null); load('Settings reloaded.'); }) :

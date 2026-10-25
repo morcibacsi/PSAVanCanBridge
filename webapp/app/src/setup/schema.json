@@ -105,6 +105,7 @@
             "always": true,
             "fields": [
                 "@firmware",
+                "@about",
                 "@reload",
                 "@restart",
                 "@update",

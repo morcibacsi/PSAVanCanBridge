@@ -39,7 +39,7 @@ Changed rows get a blue edge. Invalid values show their message in red in place 
 | Wi-Fi | Station SSID and password | |
 | NAC app | Current NAC start-up URL, start-up mode (Direct / With loader), address, URL preview (saved radio type NAC only) | Read, write to NAC, install/activate/remove the loader, restore factory page, restart NAC |
 | Other settings | Any setting the firmware reports that has no section yet | |
-| Device | Firmware version | Reload, restart, firmware update (phones and computers, not the NAC), backup & restore |
+| Device | Firmware version | About (project URL and author; a link on phones and computers, plain text on the NAC), reload, restart, firmware update (phones and computers, not the NAC), backup & restore |
 
 Visibility follows `updateConditionalSections()` in the firmware page. Hidden settings keep their values and are still saved. `SUPPORTED_*_PROTOCOLS`, `MILEAGE_AT_CMB_TRIP_RESET` and `DATETIME` are kept but never edited.
 
