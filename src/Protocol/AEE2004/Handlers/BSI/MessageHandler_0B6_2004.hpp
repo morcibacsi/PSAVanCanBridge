@@ -8,10 +8,13 @@
 
 #include "../../Structs/CAN_0B6_2004.h"
 #include "../../../IMessageHandler.hpp"
+#include "../../../../Helpers/ManualGearEstimator.hpp"
 
 class MessageHandler_0B6 : public IMessageHandler<MessageHandler_0B6>
 {
     private:
+        ManualGearEstimator _manualGearEstimator;
+
         BusMessage message
         {
             .id = 0x0B6,
@@ -58,6 +61,8 @@ class MessageHandler_0B6 : public IMessageHandler<MessageHandler_0B6>
             speed.data.leftByte  = packet.SpeedByte1;
             speed.data.rightByte = packet.SpeedByte2;
             carState->SpeedInKmh = speed.asUint16 * 0.01;;
+
+            _manualGearEstimator.Update(carState);
         }
 };
 #endif

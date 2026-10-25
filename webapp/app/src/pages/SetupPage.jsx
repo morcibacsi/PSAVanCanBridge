@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {copy, getValue, setValue, sections, options, label, range, vinText, validate, parseDraft, display,
+import {copy, getValue, setValue, sections, options, label, range, itemLabel, vinText, validate, parseDraft, display,
     changes, nacApp} from '../setup/model';
 import {useNacApp, NacAppView, nacSummary} from '../setup/NacApp';
 import {updateUrl, uploadBlocker, uploadFirmware} from '../setup/firmwareUpdate';
@@ -154,6 +154,23 @@ export default function SetupPage({bridge, onExit, resume}) {
         // Same order as the firmware page: store the current settings first.
         if (changed.length) { save(read); } else { read(); }
     }
+    // One car state read per tap: the bridge reports the speed per 1000 rpm once it has been steady.
+    function learnGear(index) {
+        setBusy('Reading gear ' + (index + 1) + '...');
+        call('GET', 'carstate.json', null, (error, data) => {
+            if (error) { fail('Gear not learned')(error); return; }
+            setBusy('');
+            const ratio = data && data.ManualGearRatio;
+            if (typeof ratio !== 'number' || !(ratio > 0)) {
+                setNotice({kind: 'error', text: 'No steady reading. Drive in gear ' + (index + 1) +
+                    ' at a steady speed with the clutch released, then tap Learn again.'});
+                return;
+            }
+            change('MANUAL_GEAR_RATIOS.' + index, ratio);
+            setNotice({kind: 'ok', text: 'Gear ' + (index + 1) + ' learned: ' + (ratio / 10).toFixed(1) +
+                ' km/h per 1000 rpm. Save when done.'});
+        });
+    }
     function restart() {
         setOverlay(null); setBusy('Restarting bridge...');
         call('GET', 'reboot', null, error => {
@@ -206,8 +223,10 @@ export default function SetupPage({bridge, onExit, resume}) {
         if (Array.isArray(value) && path !== 'VIN') {
             return [<Row key={path} path={path} label={info.label} tip={tip} bad={!!issue} changed={isChanged(path)} />]
                 .concat(value.map((item, index) => <Row key={path + '.' + index} path={path + '.' + index} mods="st-indent"
-                    label={'Threshold ' + (index + 1)} changed={isChanged(path + '.' + index)}>
-                    {stepper(path + '.' + index, item, info.label + ' ' + (index + 1))}</Row>));
+                    label={itemLabel(path, index)} changed={isChanged(path + '.' + index)}>
+                    {stepper(path + '.' + index, item, info.label + ' ' + (index + 1))}
+                    {path === 'MANUAL_GEAR_RATIOS' ? <span className="st-learn">
+                        <Button disabled={busy} onClick={() => learnGear(index)}>Learn</Button></span> : null}</Row>));
         }
         const flags = {key: path, path, label: info.label, tip, bad: !!issue, changed: isChanged(path)};
         if (typeof value === 'boolean') {

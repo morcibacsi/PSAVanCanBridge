@@ -42,6 +42,15 @@
             ]
         },
         {
+            "key": "manual-gearbox",
+            "title": "Manual gearbox",
+            "description": "Shows the engaged gear of a manual gearbox on the instrument cluster, worked out from engine speed and vehicle speed. Teach each gear while driving: hold a steady speed in that gear with the clutch released, then tap Learn (best done by a passenger). Save when done.",
+            "fields": [
+                "ENABLE_MANUAL_GEARBOX_DISPLAY",
+                "MANUAL_GEAR_RATIOS"
+            ]
+        },
+        {
             "key": "parking-distances",
             "title": "Parking distances",
             "description": "Distance thresholds used when parking assistance is translated.",
@@ -264,6 +273,14 @@
             "Enable fuel refill tracking",
             "Enable if you want to track fuel refills and display them on the dashboard web interface"
         ],
+        "ENABLE_MANUAL_GEARBOX_DISPLAY": [
+            "Show the gear of a manual gearbox",
+            "Only for cars with a manual gearbox: the calculated gear is sent to the instrument cluster as the position of an automatic gearbox"
+        ],
+        "MANUAL_GEAR_RATIOS": [
+            "Gear ratios",
+            "Speed per 1000 rpm in 0.1 km/h for each gear (79 = 7.9 km/h); 0 = gear not used"
+        ],
         "FUEL_TANK_CAPACITY_IN_LITERS": [
             "Fuel tank capacity (l)",
             "0 to 127 litres"
@@ -339,6 +356,15 @@
         "SEND_AC_CHANGES_TO_DISPLAY": false,
         "QUERY_AC_STATUS": false,
         "ENABLE_FUEL_REFILL_TRACKING": false,
+        "ENABLE_MANUAL_GEARBOX_DISPLAY": false,
+        "MANUAL_GEAR_RATIOS": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+        ],
         "HAS_RTC": true,
         "SEND_TIME": true,
         "PARKING_AID_TYPE": 0,
@@ -382,7 +408,14 @@
         "AEE2010.SPEED_SIGN_SPEED_TOLERANCE_PERCENT": [
             0,
             100
+        ],
+        "MANUAL_GEAR_RATIOS": [
+            0,
+            999
         ]
+    },
+    "itemLabels": {
+        "MANUAL_GEAR_RATIOS": "Gear"
     },
     "units": {
         "FUEL_TANK_CAPACITY_IN_LITERS": "l",

@@ -15,6 +15,8 @@
     "SEND_AC_CHANGES_TO_DISPLAY": false,
     "QUERY_AC_STATUS": false,
     "ENABLE_FUEL_REFILL_TRACKING": false,
+    "ENABLE_MANUAL_GEARBOX_DISPLAY": false,
+    "MANUAL_GEAR_RATIOS": [0, 0, 0, 0, 0, 0],
     "HAS_RTC": true,
     "SEND_TIME": true,
     "PARKING_AID_TYPE":	0,

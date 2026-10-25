@@ -98,6 +98,7 @@ export default css([
     ['.st .st-in', 'width:250px;'],
     ['.st .st-vin', 'font-family:monospace;letter-spacing:1px;text-transform:uppercase;'],
     ['.st .st-pair button', 'margin-left:8px;'],
+    ['.st .st-learn', 'display:inline-block;margin-left:8px;'],
     ['.st .st-time', 'width:190px;'],
     // Overlay views: option picker, review, confirmations, backup.
     ['.st-msg', 'margin:4px 4px 12px;line-height:22px;'],

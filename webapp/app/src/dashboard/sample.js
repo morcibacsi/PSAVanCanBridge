@@ -4,7 +4,7 @@ export const car = {
     FuelLevel: 64, ExternalTemperature: 124, Odometer: 1234560,
     EngineOilTemperature: 130, CoolantTemperature: 128, EngineOilLevel: 85,
     MaintenanceSignKm: 0, MaintenanceKilometers: 300, SOURCE_PROTOCOL: 2,
-    GearBoxSelection: 0, GearBoxMode: 0, GearPositionCmb: 0, GearPositionInDriving: 0,
+    GearBoxSelection: 0, GearBoxMode: 0, GearPositionCmb: 0, GearPositionInDriving: 0, ManualGearRatio: 140,
     InstantConsumption: 65535, RemainingRange: 520, TotalRange: 800, ConsumptionForCMB: 0,
     Trip1Speed: 42, Trip1Distance: 180, Trip1Consumption: 65,
     Trip2Speed: 48, Trip2Distance: 1250, Trip2Consumption: 62,

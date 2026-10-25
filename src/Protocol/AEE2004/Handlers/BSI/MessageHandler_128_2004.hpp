@@ -152,9 +152,13 @@ class MessageHandler_128 : public IMessageHandler<MessageHandler_128>
             carState->CarSignalLights.data.cmb_active                          = packet.Indicator6.data.cmb_active;
 
             carState->GearBlinking             = packet.Indicator7.data.display_blinking;
-            carState->GearPositionInDriving    = packet.Indicator7.data.gear_position_drive;
-            carState->GearPositionCmb          = packet.Indicator7.data.gear_position_cmb;
-            carState->GearBoxSelection         = packet.Indicator8.data.auto_gearbox_selection;
+            // With a manual gearbox the gear is calculated from rpm and speed (ManualGearEstimator)
+            if (!carState->ENABLE_MANUAL_GEARBOX_DISPLAY)
+            {
+                carState->GearPositionInDriving = packet.Indicator7.data.gear_position_drive;
+                carState->GearPositionCmb       = packet.Indicator7.data.gear_position_cmb;
+                carState->GearBoxSelection      = packet.Indicator8.data.auto_gearbox_selection;
+            }
             carState->RecommendedGearDirection = packet.Indicator8.data.recommended_gear_direction;
             carState->GearBoxMode              = packet.Indicator8.data.auto_gearbox_mode;
             carState->RecommendedGearBlinking  = packet.Indicator8.data.recommended_gear_blinking;

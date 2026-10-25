@@ -9,6 +9,7 @@
 #include "../../Structs/VAN_4FC.h"
 #include "../../../IMessageHandler.hpp"
 #include "VanCanGearboxPositionMap.hpp"
+#include "../../../../Helpers/ManualGearEstimator.hpp"
 #include "../../../ImmediateSignal.hpp"
 
 class MessageHandler_4FC : public IMessageHandler<MessageHandler_4FC>
@@ -54,15 +55,24 @@ class MessageHandler_4FC : public IMessageHandler<MessageHandler_4FC>
             VanInstrumentClusterV2Structs packet;
             std::memcpy(&packet, message.data, packetSize);
 
-            ///*
-            //if (!carState->ENABLE_MANUAL_GEARBOX_DISPLAY)
+            // With a manual gearbox the gear can be calculated from rpm and speed instead (ManualGearEstimator)
+            if (!carState->ENABLE_MANUAL_GEARBOX_DISPLAY)
             {
-                carState->GearBoxMode      = _vanCanGearboxPositionMap->GetGearboxModeFromVanMode(packet.AutomaticGearbox.gearbox_selection_mode);
-                carState->GearBoxSelection = _vanCanGearboxPositionMap->GetGearboxSelectionFromVanSelection(packet.AutomaticGearbox.bva_bvmp_selection);
+                if (packet.LightsStatus.auto_gearbox_display_enabled)
+                {
+                    carState->GearBoxMode      = _vanCanGearboxPositionMap->GetGearboxModeFromVanMode(packet.AutomaticGearbox.gearbox_selection_mode);
+                    carState->GearBoxSelection = _vanCanGearboxPositionMap->GetGearboxSelectionFromVanSelection(packet.AutomaticGearbox.bva_bvmp_selection);
 
-                carState->GearPositionCmb  = _vanCanGearboxPositionMap->GetGearboxPositionFromVanPosition(packet.AutomaticGearbox.gear_position);
+                    carState->GearPositionCmb  = _vanCanGearboxPositionMap->GetGearboxPositionFromVanPosition(packet.AutomaticGearbox.gear_position);
+                }
+                else
+                {
+                    // Manual gearbox: the gearbox fields are zero, which would read as BVA in P
+                    carState->GearBoxMode      = CAN_DASH_GEAR_MODE_AUTO;
+                    carState->GearBoxSelection = CAN_DASH_GEAR_SELECTION_BVM;
+                    carState->GearPositionCmb  = ManualGearEstimator::NoGear(carState);
+                }
             }
-            //*/
 
             carState->CarSignalLights.data.cmb_active           = packet.Field1.cmb_active;
             carState->CarSignalLights.data.diesel_pre_heating   = packet.Field1.pre_heating_status;

@@ -66,9 +66,15 @@ function temperature(data, key, label, normal, hot) {
 }
 function gearbox(data) {
     if (!(data.Ignition === 1 || data.Ignition === true)) { return 'Unavailable'; }
-    if (data.GearBoxSelection === 1) { return 'Manual'; }
+    if (data.GearBoxSelection === 1) {
+        // Engaged gear when the BSI reports it; AEE2010 adds 7-9.
+        const engaged = {1: 'R', 4: '6', 5: '5', 6: '4', 7: '3', 8: '2', 9: '1', 12: '7', 13: '8', 14: '9'}[data.GearPositionCmb];
+        return engaged ? 'Manual ' + engaged : 'Manual';
+    }
     if (data.GearBoxSelection === 2) { return 'Automated manual'; }
     if (data.GearBoxSelection !== 0) { return 'Unavailable'; }
+    // AEE2010 "no gear to display", e.g. the gear calculated for a manual gearbox while none is engaged.
+    if (data.GearPositionCmb === 11) { return 'No gear'; }
     const position = {0: 'P', 1: 'R', 2: 'N', 3: 'D', 4: '6', 5: '5', 6: '4', 7: '3', 8: '2', 9: '1'}[data.GearPositionCmb];
     if (!position) { return 'Unavailable'; }
     const mode = data.GearBoxMode;

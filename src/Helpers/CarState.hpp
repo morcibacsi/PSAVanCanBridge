@@ -89,6 +89,8 @@ struct CarState
     uint8_t GearBoxSelection = 0b01; //Mode BVM
     uint8_t RecommendedGearBlinking = 0;
     uint8_t RecommendedGearDirection = 0;
+    // Steady km/h per 1000 rpm x10 seen by ManualGearEstimator, 0 when not steady (for teaching gears)
+    uint16_t ManualGearRatio = 0;
 
     //1A1
     DisplayMessageStruct DisplayMessage{};
@@ -273,6 +275,11 @@ struct CarState
     // if true the AC status is queried with a diagnostic message (only works with rev 1.4)
     bool QUERY_AC_STATUS = false;
     bool ENABLE_FUEL_REFILL_TRACKING = false;
+    // if true the gear of a manual gearbox is calculated from rpm and speed and shown on the CMB
+    bool ENABLE_MANUAL_GEARBOX_DISPLAY = false;
+    static constexpr uint8_t MANUAL_GEAR_COUNT = 6;
+    // km/h per 1000 rpm x10 for gears 1-6, 0 = gear not used
+    uint16_t MANUAL_GEAR_RATIOS[MANUAL_GEAR_COUNT] = { 0 };
 
     uint8_t STA_WIFI_SSID[32] = "";
     uint8_t STA_WIFI_PASSWORD[64] = "";
@@ -293,6 +300,7 @@ struct CarState
     // 4: RTx
     // 5: NAC
     uint8_t RADIO_TYPE = 1;
+    static constexpr uint8_t RADIO_TYPE_NAC = 5;
     uint8_t SPEED_SIGN_SPEED_TOLERANCE_PERCENT = 0;
     uint64_t REVERSE_CAMERA_ON_TIMEOUT_MS = 3000;
 

@@ -73,6 +73,7 @@ namespace
         CARSTATE_READ_ONLY_FIELD("GearBoxSelection", GearBoxSelection),
         CARSTATE_READ_ONLY_FIELD("GearPositionCmb", GearPositionCmb),
         CARSTATE_READ_ONLY_FIELD("GearPositionInDriving", GearPositionInDriving),
+        CARSTATE_READ_ONLY_FIELD("ManualGearRatio", ManualGearRatio),
     };
 
     #undef CARSTATE_FIELD

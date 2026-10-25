@@ -44,5 +44,6 @@
     "GearBoxMode": 0,
     "GearBoxSelection": 0,
     "GearPositionCmb": 11,
-    "GearPositionInDriving": 0
+    "GearPositionInDriving": 0,
+    "ManualGearRatio": 0
 }

@@ -37,6 +37,7 @@ export function visible(config, path) {
         EMULATE_DISPLAY_ON_SOURCE: source2001,
         EMULATE_DISPLAY_ON_DESTINATION: false,
         GENERATE_POPUP_FOR_DOOR_STATUS: dest2010,
+        MANUAL_GEAR_RATIOS: config.ENABLE_MANUAL_GEARBOX_DISPLAY === true,
         ENABLE_PARKING_AID_SOUND_FROM_SPEAKER: source2001 && config.PARKING_AID_TYPE === 1
     };
     return Object.prototype.hasOwnProperty.call(rules, path) ? rules[path] : true;
@@ -94,6 +95,8 @@ export function label(path) {
     return typeof entry === 'string' ? {label: entry, tip: ''} : {label: entry[0], tip: entry[1]};
 }
 export function range(path) { return schema.ranges[path] || [0, null]; }
+// Row label of one array element: 'Threshold 1', 'Gear 1'...
+export function itemLabel(path, index) { return (schema.itemLabels[path] || 'Threshold') + ' ' + (index + 1); }
 export function vinText(bytes) {
     return bytes.map(byte => typeof byte === 'number' && byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : '').join('');
 }
@@ -129,12 +132,19 @@ export function validate(config) {
             add(path, name + ' must be ' + (limits[1] === null ? limits[0] + ' or more.' : 'from ' + limits[0] + ' to ' + limits[1] + '.'));
         } else if (Array.isArray(value) && value.some(item => typeof item !== 'number' || !isFinite(item) || item < 0)) {
             add(path, name + ' must contain numbers of 0 or more.');
+        } else if (Array.isArray(value) && limits[1] !== null && value.some(item => item > limits[1])) {
+            add(path, name + ' must contain numbers up to ' + limits[1] + '.');
         }
         const choices = options(config, path);
         if (choices && !choices.some(choice => choice.value === value)) { add(path, name + ' has an unsupported option.'); }
     });
     if (typeof config.FUEL_TANK_CAPACITY_IN_LITERS === 'number' && !(config.FUEL_TANK_CAPACITY_IN_LITERS > 0)) {
         add('FUEL_TANK_CAPACITY_IN_LITERS', 'Fuel tank capacity must be greater than zero.');
+    }
+    // Each higher gear covers more distance per engine turn; a lower value means a gear was taught in the wrong slot.
+    const taught = Array.isArray(config.MANUAL_GEAR_RATIOS) ? config.MANUAL_GEAR_RATIOS.filter(item => item > 0) : [];
+    if (taught.some((item, index) => index > 0 && item <= taught[index - 1])) {
+        add('MANUAL_GEAR_RATIOS', 'Gear ratios must increase from 1st gear upwards.');
     }
     return errors;
 }

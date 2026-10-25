@@ -8,10 +8,12 @@
 
 #include "../../../IMessageHandler.hpp"
 #include "../../../ImmediateSignal.hpp"
+#include "../../../../Helpers/ManualGearEstimator.hpp"
 
 class MessageHandler_824 : public IMessageHandler<MessageHandler_824>
 {
     ImmediateSignalCallback _immediateSignalCallback = nullptr;
+    ManualGearEstimator _manualGearEstimator;
 
     public:
         static constexpr uint32_t MessageId = 0x824;
@@ -56,6 +58,8 @@ class MessageHandler_824 : public IMessageHandler<MessageHandler_824>
             carState->DistanceForCMB.data.rightByte = message.data[5];
 
             carState->ConsumptionForCMB = message.data[6];
+
+            _manualGearEstimator.Update(carState);
 
             if (_immediateSignalCallback != nullptr)
             {

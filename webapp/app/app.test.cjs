@@ -907,6 +907,16 @@ test('Dashboard decodes exact 64-bit decimal strings and distinguishes missing r
     assert.equal(overview.find(item => item.key === 'Odometer').value, '12345.6');
     assert.equal(overview.find(item => item.key === 'maintenance').value, 'Unavailable');
     assert.equal(m.dashboard({}).sections[2].cards[0].value, 'Unavailable');
+    const gear = data => m.dashboard(Object.assign({Ignition: 1, GearBoxSelection: 1}, data)).sections[0].cards
+        .find(item => item.key === 'gearbox').value;
+    assert.equal(gear({GearPositionCmb: 7}), 'Manual 3');
+    assert.equal(gear({GearPositionCmb: 1}), 'Manual R');
+    assert.equal(gear({GearPositionCmb: 11}), 'Manual');
+    assert.equal(gear({GearPositionCmb: 15}), 'Manual');
+    // The gear calculated for a manual gearbox is reported as an automatic gearbox.
+    assert.equal(gear({GearBoxSelection: 0, GearPositionCmb: 7}), '3');
+    assert.equal(gear({GearBoxSelection: 0, GearPositionCmb: 11}), 'No gear');
+    assert.equal(gear({GearBoxSelection: 0, GearPositionCmb: 15}), 'Unavailable');
 });
 // Setup helpers. Width comes from the window in jsdom (elements have no layout).
 function setup(b, width) {
@@ -1151,6 +1161,37 @@ test('Setup clock, VIN and restart actions confirm first and use the bridge comm
         // A phone or computer browser can update the firmware.
         assert.equal(s.buttonIn(s.row('@update'), 'Update').disabled, false);
         assert.match(s.row('@update').textContent, /Upload the firmware \.bin/);
+    } finally { b.close(); }
+});
+
+test('Setup learns manual gear ratios from one car state read per tap', async () => {
+    const b = browser();
+    const s = setup(b);
+    try {
+        await s.start();
+        await s.open('Manual gearbox');
+        assert.equal(s.row('MANUAL_GEAR_RATIOS.0'), null);
+        await s.press(s.row('ENABLE_MANUAL_GEARBOX_DISPLAY'));
+        assert.equal(s.row('MANUAL_GEAR_RATIOS.1').querySelector('.st-lbl').textContent, 'Gear 2');
+        const reads = () => b.state.firmware.requests.filter(r => r.method === 'GET' && r.path === 'carstate.json').length;
+        const before = reads();
+        await s.press(s.buttonIn(s.row('MANUAL_GEAR_RATIOS.1'), 'Learn'));
+        await s.idle();
+        assert.equal(reads(), before + 1);
+        assert.match(s.status(), /Gear 2 learned: 14\.0 km\/h per 1000 rpm/);
+        assert.equal(s.row('MANUAL_GEAR_RATIOS.1').querySelector('input').value, '140');
+        assert.ok(s.row('MANUAL_GEAR_RATIOS.1').classList.contains('st-changed'));
+        // Without a steady reading nothing changes and the page explains how to retry.
+        b.state.firmware.carstate.ManualGearRatio = 0;
+        await s.press(s.buttonIn(s.row('MANUAL_GEAR_RATIOS.2'), 'Learn'));
+        await s.idle();
+        assert.match(s.status(), /No steady reading\. Drive in gear 3/);
+        assert.equal(s.row('MANUAL_GEAR_RATIOS.2').querySelector('input').value, '0');
+        await s.press(s.buttonIn(s.q('.st-acts'), 'Save'));
+        await s.idle();
+        const saved = b.state.firmware.requests.filter(r => r.method === 'POST' && r.path === 'config').pop().data;
+        assert.equal(saved.ENABLE_MANUAL_GEARBOX_DISPLAY, true);
+        assert.deepEqual(saved.MANUAL_GEAR_RATIOS, [0, 140, 0, 0, 0, 0]);
     } finally { b.close(); }
 });
 
@@ -1676,11 +1717,23 @@ test('Setup model keeps firmware-owned values, hidden settings and option indexe
     const base = m.initialConfig();
     const keys = config => m.sections(config).map(section => section.key);
     // Clock and Device always exist (device actions); protocol rules hide the rest.
-    assert.deepEqual(plain(keys(base)), ['protocol', 'vehicle', 'behavior', 'clock', 'wifi', 'device']);
+    assert.deepEqual(plain(keys(base)), ['protocol', 'vehicle', 'behavior', 'manual-gearbox', 'clock', 'wifi', 'device']);
+    // Gear ratios show once the manual gear display is on and must increase from 1st gear upwards.
+    const gearFields = config => plain(m.sections(config).filter(section => section.key === 'manual-gearbox')[0].fields);
+    assert.deepEqual(gearFields(base), ['ENABLE_MANUAL_GEARBOX_DISPLAY']);
+    const manual = m.setValue(m.setValue(base, 'ENABLE_MANUAL_GEARBOX_DISPLAY', true), 'MANUAL_GEAR_RATIOS', [79, 140, 205, 0, 0, 0]);
+    assert.deepEqual(gearFields(manual), ['ENABLE_MANUAL_GEARBOX_DISPLAY', 'MANUAL_GEAR_RATIOS']);
+    assert.deepEqual(plain(m.validate(manual)), []);
+    assert.equal(m.itemLabel('MANUAL_GEAR_RATIOS', 1), 'Gear 2');
+    assert.equal(m.itemLabel('AAS_REAR_DISTANCES', 0), 'Threshold 1');
+    assert.deepEqual(plain(m.validate(m.setValue(manual, 'MANUAL_GEAR_RATIOS.2', 120)).map(issue => issue.message)),
+        ['Gear ratios must increase from 1st gear upwards.']);
+    assert.deepEqual(plain(m.validate(m.setValue(manual, 'MANUAL_GEAR_RATIOS.5', 1000)).map(issue => issue.path)),
+        ['MANUAL_GEAR_RATIOS']);
     assert.deepEqual(plain(m.sections(base).filter(section => section.key === 'clock')[0].fields),
         ['@rtc', '@syncTime', '@manualTime']);
     const nac = m.setValue(m.setValue(base, 'DESTINATION_PROTOCOL', 3), 'PARKING_AID_TYPE', 1);
-    assert.deepEqual(plain(keys(nac)), ['protocol', 'vehicle', 'behavior', 'parking-distances', 'aee2010-display', 'clock', 'wifi', 'device']);
+    assert.deepEqual(plain(keys(nac)), ['protocol', 'vehicle', 'behavior', 'manual-gearbox', 'parking-distances', 'aee2010-display', 'clock', 'wifi', 'device']);
     assert.ok(m.sections(nac).filter(section => section.key === 'clock')[0].fields.indexOf('HAS_RTC') !== -1);
     const unknown = Object.assign(m.initialConfig(), {FUTURE_FLAG: true});
     assert.deepEqual(plain(keys(unknown).slice(-2)), ['additional', 'device']);

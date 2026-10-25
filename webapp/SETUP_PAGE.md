@@ -20,6 +20,7 @@ Each setting is a row: label and help text on the left, control on the right. On
 | Longer option lists (radio type, language, ambience) | Button that opens a full-view picker with every option as a tap target |
 | Numbers | − / + stepper with a small text field, so the NAC keyboard is rarely needed |
 | Parking distance arrays | One stepper row per threshold |
+| Manual gear ratios | One stepper row per gear with a **Learn** button |
 | VIN, Wi-Fi | Text fields (VIN upper-cased, password masked) |
 
 Changed rows get a blue edge. Invalid values show their message in red in place of the help text.
@@ -31,6 +32,7 @@ Changed rows get a blue edge. Invalid values show their message in red in place 
 | Protocol | Source/destination protocol, radio type, parking aid type | |
 | Vehicle | VIN, fuel tank capacity, fuel refill tracking | Read VIN from radio |
 | Bridge behavior | Comfort-bus options (shown per protocol rules) | |
+| Manual gearbox | Show the calculated gear, speed per 1000 rpm (0.1 km/h) for gears 1–6 (ratios shown while the display is on) | Learn per gear |
 | Parking distances | Rear corner and rear thresholds (PSA VAN + AEE2001 only) | |
 | AEE2010 display | Units, language, ambience, speed sign options (AEE2010 destination only) | |
 | Clock | RTC available, send time (AEE2010 destination or AEE2004 source) | Live bridge clock, sync from this device, set manually |
@@ -47,6 +49,7 @@ Visibility follows `updateConditionalSections()` in the firmware page. Hidden se
 - **Review changes** lists the problems (tap one to jump to its section) and every change as `old → new`, with Save and Discard (Discard asks first).
 - Leaving Setup with unsaved changes asks: Save and leave / Discard and leave / Keep editing.
 - **Read VIN** saves pending changes first, then asks the radio and reloads the settings, in the same order as the firmware page. **Restart** and **Read VIN** ask for confirmation.
+- **Learn** (Manual gearbox) reads `GET carstate.json` once and copies its `ManualGearRatio` into that gear. The bridge reports it only after the speed per 1000 rpm has been steady for 0.8 s (0 otherwise), so the page asks to drive steadily in that gear and tap again. The learned value stays a draft until saved; non-zero ratios must increase from 1st gear upwards.
 - **Backup & restore** shows the settings as JSON (number arrays on one line) for copy and paste. Applying a backup validates types, keeps the firmware's supported-protocol lists and preserves unknown settings. The result stays a draft until saved.
 
 ## Bridge commands
@@ -61,6 +64,7 @@ The page talks to a *bridge* object: `request(method, path, data, done) → canc
 | Set clock | `POST time` | `year, month, day, hour, minute, second` | – |
 | Restart | `GET reboot` | – | – |
 | Read VIN from radio | `GET getVin` | `{radioType}` (query parameter in HTTP) | – |
+| Learn a gear | `GET carstate.json` | – | car state; `ManualGearRatio` is the steady km/h per 1000 rpm ×10, 0 when not steady |
 | Firmware update | `POST /api/update` over HTTP (XHR), not WebSocket | raw `.bin` body | text; the bridge restarts after 200 |
 | Start NAC app job | `POST nacUrl` | `{action: 'read'\|'set'\|'restore'\|'restart'\|'wizardClear', ip?, mode?, wizard?}` (`mode` for `set`: `'direct'` default or `'loader'`; `wizard: true` on a step-1 `set` records the loader wizard; `wizardClear` forgets it, no job) | – (starts the job and answers at once) |
 | NAC app job status | `GET nacUrl` | – | `{state, action, step, steps, error?, result?, apIp, staIp?, wizard?}` (`result.kind` may be `'loader'`; `wizard: {ip}` when a loader setup is in progress) |
