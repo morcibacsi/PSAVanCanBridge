@@ -12,6 +12,7 @@ firmware
 __pycache__/
 *.pyc
 compile_commands.json
+webpage/**/*
 # PlatformIO-generated, fully resolved ESP-IDF configurations. Maintained
 # layered defaults use sdkconfig.defaults, sdkconfig.<chip>, and *.defaults.
 sdkconfig.esp32_v13_can
@@ -24,3 +25,5 @@ sdkconfig.*.old
 PSAVanCa.*/
 *.user
 *.zip
+# ESP-IDF component manager lock, kept per environment in the build folder
+/dependencies.lock
