@@ -83,7 +83,8 @@ function gearbox(data) {
     // (also the gear calculated for a manual gearbox)
     const manual = (mode === 4 || mode === 5) && /^\d$/.test(position) ? 'M' : '';
     return manual + position +
-        (gear >= 1 && gear <= 6 ? ' ' + gear : '') + (mode === 2 || mode === 5 ? ' Sport' : mode === 6 ? ' Snow' : '');
+        // Programmes as on PSA clusters: S for sport, a snowflake (U+2744) for snow
+        (gear >= 1 && gear <= 6 ? String(gear) : '') + (mode === 2 || mode === 5 ? ' S' : mode === 6 ? ' ❄' : '');
 }
 
 export function parking(raw) {
