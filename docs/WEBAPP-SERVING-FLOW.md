@@ -58,7 +58,7 @@ sequenceDiagram
         N->>N: Run calibrated data URL, wait for tap
     else NAC With-loader startup URL
         N->>N: Run calibrated data URL, evaluate System.Settings key L
-        Note over N: Stored startup loader shows dots and retries connection<br/>until it receives the ESP bootloader
+        Note over N: Stored startup loader shows dots and retries connection<br/>(10 s per attempt) until the ESP bootloader runs
     end
 
     N->>E: Startup WebSocket at ws://bridge/

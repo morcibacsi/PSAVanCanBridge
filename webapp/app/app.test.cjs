@@ -1358,6 +1358,75 @@ test('NAC loader marker and settings store install, verify and remove the stored
     });
 });
 
+test('NAC loader retries failed, closed, silent and throwing attempts until the bootloader runs', () => {
+    const {LOADER_TEXT} = loadSource('src/setup/loader.js');
+    // Manual timers and fake sockets, so a 10 s silence is a step rather than a wait.
+    let now = 0;
+    let timers = [];
+    const sockets = [];
+    const style = {};
+    const context = {
+        H: '0xc0a86401',
+        document: {documentElement: {style}, body: {style: {}, innerHTML: ''}},
+        setTimeout(fn, ms) { const t = {fn, at: now + ms}; timers.push(t); return t; },
+        clearTimeout(t) { timers = timers.filter(item => item !== t); },
+        WebSocket: function (url) {
+            this.url = url;
+            this.closed = false;
+            this.close = () => { this.closed = true; };
+            sockets.push(this);
+        },
+        ran: []
+    };
+    const advance = ms => {
+        const end = now + ms;
+        for (;;) {
+            const due = timers.filter(t => t.at <= end).sort((a, b) => a.at - b.at)[0];
+            if (!due) { break; }
+            timers = timers.filter(t => t !== due);
+            now = due.at;
+            due.fn();
+        }
+        now = end;
+    };
+    require('node:vm').runInNewContext(LOADER_TEXT, context);
+    assert.equal(sockets.length, 1);
+    assert.equal(sockets[0].url, 'ws://0xc0a86401');
+    assert.match(context.document.body.innerHTML, /<div id=s><i><\/i><i><\/i><i><\/i><\/div>/);
+
+    // A failed connection retries after 2 s; the error and the following close count once.
+    sockets[0].onerror();
+    assert.equal(sockets[0].onclose, null);
+    advance(2000);
+    assert.equal(sockets.length, 2);
+
+    // A half-open socket never fires anything: it is dropped after 10 s and replaced 2 s later.
+    sockets[1].onopen && sockets[1].onopen();
+    advance(9999);
+    assert.equal(sockets[1].closed, false);
+    advance(1);
+    assert.equal(sockets[1].closed, true);
+    assert.equal(sockets[1].onmessage, null);
+    advance(1999);
+    assert.equal(sockets.length, 2);
+    advance(1);
+    assert.equal(sockets.length, 3);
+
+    // A first message that throws is retried instead of leaving the dots up.
+    sockets[2].onmessage({data: 'throw new Error("broken bootloader");'});
+    assert.equal(sockets[2].closed, true);
+    advance(2000);
+    assert.equal(sockets.length, 4);
+
+    // The bootloader runs with the socket as `this`, after which nothing retries.
+    sockets[3].onmessage({data: 'ran.push(this.url);'});
+    assert.deepEqual(Array.from(context.ran), ['ws://0xc0a86401']);
+    sockets[3].onclose();
+    advance(60000);
+    assert.equal(sockets.length, 4);
+    assert.equal(timers.length, 0);
+});
+
 test('NAC start-up page loads the bootloader on a tap, tries again on later taps and then leaves taps to the app', async () => {
     const m = loadSource('src/setup/nacUrl.js');
     const page = m.startUrl('192.168.100.1').slice('data:text/html,'.length);
@@ -1568,8 +1637,8 @@ test('Setup NAC app With loader guides install, activate and remove on the NAC',
         await s.press(s.buttonIn(step(2), 'Install loader'));
         assert.equal(s.title(), 'Install the loader');
         await n.confirm('Install');
-        await until(() => /Installed \(v2\)/.test(b.text('nac-step-2-state')), 'installed loader');
-        assert.match(kv.L, /^\/\* NACL v2 \*\//);
+        await until(() => /Installed \(v3\)/.test(b.text('nac-step-2-state')), 'installed loader');
+        assert.match(kv.L, /^\/\* NACL v3 \*\//);
         // Activate -> writes the loader bootstrap with mode loader; the current URL becomes the loader.
         await s.press(s.buttonIn(step(3), 'Activate'));
         assert.equal(s.title(), 'Activate the loader');
@@ -1641,7 +1710,7 @@ test('On the NAC the app resumes the loader wizard from the bridge hint and comp
         await until(() => q('.st-title') && q('.st-title').textContent === 'NAC app', 'NAC app section opens');
         // It installs the loader into System.Settings without a tap.
         await until(() => Object.prototype.hasOwnProperty.call(kv, 'L'), 'loader installed');
-        assert.match(kv.L, /^\/\* NACL v2 \*\//);
+        assert.match(kv.L, /^\/\* NACL v3 \*\//);
         // Then it activates it (set with mode loader) for the step-1 address.
         await until(() => posts().some(r => r.data && r.data.mode === 'loader'), 'loader activated');
         assert.deepEqual(posts().find(r => r.data && r.data.mode === 'loader').data,
