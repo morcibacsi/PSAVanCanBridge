@@ -793,35 +793,39 @@ test('Bridge dashboard reads the bridge, navigates every section, goes live and 
         assert.doesNotMatch(b.text('dashboard-status'), /SAMPLE/);
         assert.deepEqual(commands(), ['GET carstate.json', 'GET fuel_tracker.json']);
         assert.equal(q('.app-header'), null);
-        assert.equal(b.w.document.querySelectorAll('.st-item').length, 7);
-        assert.match(item('Overview').textContent, /0 km\/h · P · Fuel 64 %/);
-        assert.match(item('Doors & parking').textContent, /1 open/);
+        assert.equal(b.w.document.querySelectorAll('.st-item').length, 5);
+        assert.match(item('Drive').textContent, /0 km\/h · P · Fuel 64 %/);
+        assert.match(item('Car').textContent, /1 open · 2 lamps on/);
         assert.equal(item('Alerts').querySelector('.st-dot').textContent, '1');
-        await press(item('Overview'));
-        assert.equal(q('.st-title').textContent, 'Overview');
+        await press(item('Drive'));
+        assert.equal(q('.st-title').textContent, 'Drive');
         assert.match(b.text('dashboard-Speed'), /0.*km\/h/);
+        assert.match(b.text('dashboard-gearbox'), /^P$/);
         assert.match(b.text('dashboard-Rpm'), /800/);
-        assert.match(b.text('dashboard-ignition'), /On/);
-        await press(q('.st-back'));
-        await press(item('Engine'));
+        assert.match(b.text('dashboard-InstantConsumption'), /Unavailable/);
+        assert.match(b.text('dashboard-ConsumptionForCMB'), /Unavailable/);
+        assert.match(b.text('dashboard-cruise-function'), /Off/);
         assert.match(b.text('dashboard-maintenance'), /6000/);
         assert.match(b.text('dashboard-CoolantTemperature'), /88/);
-        await press(q('.st-back')); await press(item('Trips & cruise'));
+        assert.equal(q('.db-hd'), null);
+        await press(q('.st-back')); await press(item('Trips'));
         assert.match(b.text('dashboard-Trip1Consumption'), /6.5/);
-        assert.match(b.text('dashboard-cruise-function'), /Off/);
-        await press(q('.st-back')); await press(item('Doors & parking'));
+        assert.match(b.text('dashboard-TotalRange'), /800/);
+        await press(q('.st-back')); await press(item('Car'));
         assert.match(b.text('dashboard-front_left_door_open'), /Open/);
         assert.match(b.text('dashboard-parking-fl'), /Inactive/);
         assert.equal(b.w.document.querySelectorAll('.db-open').length, 1);
-        await press(q('.st-back')); await press(item('Lights'));
         assert.match(b.text('dashboard-light-low_beam_on'), /On/);
-        assert.match(b.text('dashboard-light-handbrake_signal'), /Off/);
+        assert.equal(b.w.document.querySelectorAll('.db-lamp').length, 9); // No warning lamp is on.
+        assert.equal(b.w.document.querySelectorAll('.db-lamp.db-on').length, 2);
+        assert.equal(q('[data-testid="dashboard-light-handbrake_signal"]'), null);
+        assert.equal(b.w.document.querySelectorAll('.db-hl.on').length, 2);
         await press(q('.st-back')); await press(item('Alerts'));
         assert.match(b.text('dashboard-washer_low'), /Warning/);
         // Live reads the car state again every 2 s, and stops when switched off.
         await press(q('.st-back'));
         b.state.firmware.carstate = Object.assign({}, b.state.firmware.carstate, {Speed: 5000});
-        await until(() => /50/.test(item('Overview').textContent), 'live read');
+        await until(() => /50/.test(item('Drive').textContent), 'live read');
         await b.click('Live on');
         assert.doesNotMatch(b.text('dashboard-status'), /Live every/);
         const reads = commands().filter(c => c === 'GET carstate.json').length;
@@ -857,20 +861,21 @@ test('Bridge dashboard reads the bridge, navigates every section, goes live and 
         await b.click('Refresh');
         await until(() => /Read at/.test(b.text('dashboard-status')), 'recovered read');
         // Wide: sidebar plus detail, keeping the selected section.
-        await press(q('.st-back')); await press(item('Overview'));
+        await press(q('.st-back')); await press(item('Drive'));
         await resize(1280);
         assert.ok(q('.st-wide .st-side .st-nav'));
-        assert.equal(q('.st-title').textContent, 'Overview');
+        assert.equal(q('.st-title').textContent, 'Drive');
+        assert.ok(q('.db-hd .db-hero'));
         assert.match(b.text('dashboard-Speed'), /0/);
-        await press(item('Lights'));
-        assert.equal(q('.st-item.on').textContent.indexOf('Lights'), 0);
+        await press(item('Car'));
+        assert.equal(q('.st-item.on').textContent.indexOf('Car'), 0);
         // Every read used its own closed ?api=1 socket; nothing was uploaded.
         assert.ok(b.sockets.slice(sockets).every(socket => /\?api=1$/.test(socket.url) && socket.readyState === 3));
         assert.equal(b.reports.length, 0);
         // Back from the wide view returns Home; reopening resets the page.
         await press(q('.st-back'));
         await b.click('Dashboard');
-        assert.equal(q('.st-title').textContent, 'Overview');
+        assert.equal(q('.st-title').textContent, 'Drive');
         await until(() => /Read at/.test(b.text('dashboard-status')), 'reopened read');
         assert.match(b.text('dashboard-status'), /Live every 2 s/); // Reopening turns Live on again.
         assert.match(b.text('dashboard-Speed'), /0/);
@@ -901,6 +906,7 @@ test('Dashboard decodes exact 64-bit decimal strings and distinguishes missing r
     const state = m.dashboard({Ignition: 1, ExternalTemperature: 144, CoolantTemperature: 160, EngineOilTemperature: 255,
         Odometer: 123456, MaintenanceSignKm: 1, MaintenanceKilometers: 65535});
     const overview = state.sections[0].cards;
+    assert.equal(state.sections.map(section => section.key).join(), 'drive,trips,car,alerts,fuel');
     assert.equal(overview.find(item => item.key === 'ExternalTemperature').value, '32');
     assert.equal(overview.find(item => item.key === 'CoolantTemperature').state, 'critical');
     assert.equal(overview.find(item => item.key === 'EngineOilTemperature').value, 'Unavailable');

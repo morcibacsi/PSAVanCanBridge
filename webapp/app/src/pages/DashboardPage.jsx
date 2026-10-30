@@ -2,17 +2,17 @@ import {useEffect, useRef, useState} from 'react';
 import {dashboard} from '../dashboard/model';
 import metadata from '../dashboard/metadata.json';
 import {time} from '../format';
+import {SYMBOLS, GENERIC} from '../dashboard/lamps';
 import {useWide, Frame, Nav, Dot, Row, Chip, Button, Buttons} from '../components/ui';
 
 export const LIVE_INTERVAL = 2000;
 
 const NA = 'Unavailable';
+// Drive and Car fill one NAC SD screen, so they have no description line.
 const VIEWS = [
-    {key: 'overview', title: 'Overview', description: 'Driving state at a glance.'},
-    {key: 'engine', title: 'Engine', description: 'Temperatures, oil level and service interval.'},
-    {key: 'trips', title: 'Trips & cruise', description: 'Trip computers, range, consumption and cruise control.'},
-    {key: 'body', title: 'Doors & parking', description: 'Openings and parking sensor proximity.'},
-    {key: 'lights', title: 'Lights', description: 'Exterior lamps and instrument warning lamps.'},
+    {key: 'drive', title: 'Drive'},
+    {key: 'trips', title: 'Trips', description: 'Trip computers and range.'},
+    {key: 'car', title: 'Car'},
     {key: 'alerts', title: 'Alerts', description: 'Messages recorded in the three alert history fields.'},
     {key: 'fuel', title: 'Fuel tracker', description: 'Latest checkpoint and refill stored by the bridge.'}
 ];
@@ -21,6 +21,8 @@ const PARKING = [['fl', 'Front left'], ['fc', 'Front centre'], ['fr', 'Front rig
 const OPENINGS = [['front_left_door_open', 'db-fl'], ['front_right_door_open', 'db-fr'], ['rear_left_door_open', 'db-rl'],
     ['rear_right_door_open', 'db-rr'], ['hood_open', 'db-hood'], ['trunk_open', 'db-trunk'],
     ['rear_window_open', 'db-glass'], ['fuel_flap_open', 'db-flap']];
+// Width of each corner parking bar, nearest the car first: the zones widen outwards like an arc.
+const CORNER = [62, 78, 94];
 
 const ok = item => !!item && item.value !== NA;
 const fraction = (value, max) => Math.max(0, Math.min(1, Number(value) / max));
@@ -99,12 +101,14 @@ export default function DashboardPage({bridge, onExit}) {
 
     const model = dashboard(car || {}, fuel);
     const all = {};
-    model.status.concat.apply(model.status, model.sections.map(group => group.cards)).forEach(item => { all[item.key] = item; });
+    model.sections.forEach(group => group.cards.forEach(item => { all[item.key] = item; }));
     const cardsOf = key => model.sections.filter(group => group.key === key)[0].cards;
     const parking = PARKING.map((zone, index) => all['parking-' + zone[0]] || all['parking-' + index]);
-    const lamps = cardsOf('lights');
+    const lamps = cardsOf('car').filter(item => item.key.indexOf('light-') === 0);
+    const signals = Object.keys(metadata.SIGNAL_DISPLAY).length;
+    const lit = item => /^On/.test(item.value);
     const alertList = cardsOf('alerts');
-    const active = VIEWS.filter(view => view.key === (section || (wide ? 'overview' : '')))[0];
+    const active = VIEWS.filter(view => view.key === (section || (wide ? 'drive' : '')))[0];
 
     function back() {
         if (active && !wide) { setSection(null); } else { onExit(); }
@@ -118,67 +122,72 @@ export default function DashboardPage({bridge, onExit}) {
         return <span className="db-meter"><span className={'db-fill db-f' + (state || 'plain')}
             style={{width: Math.round(part * 100) + '%'}} /></span>;
     }
-    // Big-number tile. The model's unit can carry a temperature band ("°C · Normal").
-    function tile(item, opts) {
-        opts = opts || {};
-        const parts = item.unit.split(' · ');
-        const sub = opts.sub !== undefined ? opts.sub : parts[1];
-        return <div key={item.key} className={'db-tile db-s' + (item.state || 'plain') + (opts.big ? ' db-big' : '')}>
-            <span className="db-tlbl">{opts.label || item.label}</span>
-            {value(item, parts[0])}
-            {opts.meter !== undefined ? meter(ok(item) ? opts.meter : 0, item.state) : null}
-            {sub ? <span className="db-tsub">{sub}</span> : null}
-        </div>;
-    }
     function row(item, label, sub) {
         return <Row key={item.key} mods={'db-s' + (item.state || 'plain')} label={label || item.label} tip={sub}>
             {value(item, item.unit)}</Row>;
     }
-    function chip(item, label) {
-        return <span key={item.key} className={'db-chip db-s' + (item.state || 'plain') +
-            (item.value === 'On' || item.value === 'Open' || /^On /.test(item.value) ? ' db-on' : '')}>
-            <span className="db-dot" /><span className="db-clbl">{label || item.label}</span>{value(item)}</span>;
-    }
     function heading(text, note) {
         return <h2 className="db-h">{text}{note ? <span className="db-hnote">{note}</span> : null}</h2>;
     }
+    // Text twin of a drawing: openings and parking zones for tests and assistive technology.
+    function hidden(items, labels) {
+        return <ul className="db-sr">{items.map((item, index) => <li key={item.key}>
+            {(labels ? labels[index] : item.label) + ': '}{value(item)}</li>)}</ul>;
+    }
 
-    function overview() {
-        const fuelLevel = all.FuelLevel;
-        const range = all.RemainingRange;
-        return <div>
-            <div className="db-pills">{model.status.map(item => <span key={item.key}
-                className={'db-pill' + (item.value === 'On' || item.value === 'Reverse' ? ' db-on' : '')}>
-                {item.label} <b data-testid={'dashboard-' + item.key}>{item.value}</b></span>)}</div>
-            <div className="db-tiles">
-                {tile(all.Speed, {big: true})}
-                {tile(all.Rpm, {big: true, meter: fraction(all.Rpm.value, 7000)})}
-                {tile(all.gearbox, {big: true})}
-                {tile(fuelLevel, {meter: fraction(fuelLevel.value, 100),
-                    sub: ok(range) ? range.value + ' km range' : ''})}
-                {tile(all.ExternalTemperature)}
-                {tile(all.Odometer)}
-            </div>
+    // Drive: speed with gear, engine speed and consumption, the cruise strip, then two columns of rows.
+    function gauge(item, max) {
+        const parts = item.unit.split(' · ');
+        return <div key={item.key} className={'db-r db-s' + (item.state || 'plain')}>
+            <span className="db-rl">{item.label}</span>
+            <span className="db-rm">{meter(ok(item) ? fraction(item.value, max) : 0, item.state)}</span>
+            <span className="db-rv">{value(item, parts[0])}{ok(item) && parts[1] ? <span className="db-band">{parts[1]}</span> : null}</span>
         </div>;
     }
-    function engine() {
+    function plain(item) {
+        return <div key={item.key} className="db-r"><span className="db-rl">{item.label}</span>
+            <span className="db-rv">{value(item, item.unit)}</span></div>;
+    }
+    function drive() {
         const maintenance = all.maintenance;
         const overdue = ok(maintenance) && maintenance.value.charAt(0) === '-';
-        return <div className="db-tiles">
-            {tile(all.CoolantTemperature, {big: true, meter: fraction(all.CoolantTemperature.value, 130)})}
-            {tile(all.EngineOilTemperature, {big: true, meter: fraction(all.EngineOilTemperature.value, 150)})}
-            {tile(all.EngineOilLevel, {meter: fraction(all.EngineOilLevel.value, 100)})}
-            {tile(overdue ? {key: maintenance.key, label: maintenance.label, value: maintenance.value,
-                unit: maintenance.unit, state: 'warning'} : maintenance,
-            {label: 'Service due in', sub: ok(maintenance) ? overdue ? 'Overdue' : 'Until next service' : ''})}
-            {ok(all.CoolantTemperature) ? null : <p className="db-note">Engine temperatures need the ignition on.</p>}
+        const cruising = all['cruise-status'].value === 'Active';
+        // The gear box shows the short gear; a manual gearbox moves "Manual" to the box label.
+        const gear = ok(all.gearbox) ? all.gearbox.value : '';
+        const manual = /^(Automated )?[Mm]anual ?/.exec(gear);
+        const shown = (manual ? gear.slice(manual[0].length) : gear) || '—';
+        return <div className="db-drive">
+            <div className="db-hero">
+                <div className="db-hc db-hspeed">
+                    <span className={'db-gear' + (gear ? '' : ' db-na') + (shown.length > 2 ? ' db-gsm' : '')}>
+                        <span aria-hidden="true">{shown}</span><span className="db-glbl">{manual ? manual[0] : 'Gear'}</span>
+                        <span className="db-sr">{value(all.gearbox)}</span></span>
+                    <span className="db-tlbl">Speed</span>{value(all.Speed, 'km/h')}
+                </div>
+                <div className="db-hc"><span className="db-tlbl">Engine speed</span>{value(all.Rpm, 'rpm')}
+                    {meter(ok(all.Rpm) ? fraction(all.Rpm.value, 7000) : 0)}</div>
+                <div className="db-hc"><span className="db-tlbl">Instant consumption</span>{value(all.InstantConsumption, 'l/100 km')}
+                    <span className="db-tsub">Fuel used {value(all.ConsumptionForCMB, 'mm³')}</span></div>
+            </div>
+            <div className={'db-cruise' + (cruising ? ' db-snormal' : '')}>
+                {[all['cruise-status'], all['cruise-function'], all.CruiseControlSpeed].map(item => <span key={item.key}
+                    className="db-cs"><span className="db-cl">{item.label}</span>{value(item, item.unit)}</span>)}
+            </div>
+            <div className="db-col">
+                {gauge(all.FuelLevel, 100)}{gauge(all.CoolantTemperature, 130)}
+                {gauge(all.EngineOilTemperature, 150)}{gauge(all.EngineOilLevel, 100)}
+            </div>
+            <div className="db-col db-col2">
+                {plain(all.RemainingRange)}{plain(all.ExternalTemperature)}{plain(all.Odometer)}
+                {plain(overdue ? {key: maintenance.key, label: 'Service overdue', value: maintenance.value,
+                    unit: maintenance.unit} : maintenance)}
+            </div>
         </div>;
     }
     function trips() {
         return <div>
-            {heading('Range & consumption')}
-            <div className="st-card">{[all.RemainingRange, all.TotalRange, all.InstantConsumption, all.ConsumptionForCMB]
-                .map(item => row(item))}</div>
+            {heading('Range')}
+            <div className="st-card">{[all.RemainingRange, all.TotalRange].map(item => row(item))}</div>
             {heading('Trip computers')}
             <div className="db-tiles">{[1, 2].map(number => <div key={number} className="db-tile db-trip">
                 <span className="db-tlbl">Trip {number}</span>
@@ -186,51 +195,63 @@ export default function DashboardPage({bridge, onExit}) {
                     .map(stat => <span key={stat[0]} className="db-stat"><span className="db-slbl">{stat[1]}</span>
                         {value(all['Trip' + number + stat[0]], stat[2])}</span>)}
             </div>)}</div>
-            {heading('Cruise control')}
-            <div className="st-card">{row(all['cruise-function'], 'Selected function')}{row(all['cruise-status'], 'Function status')}
-                {row(all.CruiseControlSpeed, 'Set speed')}</div>
         </div>;
     }
+
+    // Car: top view with openings, parking zones and lamps, then lamp tiles.
     function zone(item, index) {
         const match = ok(item) && /^(\d) \/ (\d)$/.exec(item.value);
+        const corner = index % 3 !== 1;
         const bars = [];
-        for (let bar = 0; bar < (index % 3 === 1 ? 4 : 3); bar += 1) {
-            bars.push(<span key={bar} className={'db-bar' + (match && bar < +match[1] ? ' on' : '')} />);
+        for (let bar = 0; bar < (corner ? 3 : 4); bar += 1) {
+            bars.push(<span key={bar} className={'db-bar' + (match && bar < +match[1] ? ' on' : '')}
+                style={corner ? {width: CORNER[bar] + '%'} : null} />);
         }
-        return <span key={index} className={'db-zone db-s' + (item.state || 'plain')}>{bars}</span>;
+        // Front zones are drawn above the car, so their nearest bar comes last.
+        if (index < 3) { bars.reverse(); }
+        return <span key={index} className={'db-zone db-z' + PARKING[index][0] + ' db-s' + (item.state || 'plain')}>{bars}</span>;
     }
-    function body() {
+    function symbol(key) {
+        return <span className="db-sym" aria-hidden="true">{(SYMBOLS[key] || GENERIC).map((shape, index) =>
+            <span key={index} className={'db-' + shape[0]} style={{left: shape[1], top: shape[2], width: shape[3],
+                height: shape[4], borderRadius: shape[5]}} />)}</span>;
+    }
+    function lampTile(item) {
+        return <span key={item.key} className={'db-lamp db-s' + (item.state || 'plain') + (lit(item) ? ' db-on' : '')}>
+            {symbol(item.key.slice(6))}<span className="db-llbl">{item.label}</span>
+            <span className="db-sr">{value(item)}</span></span>;
+    }
+    function carView() {
         const doors = OPENINGS.map(part => all[part[0]]);
-        const open = doors.filter(item => item.value === 'Open').length;
-        const inactive = parking.every(item => item.value === 'Inactive');
-        return <div>
-            <div className="db-split">
-                <div className="db-car" aria-hidden="true">
-                    <div className="db-zones">{parking.slice(0, 3).map(zone)}</div>
-                    <div className="db-shell">{OPENINGS.map((part, index) => <span key={part[0]}
-                        className={'db-part ' + part[1] + (doors[index].value === 'Open' ? ' db-open' : '')} />)}</div>
-                    <div className="db-zones db-rear">{parking.slice(3).map((item, index) => zone(item, index + 3))}</div>
+        const on = key => lit(all['light-' + key]);
+        const front = on('drl') || on('low_beam_on') || on('high_beam_on') || on('parking_light_indicator');
+        const left = on('left_turn_indicator') || on('hazard');
+        const right = on('right_turn_indicator') || on('hazard');
+        const warnings = lamps.slice(signals);
+        const shown = warnings.filter(lit);
+        return <div className="db-carv">
+            <div className="db-car" aria-hidden="true"><div className="db-carbox">
+                <div className="db-zones">{parking.slice(0, 3).map(zone)}</div>
+                <div className="db-shell">
+                    <span className="db-ws" />
+                    {OPENINGS.map((part, index) => <span key={part[0]}
+                        className={'db-part ' + part[1] + (doors[index].value === 'Open' ? ' db-open' : '')} />)}
+                    <span className={'db-hl db-hll' + (front ? ' on' : '')} /><span className={'db-hl db-hlr' + (front ? ' on' : '')} />
+                    <span className={'db-ti db-tfl' + (left ? ' on' : '')} /><span className={'db-ti db-tfr' + (right ? ' on' : '')} />
+                    <span className={'db-ti db-trl' + (left ? ' on' : '')} /><span className={'db-ti db-trr' + (right ? ' on' : '')} />
+                    <span className={'db-tail db-hll' + (on('parking_light_indicator') ? ' on' : '')} />
+                    <span className={'db-tail db-hlr' + (on('parking_light_indicator') ? ' on' : '')} />
                 </div>
-                <div className="db-aside">
-                    {heading('Openings', ok(doors[0]) ? open ? open + ' open' : 'All closed' : '')}
-                    <div className="db-chips db-two">{doors.map(item => chip(item))}</div>
-                </div>
+                <div className="db-zones db-rear">{parking.slice(3).map((item, index) => zone(item, index + 3))}</div>
+            </div></div>
+            <div className="db-aside">
+                {hidden(doors)}{hidden(parking, PARKING.map(zone => zone[1]))}
+                {heading('Exterior lamps')}
+                <div className="db-lamps">{lamps.slice(0, signals).map(lampTile)}</div>
+                {heading('Warning lamps')}
+                {shown.length ? <div className="db-lamps">{shown.map(lampTile)}</div> :
+                    <p className="db-note">{ok(warnings[0]) ? 'No warning lamps on.' : 'Warning lamp data unavailable.'}</p>}
             </div>
-            {heading('Parking sensors', inactive ? 'Inactive' : ok(parking[0]) ? 'More bars = closer' : '')}
-            <div className="db-chips db-three">{parking.map((item, index) => chip(item, PARKING[index][1]))}</div>
-        </div>;
-    }
-    function lights() {
-        const signals = Object.keys(metadata.SIGNAL_DISPLAY).length;
-        const on = lamps.filter(item => /^On/.test(item.value));
-        return <div>
-            <div className="db-pills"><span className="db-pill">
-                {on.length ? on.length + ' on' : ok(lamps[0]) ? 'All lamps off' : 'Lamp data unavailable'}</span>
-            {on.length ? <span className="db-pill db-on">{on.map(item => item.label).join(', ')}</span> : null}</div>
-            {heading('Exterior lamps')}
-            <div className="db-chips db-three">{lamps.slice(0, signals).map(item => chip(item))}</div>
-            {heading('Warning lamps')}
-            <div className="db-chips db-three">{lamps.slice(signals).map(item => chip(item))}</div>
         </div>;
     }
     function alerts() {
@@ -275,17 +296,15 @@ export default function DashboardPage({bridge, onExit}) {
         return /^[^\d]*—[^\d]*$/.test(text) ? 'Unavailable' : text;
     }
     function describe(key) {
-        if (key === 'overview') { return brief(all.Speed) + ' · ' + (ok(all.gearbox) ? all.gearbox.value : '—') + ' · Fuel ' + brief(all.FuelLevel); }
-        if (key === 'engine') { return 'Coolant ' + brief(all.CoolantTemperature) + ' · Oil ' + brief(all.EngineOilTemperature); }
-        if (key === 'trips') { return 'Range ' + brief(all.RemainingRange) + ' · Trip 1 ' + brief(all.Trip1Distance); }
-        if (key === 'body') {
-            const open = OPENINGS.filter(part => all[part[0]].value === 'Open').length;
-            return (ok(all[OPENINGS[0][0]]) ? open ? open + ' open' : 'All closed' : 'Doors unavailable') + ' · Parking ' +
-                (parking.every(item => item.value === 'Inactive') ? 'inactive' : ok(parking[0]) ? 'active' : 'unavailable');
+        if (key === 'drive') {
+            return brief(all.Speed) + ' · ' + (ok(all.gearbox) ? all.gearbox.value : '—') + ' · Fuel ' + brief(all.FuelLevel);
         }
-        if (key === 'lights') {
-            const on = lamps.filter(item => /^On/.test(item.value)).length;
-            return ok(lamps[0]) ? on + ' on' : 'Unavailable';
+        if (key === 'trips') { return 'Range ' + brief(all.RemainingRange) + ' · Trip 1 ' + brief(all.Trip1Distance); }
+        if (key === 'car') {
+            const open = OPENINGS.filter(part => all[part[0]].value === 'Open').length;
+            const on = lamps.slice(0, signals).filter(lit).length;
+            return (ok(all[OPENINGS[0][0]]) ? open ? open + ' open' : 'All closed' : 'Doors unavailable') + ' · ' +
+                (ok(lamps[0]) ? on + ' lamps on' : 'Lamps unavailable');
         }
         if (key === 'alerts') {
             const known = alertList.filter(item => ok(item) && item.key !== 'no-alerts').length;
@@ -294,9 +313,8 @@ export default function DashboardPage({bridge, onExit}) {
         return ok(all['refill-change']) ? 'Refill ' + all['refill-change'].value.replace(' to ', ' → ') : 'No history';
     }
     function badge(key) {
-        const items = {engine: cardsOf('overview'), body: cardsOf('body').filter(item => item.value === 'Open'),
-            lights: lamps.filter(item => item.state === 'warning' || item.state === 'critical'),
-            alerts: alertList.filter(item => item.state === 'warning' || item.state === 'critical')}[key];
+        const items = {drive: cardsOf('drive'), car: cardsOf('car').filter(item => item.value === 'Open' || lit(item)),
+            alerts: alertList}[key];
         const flagged = items ? items.filter(item => item.state === 'warning' || item.state === 'critical') : [];
         return flagged.length ? <Dot kind={'db-d' + worst(flagged)}>{flagged.length}</Dot> : null;
     }
@@ -312,7 +330,7 @@ export default function DashboardPage({bridge, onExit}) {
         </div>;
     }
 
-    const views = {overview, engine, trips, body, lights, alerts, fuel: fuelView};
+    const views = {drive, trips, car: carView, alerts, fuel: fuelView};
     const state = read ? 'Read at ' + time(read) + (live ? ' · Live every ' + LIVE_INTERVAL / 1000 + ' s' : '') : 'Reading...';
     return <Frame root={root} wide={wide} mods="db" label="Bridge dashboard"
         title={confirming ? 'Delete fuel history' : active ? active.title : 'Dashboard'}
@@ -322,7 +340,7 @@ export default function DashboardPage({bridge, onExit}) {
             {'Demo bridge · invented values · ' + state}</span> : state)}
         actions={<span><Chip onClick={() => setLive(!live)}>{live ? 'Live on' : 'Live off'}</Chip>
             <Button primary disabled={!!busy} onClick={refresh}>Refresh</Button></span>}>
-        {confirming ? confirmView() : active ? <div aria-label={active.title}><p className="st-desc">{active.description}</p>
-            {views[active.key]()}</div> : nav()}
+        {confirming ? confirmView() : active ? <div aria-label={active.title} className={wide ? 'db-hd' : ''}>
+            {active.description ? <p className="st-desc">{active.description}</p> : null}{views[active.key]()}</div> : nav()}
     </Frame>;
 }

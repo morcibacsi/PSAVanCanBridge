@@ -155,39 +155,39 @@ function trackerCards(tracker) {
 }
 
 export function dashboard(data = {}, tracker = null) {
-    const overview = [
-        metric(data, 'Speed', 'Speed', 'km/h', 65535, 0.01), metric(data, 'Rpm', 'Engine speed', 'rpm', 65535, 0.125),
-        percent(data, 'FuelLevel', 'Fuel level'), metric(data, 'ExternalTemperature', 'Outside temperature', '°C', 255, 0.5, -40),
+    const drive = [
+        metric(data, 'Speed', 'Speed', 'km/h', 65535, 0.01), card('gearbox', 'Gear', gearbox(data)),
+        metric(data, 'Rpm', 'Engine speed', 'rpm', 65535, 0.125),
+        metric(data, 'InstantConsumption', 'Instant consumption', 'l/100 km', 65535, 0.1, 0, 1),
+        metric(data, 'ConsumptionForCMB', 'Fuel used', 'mm³', 0, 80),
+        card('cruise-status', 'Cruise control', flag(data.CruiseControlStatusOfSelectedFunction, 'Active', 'Inactive')),
+        card('cruise-function', 'Function', {0: 'Off', 1: 'Cruise', 2: 'Speed limiter', 3: 'Cruise + limiter'}[data.CruiseControlSelectedFunction] || 'Unavailable'),
+        metric(data, 'CruiseControlSpeed', 'Set speed', 'km/h', 65535, 0.01),
+        percent(data, 'FuelLevel', 'Fuel'),
+        temperature(data, 'CoolantTemperature', 'Coolant', 104, 112),
+        temperature(data, 'EngineOilTemperature', 'Oil temp', 120, 129), percent(data, 'EngineOilLevel', 'Oil level'),
+        metric(data, 'ExternalTemperature', 'Outside', '°C', 255, 0.5, -40),
         metric(data, 'Odometer', 'Odometer', 'km', 16777215, 0.1, 0, 1),
-        temperature(data, 'CoolantTemperature', 'Coolant temperature', 104, 112),
-        temperature(data, 'EngineOilTemperature', 'Oil temperature', 120, 129), percent(data, 'EngineOilLevel', 'Oil level'),
-        card('gearbox', 'Gearbox', gearbox(data)),
-        card('maintenance', 'Maintenance distance', numeric(data.MaintenanceKilometers, data.SOURCE_PROTOCOL === 1 ? 32766 : 65535) &&
+        card('maintenance', 'Service due in', numeric(data.MaintenanceKilometers, data.SOURCE_PROTOCOL === 1 ? 32766 : 65535) &&
             numeric(data.MaintenanceSignKm) && data.MaintenanceSignKm <= 1 ?
             (data.MaintenanceSignKm === 1 ? '-' : '') + reading(data.MaintenanceKilometers, data.SOURCE_PROTOCOL === 1 ? 32766 : 65535, 20) : 'Unavailable', 'km')
     ];
-    const trips = [metric(data, 'InstantConsumption', 'Instant consumption', 'l/100 km', 65535, 0.1, 0, 1),
-        metric(data, 'RemainingRange', 'Remaining range', 'km'), metric(data, 'TotalRange', 'Total range', 'km'),
-        metric(data, 'ConsumptionForCMB', 'Consumption for CMB', 'mm³', 0, 80)];
+    const trips = [metric(data, 'RemainingRange', 'Remaining range', 'km'), metric(data, 'TotalRange', 'Total range', 'km')];
     [1, 2].forEach(number => {
         trips.push(metric(data, 'Trip' + number + 'Speed', 'Trip ' + number + ': average speed', 'km/h'));
         trips.push(metric(data, 'Trip' + number + 'Distance', 'Trip ' + number + ': distance', 'km'));
         trips.push(metric(data, 'Trip' + number + 'Consumption', 'Trip ' + number + ': consumption', 'l/100 km', 65535, 0.1, 0, 1));
     });
-    trips.push(card('cruise-status', 'Cruise function status', flag(data.CruiseControlStatusOfSelectedFunction, 'Active', 'Inactive')),
-        card('cruise-function', 'Selected cruise function', {0: 'Off', 1: 'Cruise', 2: 'Speed limiter', 3: 'Cruise + limiter'}[data.CruiseControlSelectedFunction] || 'Unavailable'),
-        metric(data, 'CruiseControlSpeed', 'Cruise set speed', 'km/h', 65535, 0.01));
     const doors = bits(data.DoorStatus, 8) ? decode(data.DoorStatus, metadata.DOOR_FIELDS) : null;
     const doorLabels = ['Fuel flap', 'Rear window', 'Bonnet', 'Boot', 'Rear right door', 'Rear left door', 'Front right door', 'Front left door'];
-    const body = metadata.DOOR_FIELDS.map((field, index) => card(field, doorLabels[index], doors ? flag(doors[field], 'Open', 'Closed') : 'Unavailable', '', doors && doors[field] ? 'warning' : ''));
-    body.push.apply(body, parking(data.ParkingAidStatus) || ['Front left', 'Front centre', 'Front right', 'Rear left', 'Rear centre', 'Rear right'].map((name, index) => card('parking-' + index, 'Parking: ' + name, 'Unavailable')));
+    const car = metadata.DOOR_FIELDS.map((field, index) => card(field, doorLabels[index], doors ? flag(doors[field], 'Open', 'Closed') : 'Unavailable', '', doors && doors[field] ? 'warning' : ''));
+    car.push.apply(car, parking(data.ParkingAidStatus) || ['Front left', 'Front centre', 'Front right', 'Rear left', 'Rear centre', 'Rear right'].map((name, index) => card('parking-' + index, 'Parking: ' + name, 'Unavailable')));
+    car.push.apply(car, lights(data));
     return {
-        status: [card('ignition', 'Ignition', flag(data.Ignition)), card('reverse', 'Direction', flag(data.IsReverseEngaged, 'Reverse', 'Forward')),
-            card('night', 'Display', flag(data.NightMode, 'Night', 'Day')), card('cruise', 'Cruise', flag(data.CruiseControlActivateFunction))],
         sections: [
-            {key: 'overview', title: 'Overview', cards: overview}, {key: 'trips', title: 'Trips & cruise', cards: trips},
-            {key: 'body', title: 'Doors & parking', cards: body}, {key: 'lights', title: 'Lights', cards: lights(data)},
-            {key: 'alerts', title: 'Alerts', cards: alerts(data)}, {key: 'fuel', title: 'Fuel tracker', cards: trackerCards(tracker)}
+            {key: 'drive', title: 'Drive', cards: drive}, {key: 'trips', title: 'Trips', cards: trips},
+            {key: 'car', title: 'Car', cards: car}, {key: 'alerts', title: 'Alerts', cards: alerts(data)},
+            {key: 'fuel', title: 'Fuel tracker', cards: trackerCards(tracker)}
         ]
     };
 }
