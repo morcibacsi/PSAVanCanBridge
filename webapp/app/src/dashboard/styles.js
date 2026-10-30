@@ -10,6 +10,7 @@ const red = '#ff8a80';
 const ellipsis = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
 const box = 'display:inline-block;vertical-align:top;position:relative;box-sizing:border-box;border:1px solid #2c3e4f;';
 // One rule per state for each property; `%` in a selector is replaced by the state name.
+const turn = deg => '-webkit-transform:rotate(' + deg + 'deg);transform:rotate(' + deg + 'deg);';
 const tint = (property, selectors) => [[green, 'normal'], [amber, 'warning'], [red, 'critical'], ['#77c8f2', 'cold']]
     .map(pair => [selectors.map(selector => selector.replace('%', pair[1])).join(','), property + pair[0] + ';']);
 
@@ -60,6 +61,11 @@ export default css([
     ['.db-gear.db-na', 'border-color:#3a4b5b;'],
     ['.db-gear.db-gsm', 'font-size:22px;'],
     ['.db-gear .db-sr', 'left:0;'],
+    // Snowflake for the snow programme: three bars in em, so it follows the gear font size.
+    ['.db-sf', 'display:inline-block;position:relative;width:.8em;height:.8em;margin-left:.2em;vertical-align:-.05em;'],
+    ['.db-sf i', 'position:absolute;left:.33em;top:0;width:.14em;height:.8em;border-radius:1px;background:#eef3f7;'],
+    ['.db-sf1', turn(60)],
+    ['.db-sf2', turn(120)],
     ['.db-glbl', 'display:block;font-size:11px;line-height:12px;font-weight:normal;color:#9fb2c3;'],
     ['.db-cruise', 'margin:0 0 6px;padding:0 14px;line-height:32px;background:#1e2c39;border:1px solid #2c3e4f;' +
         'box-shadow:inset 4px 0 0 #3a4b5b;' + ellipsis],

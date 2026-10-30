@@ -926,7 +926,7 @@ test('Dashboard decodes exact 64-bit decimal strings and distinguishes missing r
     assert.equal(gear({GearBoxSelection: 0, GearPositionCmb: 7}), '3');
     assert.equal(gear({GearBoxSelection: 0, GearPositionCmb: 3, GearPositionInDriving: 3}), 'D3');
     assert.equal(gear({GearBoxSelection: 0, GearBoxMode: 2, GearPositionCmb: 3, GearPositionInDriving: 2}), 'D2 S');
-    assert.equal(gear({GearBoxSelection: 0, GearBoxMode: 6, GearPositionCmb: 3, GearPositionInDriving: 3}), 'D3 ❄');
+    assert.equal(gear({GearBoxSelection: 0, GearBoxMode: 6, GearPositionCmb: 3, GearPositionInDriving: 3}), 'D3 *');
     assert.equal(gear({GearBoxSelection: 0, GearPositionCmb: 15}), 'Unavailable');
 });
 // Setup helpers. Width comes from the window in jsdom (elements have no layout).

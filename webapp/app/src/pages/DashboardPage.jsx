@@ -156,11 +156,15 @@ export default function DashboardPage({bridge, onExit}) {
         const gear = ok(all.gearbox) ? all.gearbox.value : '';
         const manual = /^(Automated )?[Mm]anual ?/.exec(gear);
         const shown = (manual ? gear.slice(manual[0].length) : gear) || '—';
+        // The snow programme's * becomes a drawn snowflake: the NAC font has no U+2744.
+        const snow = / \*$/.test(shown);
         return <div className="db-drive">
             <div className="db-hero">
                 <div className="db-hc db-hspeed">
                     <span className={'db-gear' + (gear ? '' : ' db-na') + (shown.length > 2 ? ' db-gsm' : '')}>
-                        <span aria-hidden="true">{shown}</span><span className="db-glbl">{manual ? manual[0] : 'Gear'}</span>
+                        <span aria-hidden="true">{snow ? shown.slice(0, -2) : shown}
+                            {snow ? <span className="db-sf"><i /><i className="db-sf1" /><i className="db-sf2" /></span> : null}</span>
+                        <span className="db-glbl">{manual ? manual[0] : 'Gear'}</span>
                         <span className="db-sr">{value(all.gearbox)}</span></span>
                     <span className="db-tlbl">Speed</span>{value(all.Speed, 'km/h')}
                 </div>
