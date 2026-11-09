@@ -913,6 +913,15 @@ test('Dashboard decodes exact 64-bit decimal strings and distinguishes missing r
     assert.equal(overview.find(item => item.key === 'Odometer').value, '12345.6');
     assert.equal(overview.find(item => item.key === 'maintenance').value, 'Unavailable');
     assert.equal(m.dashboard({}).sections[2].cards[0].value, 'Unavailable');
+    const cruise = (status, selected) => m.dashboard({CruiseControlStatusOfSelectedFunction: status,
+        CruiseControlSelectedFunction: selected}).sections[0].cards.find(item => item.key === 'cruise-status').value;
+    assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, undefined].map(status => cruise(status, 1)), ['Standby', 'Active', 'Active',
+        'Over set speed', 'Over set speed (pedal)', 'Reserved (5)', 'Not available', 'Fault', 'Unavailable', 'Unavailable']);
+    assert.deepEqual([1, 2].map(status => cruise(status, 2)), ['Active', 'Limiting']); // Speed limiter.
+    assert.equal(cruise(2, 3), 'Active'); // ACC.
+    const selected = value => m.dashboard({CruiseControlSelectedFunction: value}).sections[0].cards
+        .find(item => item.key === 'cruise-function').value;
+    assert.deepEqual([0, 1, 2, 3, 4].map(selected), ['Off', 'Cruise control', 'Speed limiter', 'ACC', 'Unavailable']);
     const gear = data => m.dashboard(Object.assign({Ignition: 1, GearBoxSelection: 1}, data)).sections[0].cards
         .find(item => item.key === 'gearbox').value;
     assert.equal(gear({GearPositionCmb: 7}), 'Manual 3');

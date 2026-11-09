@@ -151,7 +151,6 @@ export default function DashboardPage({bridge, onExit}) {
     function drive() {
         const maintenance = all.maintenance;
         const overdue = ok(maintenance) && maintenance.value.charAt(0) === '-';
-        const cruising = all['cruise-status'].value === 'Active';
         // The gear box shows the short gear; a manual gearbox moves "Manual" to the box label.
         const gear = ok(all.gearbox) ? all.gearbox.value : '';
         const manual = /^(Automated )?[Mm]anual ?/.exec(gear);
@@ -173,7 +172,7 @@ export default function DashboardPage({bridge, onExit}) {
                 <div className="db-hc"><span className="db-tlbl">Instant consumption</span>{value(all.InstantConsumption, 'l/100 km')}
                     <span className="db-tsub">Fuel used {value(all.ConsumptionForCMB, 'mm³')}</span></div>
             </div>
-            <div className={'db-cruise' + (cruising ? ' db-snormal' : '')}>
+            <div className={'db-cruise db-s' + (all['cruise-status'].state || 'plain')}>
                 {[all['cruise-status'], all['cruise-function'], all.CruiseControlSpeed].map(item => <span key={item.key}
                     className="db-cs"><span className="db-cl">{item.label}</span>{value(item, item.unit)}</span>)}
             </div>

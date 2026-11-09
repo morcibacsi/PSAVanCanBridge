@@ -155,14 +155,26 @@ function trackerCards(tracker) {
     ];
 }
 
+// ETAT_FONCT_LVV_RVV, the same 3-bit status in VAN 4FC, AEE2004 1A8 and AEE2010 228 (PSA-RE):
+// [text, state]. 2 is the function acting on the speed: on the car, cruise control reports it while holding
+// the set speed, so only the speed limiter (function 2) reads it as Limiting. 3/4 are over the set speed
+// without/with the pedal.
+const CRUISE = [['Standby', ''], ['Active', 'normal'], ['Active', 'normal'], ['Over set speed', 'warning'],
+    ['Over set speed (pedal)', 'warning'], ['Reserved (5)', ''], ['Not available', ''], ['Fault', 'critical']];
+function cruise(value, selected) {
+    const status = numeric(value) ? CRUISE[value] : null;
+    return card('cruise-status', 'Cruise control', value === 2 && selected === 2 ? 'Limiting' : status ? status[0] : 'Unavailable',
+        '', status ? status[1] : '');
+}
+
 export function dashboard(data = {}, tracker = null) {
     const drive = [
         metric(data, 'Speed', 'Speed', 'km/h', 65535, 0.01), card('gearbox', 'Gear', gearbox(data)),
         metric(data, 'Rpm', 'Engine speed', 'rpm', 65535, 0.125),
         metric(data, 'InstantConsumption', 'Instant consumption', 'l/100 km', 65535, 0.1, 0, 1),
         metric(data, 'ConsumptionForCMB', 'Fuel used', 'mm³', 0, 80),
-        card('cruise-status', 'Cruise control', flag(data.CruiseControlStatusOfSelectedFunction, 'Active', 'Inactive')),
-        card('cruise-function', 'Function', {0: 'Off', 1: 'Cruise', 2: 'Speed limiter', 3: 'Cruise + limiter'}[data.CruiseControlSelectedFunction] || 'Unavailable'),
+        cruise(data.CruiseControlStatusOfSelectedFunction, data.CruiseControlSelectedFunction),
+        card('cruise-function', 'Function', {0: 'Off', 1: 'Cruise control', 2: 'Speed limiter', 3: 'ACC'}[data.CruiseControlSelectedFunction] || 'Unavailable'),
         metric(data, 'CruiseControlSpeed', 'Set speed', 'km/h', 65535, 0.01),
         percent(data, 'FuelLevel', 'Fuel'),
         temperature(data, 'CoolantTemperature', 'Coolant', 104, 112),
