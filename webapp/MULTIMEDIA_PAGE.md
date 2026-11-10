@@ -20,7 +20,7 @@ Open **Multimedia** on Home to see what the head unit is playing. The bridge cap
 | `power`, `mute`, `volume` | Radio power, mute and volume 0-30; shown as **Muted** and **Volume n** tags |
 | `source` | `unknown`, `off`, `tuner`, `cd`, `cdChanger`, `aux`, `usb`, `ipod`, `bluetooth`, `other` |
 | `media` | `state` (`unknown`, `stopped`, `playing`, `paused`, `fastForward`, `rewind`), `title`, `artist`, `album`, `device` (the phone streaming over Bluetooth), `track`, `total`, `elapsed` and `duration` in seconds |
-| `radio` | `band` (`FM1`, `FM2`, `FM3`, `FMT`, `MW`, `LW`, `DAB`), `frequencyKhz`, raw `frequencySteps`, `preset`, `name`, `text`, `rds`, `rdsAvailable`, `ta`, `taAvailable`, `taActive`, `af`, `pty` |
+| `radio` | `band` (`FM1`, `FM2`, `FM3`, `FMT`, `MW`, `LW`, `DAB`), `frequencyKhz`, raw `frequencySteps`, `preset`, `name`, `ensemble` (DAB multiplex name), `tunerState` (`idle`, `seeking`, `list`, `noReception`, or `null`), `text`, `rds`, `rdsAvailable`, `ta`, `taAvailable`, `taActive`, `af`, `pty` |
 | `phone` | `available`, `connected`, `operator`, `battery` and `signal` in percent, `call` (`none`, `incoming`, `outgoing`, `active`, `held`), `calls`, `caller`, `duration` in seconds |
 
 The frames behind each field are listed in `docs/CAN-MULTIMEDIA.md`. On the NAC the audio export has a single text field per source, so artist and album stay empty there; the native getters fill them.
@@ -28,6 +28,10 @@ The frames behind each field are listed in `docs/CAN-MULTIMEDIA.md`. On the NAC 
 ## Track name
 
 The media title stays on one line. During Bluetooth streaming without track tags the phone's name is shown instead, like on the EMF. When it is wider than the card it scrolls left at 40 px/s (`TICKER_SPEED`), holding the start still for the first fifth of each loop; the text is shown twice with a 48 px gap so the loop has no jump, and the second copy is hidden from assistive tools. The width is measured on each new title and on resize, so a title that fits stops scrolling. The animation uses `-webkit-` keyframes, which the NAC runs (device-verified in `NAC_DEVELOPMENT_NOTES.md`); check the speed and smoothness on the NAC.
+
+## DAB
+
+With a DAB band the radio card shows the station name as the large line (**No station** when there is none) and the ensemble under it, like the radio's own display. The bridge's raw DAB tuner steps are not a channel number, so no frequency is shown from bridge data; on the NAC the native getters have no ensemble or tuner state, so both are taken from the bridge while its data is current (not **Head unit silent**) and it also reports the tuner as the active source; this needs the NAC telecoded to send its audio export (0x328). Otherwise the native `GetFrequency()` channel is shown under the station. A reported tuner state shows as a **Searching**, **Updating station list** or **No reception** tag on every band.
 
 ## Phone status
 

@@ -9,12 +9,16 @@
 #include "../../../IsoTpReassembler.hpp"
 
 // Call and phone status from the radio's hands-free function to the display as an ISO-TP
-// transfer, flow control 0x29F from the display. Only the ongoing call information is used.
+// transfer, flow control 0x29F from the display. Two modes are decoded: ongoing calls and the
+// wireless connection status. PSA-RE does not describe the latter; an RD45 sends two flag bytes
+// and three NUL-terminated strings: the connected phone, the operator and the streaming phone.
 class MessageHandler_123_2010 : public IMessageHandler<MessageHandler_123_2010>
 {
     private:
         static constexpr uint8_t ModeOngoingCalls = 1;
+        static constexpr uint8_t ModeConnection = 2;
         static constexpr size_t CallInfoOffset = 2;
+        static constexpr size_t ConnectionTextOffset = 2;
 
         IsoTpReassembler<112> _transport;
 
@@ -43,6 +47,35 @@ class MessageHandler_123_2010 : public IMessageHandler<MessageHandler_123_2010>
             }
         }
 
+        // A missing string clears its field, so a disconnected phone leaves no stale name.
+        static void ParseConnection(CarState* carState, const uint8_t* payload, uint16_t length)
+        {
+            const uint8_t* cursor = payload + ConnectionTextOffset;
+            const uint8_t* end = payload + length;
+            const uint8_t* phone = nullptr;
+            const uint8_t* network = nullptr;
+            const uint8_t* streaming = nullptr;
+            size_t phoneLength = 0;
+            size_t networkLength = 0;
+            size_t streamingLength = 0;
+            MultimediaText::NextString(cursor, end, phone, phoneLength);
+            MultimediaText::NextString(cursor, end, network, networkLength);
+            MultimediaText::NextString(cursor, end, streaming, streamingLength);
+
+            auto multimedia = carState->Multimedia.Update(carState->CurrenTime);
+            multimedia->HasPhone = true;
+            MultimediaText::Set(multimedia->PhoneOperator, network, networkLength);
+            // The page names the phone while Bluetooth streaming has no track tags.
+            if (streamingLength > 0)
+            {
+                MultimediaText::Set(multimedia->StreamingDevice, streaming, streamingLength);
+            }
+            else
+            {
+                MultimediaText::Set(multimedia->StreamingDevice, phone, phoneLength);
+            }
+        }
+
     public:
         static constexpr uint32_t MessageId = 0x123;
 
@@ -62,6 +95,11 @@ class MessageHandler_123_2010 : public IMessageHandler<MessageHandler_123_2010>
 
             const uint8_t* payload = _transport.Data();
             const uint16_t length = _transport.Length();
+            if (length >= ConnectionTextOffset && (payload[0] >> 4) == ModeConnection)
+            {
+                ParseConnection(carState, payload, length);
+                return;
+            }
             if (length < CallInfoOffset || (payload[0] >> 4) != ModeOngoingCalls)
             {
                 return;

@@ -1926,6 +1926,36 @@ test('Car status reads only the selected APIs on refresh and keeps values on the
     } finally { b.close(); }
 });
 
+test('Multimedia on the NAC adds the DAB ensemble and tuner state from a current bridge tuner reading', async () => {
+    const b = browser();
+    const getters = (values) => {
+        const result = {};
+        Object.keys(values).forEach(method => { result[method] = function () { return values[method]; }; });
+        return result;
+    };
+    b.w.Media = getters({GetMediaState: 2, GetTypeName: 11, GetTrackName: '', GetArtistName: '', GetAlbumName: '',
+        GetFolderName: '', GetCurrentTrack: 0, GetTotalTracks: 0});
+    b.w.Radio = getters({GetBand: 'DaB', GetFrequency: 12, GetPreset: 0, PSName: 'DEMO DAB', Text: '', RDS: false, TA: false, PTY: 0});
+    const firmware = b.state.firmware;
+    firmware.multimedia.source = 'tuner';
+    Object.assign(firmware.multimedia.radio, {band: 'DAB', name: 'DEMO DAB', ensemble: 'Demo ensemble', tunerState: 'seeking',
+        frequencyKhz: null});
+    try {
+        await b.start(); await b.click('Multimedia');
+        await until(() => /Demo ensemble/.test(b.text('mm-now')), 'ensemble from the bridge');
+        assert.match(b.text('mm-now'), /DaB.*Searching.*DEMO DAB.*Demo ensemble/);
+        // Another bridge source: the native channel is shown instead, and no tuner tag.
+        firmware.multimedia.source = 'usb';
+        await until(() => /Channel 12/.test(b.text('mm-now')), 'native channel');
+        assert.doesNotMatch(b.text('mm-now'), /Demo ensemble|Searching/);
+        // A silent head unit: old bus data is not mixed in either.
+        Object.assign(firmware.multimedia, {source: 'tuner', ageMs: 9000});
+        await new Promise(resolve => setTimeout(resolve, 1300));
+        assert.doesNotMatch(b.text('mm-now'), /Demo ensemble|Searching/);
+        assert.match(b.text('mm-now'), /DEMO DAB.*Channel 12/);
+    } finally { b.close(); }
+});
+
 test('Multimedia on the NAC reads only the documented Media and Radio getters and keeps values on the device', async () => {
     const b = browser();
     const calls = [];
@@ -2060,6 +2090,19 @@ test('Multimedia shows what the head unit reports over CAN and the call banner',
         assert.equal(q('.mm-tag.mm-x').textContent, 'RDS');
         firmware().multimedia.radio.rdsAvailable = true;
         await until(() => !q('.mm-tag.mm-x'), 'RDS received');
+        // DAB: the station is the large line, the ensemble under it, and no channel number.
+        const fm = Object.assign({}, firmware().multimedia.radio);
+        Object.assign(firmware().multimedia.radio, {band: 'DAB', name: 'DEMO DAB', ensemble: 'Demo ensemble',
+            tunerState: 'noReception', frequencyKhz: null, frequencySteps: 1103});
+        await until(() => /Demo ensemble/.test(b.text('mm-now')), 'DAB layout');
+        assert.match(b.text('mm-now'), /DAB.*No reception.*DEMO DAB.*Demo ensemble/);
+        assert.doesNotMatch(b.text('mm-now'), /Channel|1103|No frequency/);
+        Object.assign(firmware().multimedia.radio, {name: '', ensemble: ''});
+        await until(() => /No station/.test(b.text('mm-now')), 'DAB without a station');
+        assert.match(b.text('mm-now'), /No station.*DAB radio/);
+        firmware().multimedia.radio = fm;
+        await until(() => /89\.8 MHz/.test(b.text('mm-now')), 'back to FM');
+        assert.doesNotMatch(b.text('mm-now'), /No reception/);
         // A call reported by the hands-free kit shows above the now-playing card.
         Object.assign(firmware().multimedia.phone, {call: 'incoming', calls: 1, caller: 'Demo caller'});
         await until(() => q('[data-testid="mm-call"]'), 'call banner');
@@ -2214,8 +2257,13 @@ test('Multimedia formats frequencies by band and reports missing bridges', () =>
     assert.equal(tuner.radio.pty.status, 'unavailable');
     assert.equal(tuner.volume, null);
     assert.equal(tuner.stale, false);
-    const dab = m.fromBridge({ageMs: 10, source: 'tuner', radio: {band: 'DAB', frequencyKhz: null, frequencySteps: 12}});
-    assert.equal(dab.radio.frequency.value, 'Channel 12');
+    const dab = m.fromBridge({ageMs: 10, source: 'tuner',
+        radio: {band: 'DAB', frequencyKhz: null, frequencySteps: 1103, name: 'KISS', ensemble: 'D1 National', tunerState: 'seeking'}});
+    assert.equal(dab.radio.frequency.status, 'unavailable'); // Raw DAB steps are not a channel.
+    assert.equal(dab.radio.ensemble.value, 'D1 National');
+    assert.equal(dab.radio.tuner.value, 'Searching');
+    assert.equal(m.fromBridge({radio: {tunerState: 'idle'}}).radio.tuner.status, 'empty');
+    assert.equal(m.fromBridge({radio: {tunerState: 'bogus'}}).radio.tuner.status, 'unavailable');
     const unknown = m.fromBridge({ageMs: null, source: 'bogus', media: {state: 'bogus', track: -1}});
     assert.equal(unknown.received, false);
     assert.equal(unknown.media.state.status, 'unavailable');

@@ -59,6 +59,66 @@ class MessageHandler_328_2010 : public IMessageHandler<MessageHandler_328_2010>
             return value > LargestValidCount ? MultimediaSnapshot::UnknownWord : value;
         }
 
+        static MultimediaSnapshot::TunerState ToTunerState(uint8_t state)
+        {
+            using TunerState = MultimediaSnapshot::TunerState;
+            switch (state)
+            {
+                case 0: return TunerState::Idle;
+                case 1: return TunerState::Seeking;
+                case 2: return TunerState::BuildingList;
+                default: return TunerState::NoReception;
+            }
+        }
+
+        // DAB sends the station and the ensemble as NUL-terminated strings: "KISS", 0,
+        // "D1 National", and 0, 0, "D1 National" without reception (NAC capture). Other bands
+        // send the station name alone. Text that starts like UTF-16 stays one station name.
+        static void SetStation(MultimediaSnapshot& multimedia, const uint8_t* payload, uint16_t length)
+        {
+            MultimediaText::Clear(multimedia.Ensemble);
+            if (length <= RadioTextOffset)
+            {
+                MultimediaText::Clear(multimedia.StationName);
+                return;
+            }
+            const uint8_t* text = payload + RadioTextOffset;
+            const size_t textLength = length - RadioTextOffset;
+            if (MultimediaText::LooksLikeUtf16(text, textLength))
+            {
+                MultimediaText::Set(multimedia.StationName, text, textLength, MultimediaText::Encoding::Utf16Be);
+                return;
+            }
+
+            size_t stationLength = 0;
+            while (stationLength < textLength && text[stationLength] != 0x00)
+            {
+                ++stationLength;
+            }
+            MultimediaText::Set(multimedia.StationName, text, stationLength);
+            if (multimedia.TunerBand != MultimediaSnapshot::Band::Dab)
+            {
+                return;
+            }
+
+            // The ensemble is the last string after the station.
+            const uint8_t* cursor = text + stationLength;
+            const uint8_t* end = text + textLength;
+            const uint8_t* start = nullptr;
+            size_t stringLength = 0;
+            const uint8_t* ensemble = nullptr;
+            size_t ensembleLength = 0;
+            while (MultimediaText::NextString(cursor, end, start, stringLength))
+            {
+                ensemble = start;
+                ensembleLength = stringLength;
+            }
+            if (ensemble != nullptr)
+            {
+                MultimediaText::Set(multimedia.Ensemble, ensemble, ensembleLength);
+            }
+        }
+
         static void SetSource(MultimediaState::Writer& multimedia, MultimediaSnapshot::Source source)
         {
             if (source != multimedia->ActiveSource)
@@ -124,11 +184,9 @@ class MessageHandler_328_2010 : public IMessageHandler<MessageHandler_328_2010>
                 return;
             }
 
-            // Any other export means the phone call ended.
-            multimedia->CallState = Call::None;
-            multimedia->CallCount = 0;
-            MultimediaText::Clear(multimedia->Caller);
-
+            // The call state is left alone here: during a call the NAC also re-sends the export of the
+            // background source (just before ringing and answering), and it ends a call with a phone
+            // export reporting no calls.
             if (origin == OriginRadio)
             {
                 if (length < RadioTextOffset)
@@ -139,9 +197,10 @@ class MessageHandler_328_2010 : public IMessageHandler<MessageHandler_328_2010>
                 multimedia->HasMute = true;
                 multimedia->Mute = payload[0] & 0x01;
                 multimedia->TrafficAnnouncementActive = payload[1] & 0x08;
+                multimedia->Tuner = ToTunerState((payload[0] >> 1) & 0x03);
                 MessageHandler_225_2010::SetTuner(*multimedia, payload[1] & 0x07, payload[2] >> 4,
                     static_cast<uint16_t>(((payload[2] & 0x07) << 8) | payload[3]));
-                SetText(multimedia->StationName, payload, length, RadioTextOffset);
+                SetStation(*multimedia, payload, length);
             }
             else if (origin == OriginMedia)
             {

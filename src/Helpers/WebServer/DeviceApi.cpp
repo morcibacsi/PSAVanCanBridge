@@ -116,6 +116,13 @@ namespace
         return index < sizeof(names) / sizeof(names[0]) ? names[index] : nullptr;
     }
 
+    const char* TunerStateName(Snapshot::TunerState state)
+    {
+        static constexpr const char* names[] = { nullptr, "idle", "seeking", "list", "noReception" };
+        const size_t index = static_cast<size_t>(state);
+        return index < sizeof(names) / sizeof(names[0]) ? names[index] : nullptr;
+    }
+
     const char* CallName(Snapshot::Call call)
     {
         static constexpr const char* names[] = { "none", "incoming", "outgoing", "active", "held" };
@@ -197,6 +204,16 @@ cJSON* DeviceApi::GetMultimedia() const
     AddNumber(radio, "frequencySteps", data->FrequencySteps, Snapshot::UnknownWord);
     AddNumber(radio, "preset", data->Preset, Snapshot::UnknownByte);
     cJSON_AddStringToObject(radio, "name", data->StationName);
+    cJSON_AddStringToObject(radio, "ensemble", data->Ensemble);
+    const char* tuner = TunerStateName(data->Tuner);
+    if (tuner == nullptr)
+    {
+        cJSON_AddNullToObject(radio, "tunerState");
+    }
+    else
+    {
+        cJSON_AddStringToObject(radio, "tunerState", tuner);
+    }
     cJSON_AddStringToObject(radio, "text", data->RadioText);
     cJSON_AddBoolToObject(radio, "rds", data->HasRds);
     cJSON_AddBoolToObject(radio, "rdsAvailable", data->RdsAvailable);

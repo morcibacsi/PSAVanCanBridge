@@ -74,8 +74,9 @@ class MessageHandler_0A4_2010 : public IMessageHandler<MessageHandler_0A4_2010>
                 return;
             }
 
-            // The flags tell which strings follow, in order: artist, title, then the album
-            // (or directory, genre, playlist) as additional information.
+            // The flags tell which strings follow, highest flag first: the album (or directory,
+            // genre, playlist) as additional information, the title, then the artist (order
+            // confirmed on an RD45).
             const bool additionalPresent = payload[1] & 0x04;
             const bool titleSent = payload[1] & 0x02;
             const bool artistSent = payload[1] & 0x01;
@@ -87,17 +88,17 @@ class MessageHandler_0A4_2010 : public IMessageHandler<MessageHandler_0A4_2010>
             MultimediaText::Clear(multimedia->Artist);
             MultimediaText::Clear(multimedia->Title);
             MultimediaText::Clear(multimedia->Album);
-            if (artistSent && MultimediaText::NextString(cursor, end, text, textLength))
+            if (additionalPresent && MultimediaText::NextString(cursor, end, text, textLength))
             {
-                MultimediaText::Set(multimedia->Artist, text, textLength);
+                MultimediaText::Set(multimedia->Album, text, textLength);
             }
             if (titleSent && MultimediaText::NextString(cursor, end, text, textLength))
             {
                 MultimediaText::Set(multimedia->Title, text, textLength);
             }
-            if (additionalPresent && MultimediaText::NextString(cursor, end, text, textLength))
+            if (artistSent && MultimediaText::NextString(cursor, end, text, textLength))
             {
-                MultimediaText::Set(multimedia->Album, text, textLength);
+                MultimediaText::Set(multimedia->Artist, text, textLength);
             }
         }
 };

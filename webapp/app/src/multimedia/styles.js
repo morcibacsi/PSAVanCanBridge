@@ -49,7 +49,8 @@ export default ticker + css([
     ['.mm-tag.mm-on', 'border-color:#4aa3f0;color:#9fd0ff;'],
     // Switched on but not received, crossed out as on the radio's display.
     ['.mm-tag.mm-x', 'color:#7d8c99;text-decoration:line-through;'],
-    ['.mm-big', 'display:block;font-size:40px;line-height:46px;font-weight:bold;'],
+    // Also a DAB station name, so long names wrap.
+    ['.mm-big', 'display:block;font-size:40px;line-height:46px;font-weight:bold;word-wrap:break-word;'],
     ['.mm-title', 'display:block;font-size:26px;line-height:32px;font-weight:bold;word-wrap:break-word;'],
     ['.mm-line', 'display:block;font-size:18px;line-height:24px;color:#cfe0ee;word-wrap:break-word;'],
     // Track name ticker (one line); the gap matches the 48 px used for its timing.

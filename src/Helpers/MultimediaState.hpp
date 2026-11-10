@@ -14,6 +14,7 @@ struct MultimediaSnapshot
     enum class Source : uint8_t { Unknown, Off, Tuner, Cd, CdChanger, Aux, Usb, Ipod, Bluetooth, Phone, Other };
     enum class PlayState : uint8_t { Unknown, Stopped, Playing, Paused, FastForward, Rewind };
     enum class Band : uint8_t { Unknown, Fm1, Fm2, Fm3, FmAutostore, Mw, Lw, Dab };
+    enum class TunerState : uint8_t { Unknown, Idle, Seeking, BuildingList, NoReception };
     enum class Call : uint8_t { None, Incoming, Outgoing, Active, Held };
 
     static constexpr uint8_t UnknownByte = 0xFF;
@@ -47,6 +48,9 @@ struct MultimediaSnapshot
     uint32_t FrequencyKhz = 0;
     uint8_t Preset = UnknownByte;
     char StationName[40] = { 0 };
+    // DAB: the ensemble (multiplex) the station belongs to.
+    char Ensemble[40] = { 0 };
+    TunerState Tuner = TunerState::Unknown;
     char RadioText[132] = { 0 };
     // RDS and TA are each switched on by the user; the radio crosses them out while the
     // station does not provide the service, so "on" and "available" are kept apart.

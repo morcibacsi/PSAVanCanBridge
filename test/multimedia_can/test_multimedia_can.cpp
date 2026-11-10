@@ -222,18 +222,21 @@ static void TestAee2004()
     Feed(bus, state, Segment(0x123, Text({ 0x44 }, "", 20)));
     assert(Read(state).StreamingDevice[0] == '\0');
 
-    // KML: phone connected, incoming call with a caller name, then the call is answered.
+    // KML: phone connected, then an incoming call as captured: type 2 ringing with only the
+    // number, then answered with the name in the first slot and the number in the second.
     Feed(bus, state, Frame(0x1A3, { 0x80, 0x00, 0x50, 0x40, 0x00, 0x00, 0x00 }));
-    std::vector<uint8_t> call = { 0x10, 0x4E, 0x00 };
-    Feed(bus, state, Segment(0x123, Text(call, "John", 20)));
+    Feed(bus, state, Segment(0x123, Text({ 0x10, 0x8D, 0x00 }, "+3600000000", 20)));
     data = Read(state);
     assert(data.PhoneConnected && data.PhoneSignal == 80 && data.PhoneBattery == 64);
-    assert(data.CallState == Snapshot::Call::Incoming && data.CallCount == 1 && std::strcmp(data.Caller, "John") == 0);
-    call[1] = 0x52;
-    Feed(bus, state, Segment(0x123, Text(call, "John", 20)));
+    assert(data.CallState == Snapshot::Call::Incoming && data.CallCount == 1 && std::strcmp(data.Caller, "+3600000000") == 0);
+    Feed(bus, state, Segment(0x123, Text(Text({ 0x10, 0x93, 0x00 }, "John", 20), "+3600000000", 20)));
     Feed(bus, state, Frame(0x223, { 0x00, 0x08, 0x50, 0x00, 0x00, 0x00 }));
     data = Read(state);
     assert(data.CallState == Snapshot::Call::Active && data.CallDurationSeconds == 140);
+    assert(std::strcmp(data.Caller, "John") == 0);
+    // Type 1 is a call the phone dials.
+    Feed(bus, state, Segment(0x123, Text({ 0x10, 0x4E, 0x00 }, "John", 20)));
+    assert(Read(state).CallState == Snapshot::Call::Outgoing);
     Feed(bus, state, Segment(0x123, Text({ 0x10, 0x00, 0x00 }, "", 20)));
     data = Read(state);
     assert(data.CallState == Snapshot::Call::None && data.CallCount == 0 && data.Caller[0] == '\0');
@@ -291,6 +294,24 @@ static void TestAee2010Nac()
     Feed(bus, state, Frame(0x225, { 0x00, 0x20, 0x00 }));
     assert(Read(state).TunerBand == Snapshot::Band::Fm2);
 
+    // DAB from a NAC capture: station and ensemble, then the station lost without reception.
+    std::vector<uint8_t> dab = { 0x02, 0x83, 0x04, 0x4F };
+    dab = Text(Text(dab, "KISS", 5), "D1 National", 11);
+    Feed(bus, state, Segment(0x328, dab));
+    data = Read(state);
+    assert(data.TunerBand == Snapshot::Band::Dab && data.Tuner == Snapshot::TunerState::Seeking);
+    assert(std::strcmp(data.StationName, "KISS") == 0 && std::strcmp(data.Ensemble, "D1 National") == 0);
+    std::vector<uint8_t> lost = { 0x06, 0x03, 0x04, 0x4F, 0x00, 0x00 };
+    lost = Text(lost, "D1 National", 11);
+    Feed(bus, state, Segment(0x328, lost));
+    data = Read(state);
+    assert(data.Tuner == Snapshot::TunerState::NoReception && !data.StationName[0]);
+    assert(std::strcmp(data.Ensemble, "D1 National") == 0);
+    // FM has no ensemble.
+    Feed(bus, state, Segment(0x328, Text({ 0x00, 0x01, 0x04, 0x06 }, "FM ONE", 7)));
+    data = Read(state);
+    assert(data.Tuner == Snapshot::TunerState::Idle && std::strcmp(data.StationName, "FM ONE") == 0 && !data.Ensemble[0]);
+
     // Media export: Bluetooth streaming, track 3 of 10.
     std::vector<uint8_t> media = { 0x28, 0x00, 0x00, 0x03, 0x00, 0x0A };
     for (char c : std::vector<char>{ 'T', 'r', 'a', 'c', 'k' })
@@ -303,12 +324,22 @@ static void TestAee2010Nac()
     assert(data.ActiveSource == Snapshot::Source::Bluetooth && data.TrackNumber == 3 && data.TrackCount == 10);
     assert(std::strcmp(data.Title, "Track") == 0);
 
-    // Phone export, then back to media ends the call.
+    // A call as a NAC capture sends it: the background source is re-sent just before the phone
+    // export when it rings and again when it is answered, and only the phone export without
+    // calls ends it.
     std::vector<uint8_t> phone = { 0x10, 0x05, 0x00, 'A', 0x00, 'n', 0x00, 'n', 0x00, 'a' };
     Feed(bus, state, Segment(0x328, phone));
     data = Read(state);
     assert(data.CallState == Snapshot::Call::Active && data.CallCount == 1 && std::strcmp(data.Caller, "Anna") == 0);
     assert(data.ActiveSource == Snapshot::Source::Bluetooth);
+    Feed(bus, state, Segment(0x328, media));
+    data = Read(state);
+    assert(data.CallState == Snapshot::Call::Active && data.CallCount == 1 && std::strcmp(data.Caller, "Anna") == 0);
+    Feed(bus, state, Segment(0x328, phone));
+    assert(Read(state).CallState == Snapshot::Call::Active);
+    Feed(bus, state, Segment(0x328, { 0x10, 0x00, 0x20 }));
+    data = Read(state);
+    assert(data.CallState == Snapshot::Call::None && data.CallCount == 0 && !data.Caller[0]);
     Feed(bus, state, Segment(0x328, media));
     assert(Read(state).CallState == Snapshot::Call::None);
 
@@ -328,16 +359,50 @@ static void TestAee2010Radio()
 
     Feed(bus, state, Frame(0x165, { 0x80, 0x84, 0x60, 0x00, 0x00 }));
     Feed(bus, state, Frame(0x3A5, { 0x00, 0x02, 0x01, 0x0A, 0x40, 0x00, 0x09, 0x00 }));
+    // Album, title, artist: the order an RD45 sends them.
     std::vector<uint8_t> text = { 0x20, 0x07 };
-    text = Text(text, "Band", 5);
-    text = Text(text, "Title", 6);
     text = Text(text, "Album", 6);
+    text = Text(text, "Title", 6);
+    text = Text(text, "Band", 5);
     Feed(bus, state, Segment(0x0A4, text));
     Snapshot data = Read(state);
     assert(data.ActiveSource == Snapshot::Source::Usb && data.TrackNumber == 2 && data.TrackCount == 9);
     assert(data.ElapsedSeconds == 70);
     assert(std::strcmp(data.Artist, "Band") == 0 && std::strcmp(data.Title, "Title") == 0 &&
         std::strcmp(data.Album, "Album") == 0);
+    // Title and artist only.
+    text = Text(Text({ 0x20, 0x03 }, "Mix", 4), "-", 2);
+    Feed(bus, state, Segment(0x0A4, text));
+    assert(std::strcmp(Read(state).Title, "Mix") == 0 && std::strcmp(Read(state).Artist, "-") == 0 && !Read(state).Album[0]);
+
+    // 0x325 byte 2: USB player in bits 3-5, Bluetooth in bits 0-2, for the selected source.
+    Feed(bus, state, Frame(0x325, { 0x00, 0x12, 0x00, 0x00 }));
+    assert(Read(state).Playback == Snapshot::PlayState::Playing);
+    Feed(bus, state, Frame(0x165, { 0x80, 0x84, 0x70, 0x00, 0x00 }));
+    Feed(bus, state, Frame(0x325, { 0x00, 0x2A, 0x00, 0x00 }));
+    assert(Read(state).ActiveSource == Snapshot::Source::Bluetooth && Read(state).Playback == Snapshot::PlayState::Playing);
+    Feed(bus, state, Frame(0x325, { 0x00, 0x29, 0x00, 0x00 }));
+    assert(Read(state).Playback == Snapshot::PlayState::Paused);
+    Feed(bus, state, Frame(0x325, { 0x00, 0x28, 0x00, 0x00 }));
+    assert(Read(state).Playback == Snapshot::PlayState::Stopped);
+
+    // Wireless connection status names the phone and the operator, as an RD45 sends it.
+    text = Text(Text(Text({ 0x28, 0x18 }, "Demo phone", 11), "Demo operator", 14), "Demo phone", 11);
+    Feed(bus, state, Segment(0x123, text));
+    data = Read(state);
+    assert(std::strcmp(data.StreamingDevice, "Demo phone") == 0 && std::strcmp(data.PhoneOperator, "Demo operator") == 0);
+    Feed(bus, state, Segment(0x123, std::vector<uint8_t>{ 0x20, 0x00 }));
+    assert(!Read(state).StreamingDevice[0] && !Read(state).PhoneOperator[0]);
+
+    // Connected but not streaming: one string only, which still names the phone.
+    Feed(bus, state, Segment(0x123, Text({ 0x2A, 0x20 }, "Demo phone", 11)));
+    assert(std::strcmp(Read(state).StreamingDevice, "Demo phone") == 0 && Read(state).PhoneConnected);
+    // A disconnected Bluetooth player means no phone: its name and operator go.
+    Feed(bus, state, Frame(0x325, { 0x00, 0x2D, 0x00, 0x00 }));
+    data = Read(state);
+    assert(data.HasPhoneConnection && !data.PhoneConnected && !data.StreamingDevice[0]);
+    Feed(bus, state, Frame(0x325, { 0x00, 0x28, 0x00, 0x00 }));
+    assert(Read(state).PhoneConnected);
 
     // Incoming call with the caller number, then answered.
     std::vector<uint8_t> call = Text({ 0x14, 0x40 }, "0123456", 8);

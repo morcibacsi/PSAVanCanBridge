@@ -104,6 +104,8 @@ const PLAY_STATES = {stopped: 'Stopped', playing: 'Playing', paused: 'Paused', f
     rewind: 'Seeking back'};
 const MEDIA_SOURCES = ['cd', 'cdChanger', 'aux', 'usb', 'ipod', 'bluetooth', 'other'];
 const CALLS = {incoming: 'Incoming call', outgoing: 'Calling', active: 'In call', held: 'Call on hold'};
+// Idle is not tagged.
+const TUNER_STATES = {idle: '', seeking: 'Searching', list: 'Updating station list', noReception: 'No reception'};
 const API = 'GET multimedia';
 
 const clock = seconds => Math.floor(seconds / 60) + ':' + ('0' + seconds % 60).slice(-2);
@@ -127,6 +129,14 @@ export function phoneFromBridge(data) {
         call, label: CALLS[call] || '', calls: count(phone.calls) || 0,
         caller: text(phone.caller) || '', duration: call !== 'none' && duration !== null ? clock(duration) : ''
     };
+}
+
+// The DAB ensemble and the tuner state come only from the bus. On the NAC they complete the
+// native radio readings, but only while the bridge is current and also reports the tuner.
+export function radioExtras(reading) {
+    if (!reading || reading.stale || reading.source !== 'radio') { return {ensemble: '', tuner: ''}; }
+    const value = item => item && item.status === 'ok' ? item.value : '';
+    return {ensemble: value(reading.radio.ensemble), tuner: value(reading.radio.tuner)};
 }
 
 // Maps the bridge reply onto the native reader's shape, so the page shows both alike.
@@ -157,10 +167,13 @@ export function fromBridge(data) {
         },
         radio: {
             band: reading('Band', band),
-            frequency: reading('Frequency', khz !== null ? frequency(khz, band) :
-                band === 'DAB' && count(radio.frequencySteps) !== null ? frequency(radio.frequencySteps, band) : null),
+            // DAB has no kHz; its raw tuner steps are not a channel number, so none is shown.
+            frequency: reading('Frequency', khz !== null ? frequency(khz, band) : null),
             preset: reading('Preset', preset === null ? null : preset ? preset : 'None'),
             name: reading('Station name', text(radio.name)),
+            ensemble: reading('Ensemble', text(radio.ensemble)),
+            tuner: reading('Tuner', Object.prototype.hasOwnProperty.call(TUNER_STATES, radio.tunerState) ?
+                TUNER_STATES[radio.tunerState] : null),
             text: reading('Radio text', text(radio.text)),
             // Switched on but not provided by the station: the radio crosses these out.
             rds: reading('RDS', radio.rds === true ? radio.rdsAvailable === false ? 'Not received' : 'Yes' : null),

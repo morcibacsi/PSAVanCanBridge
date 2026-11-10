@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {readMultimedia, fromBridge, phoneFromBridge, hasNativeMedia} from '../multimedia/model';
+import {readMultimedia, fromBridge, phoneFromBridge, hasNativeMedia, radioExtras} from '../multimedia/model';
 import {time} from '../format';
 import {Frame, Segments, LiveSwitch, RefreshButton} from '../components/ui';
 
@@ -8,6 +8,9 @@ export const LIVE_INTERVAL = 1000;
 const NOTE_MS = 4000;
 const ok = reading => reading.status === 'ok';
 const shown = reading => ok(reading) ? reading.value : '';
+// Readings only the bridge reports (the native getters have no ensemble or tuner state).
+const extra = reading => reading && ok(reading) ? reading.value : '';
+const DAB = /^(DA?B|DMB)/i;
 
 // Remote-control button: a CSS-drawn icon, plus a visible label for the side buttons.
 function Key({mods, icon, label, text, hit, disabled, onTap}) {
@@ -159,10 +162,16 @@ export default function MultimediaPage({onExit, bridge}) {
         if (source === 'radio') {
             const r = data.radio;
             const flags = [['rds', 'RDS'], ['ta', 'TA'], ['pty', 'PTY']].filter(flag => ok(r[flag[0]]) && r[flag[0]].value !== 'No');
+            // DAB, like the radio's own display: station large, ensemble under it.
+            const dab = ok(r.band) && DAB.test(r.band.value);
+            const fromBus = radioExtras(audio);
+            const tuner = extra(r.tuner) || fromBus.tuner;
+            const ensemble = extra(r.ensemble) || fromBus.ensemble;
             return <div className="mm-hero" data-testid="mm-now">
                 <span className="mm-art mm-band">{ok(r.band) ? r.band.value : 'Radio'}</span>
                 <div className="mm-info">
                     <span className="mm-tags">
+                        {tuner ? <span className="mm-tag">{tuner}</span> : null}
                         {ok(r.preset) && r.preset.value !== 'None' ? <span className="mm-tag">Preset {r.preset.value}</span> : null}
                         {audioTags}
                         {phoneTags}
@@ -171,8 +180,10 @@ export default function MultimediaPage({onExit, bridge}) {
                             <span key={flag[0]} className="mm-tag mm-on">{flag[1]}{flag[0] === 'pty' &&
                             r.pty.value !== 'Yes' ? ' ' + r.pty.value.replace('Code ', '') : ''}</span>)}
                     </span>
-                    <span className="mm-big">{shown(r.frequency) || 'No frequency'}</span>
-                    <span className="mm-title">{shown(r.name) || (ok(r.band) ? r.band.value + ' radio' : 'Radio')}</span>
+                    {dab ? <span className="mm-big">{shown(r.name) || 'No station'}</span> :
+                        <span className="mm-big">{shown(r.frequency) || 'No frequency'}</span>}
+                    {dab ? <span className="mm-title">{ensemble || shown(r.frequency) || r.band.value + ' radio'}</span> :
+                        <span className="mm-title">{shown(r.name) || (ok(r.band) ? r.band.value + ' radio' : 'Radio')}</span>}
                     {shown(r.text) ? <span className="mm-line">{r.text.value}</span> : null}
                 </div>
             </div>;

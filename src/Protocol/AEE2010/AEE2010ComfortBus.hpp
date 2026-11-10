@@ -64,6 +64,7 @@
 #include "Handlers/RAD/MessageHandler_223_2010.hpp"
 #include "Handlers/RAD/MessageHandler_225_2010.hpp"
 #include "Handlers/RAD/MessageHandler_265_2010.hpp"
+#include "Handlers/RAD/MessageHandler_325_2010.hpp"
 #include "Handlers/RAD/MessageHandler_3A5_2010.hpp"
 
 class AEE2010ComfortBus : public IProtocolHandler
@@ -139,6 +140,7 @@ class AEE2010ComfortBus : public IProtocolHandler
         MessageHandler_223_2010,
         MessageHandler_225_2010,
         MessageHandler_265_2010,
+        MessageHandler_325_2010,
         MessageHandler_3A5_2010
     > handlers;
 

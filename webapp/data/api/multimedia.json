@@ -23,6 +23,8 @@
         "frequencySteps": 796,
         "preset": 2,
         "name": "DEMO FM",
+        "ensemble": "",
+        "tunerState": "idle",
         "text": "",
         "rds": true,
         "rdsAvailable": true,

@@ -37,13 +37,14 @@ class MessageHandler_123_2004 : public IMessageHandler<MessageHandler_123_2004>
             .isActive = false
         };
 
-        // type: 1 incoming, 2 outgoing; status per the KML call status list.
+        // type: 2 incoming, 1 outgoing (a captured incoming call is type 2, the reverse of PSA-RE's
+        // old list); status per the KML call status list.
         static MultimediaSnapshot::Call ToCall(uint8_t type, uint8_t status)
         {
             using Call = MultimediaSnapshot::Call;
             switch (status)
             {
-                case 3: return type == 2 ? Call::Outgoing : Call::Incoming;
+                case 3: return type == 1 ? Call::Outgoing : Call::Incoming;
                 case 4: return Call::Active;
                 case 5: return Call::Held;
                 case 6: return Call::Outgoing;
