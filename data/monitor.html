@@ -139,6 +139,17 @@ const frames = new Map();
 const log = [];
 
 const pendingFrames = [];
+let droppedFrames = 0;
+
+function timestamp(d) {
+    return d.getHours().toString().padStart(2, '0')
+        + ":" +
+        d.getMinutes().toString().padStart(2, '0')
+        + ":" +
+        d.getSeconds().toString().padStart(2, '0')
+        + "." +
+        d.getMilliseconds().toString().padStart(3, '0');
+}
 let renderErrorReported = false;
 
 const desktopRows =
@@ -213,13 +224,16 @@ function setNetworkAndDirection(network, direction) {
 function connectWs() {
     if (ws) ws.close();
 
-    const socket = new WebSocket(
-        document.getElementById("wsUrl").value
-    );
+    // ?monitor=1 tells the bridge this page only receives the bus monitor, so a
+    // diagnostic client connected at the same time keeps its own replies.
+    const monitorUrl = new URL(document.getElementById("wsUrl").value);
+    monitorUrl.searchParams.set("monitor", "1");
+    const socket = new WebSocket(monitorUrl.href);
     ws = socket;
 
     socket.onopen = async () => {
         if (ws !== socket) return;
+        droppedFrames = 0;
         setStatus(
             "Connected",
             "#4caf50"
@@ -252,9 +266,10 @@ function connectWs() {
 
     socket.onmessage = (e) => {
         if (ws !== socket) return;
-        pendingFrames.push(
-            e.data
-        );
+        // The bridge batches several frames, one per line, into a message.
+        for (const line of String(e.data).split("\n")) {
+            if (line.trim()) pendingFrames.push(line);
+        }
     };
 }
 
@@ -362,6 +377,15 @@ function buildAscii(data) {
 
 function handleFrame(raw) {
 
+    // "# dropped <count>": the bridge could not queue that many frames for this page.
+    const dropped = /^# dropped (\d+)/.exec(raw);
+    if (dropped) {
+        droppedFrames += Number(dropped[1]);
+        log.push(`[${timestamp(new Date())}] # dropped ${dropped[1]}`);
+        setStatus(`Connected · ${droppedFrames} frames dropped by the bridge`, "#ff9800");
+        return;
+    }
+
     const frame = parse(raw);
 
     if (!frame?.id)
@@ -377,16 +401,7 @@ function handleFrame(raw) {
     const data =
         frame.data || [];
 
-    const d = new Date();
-
-    const ts =
-        d.getHours().toString().padStart(2, '0')
-        + ":" +
-        d.getMinutes().toString().padStart(2, '0')
-        + ":" +
-        d.getSeconds().toString().padStart(2, '0')
-        + "." +
-        d.getMilliseconds().toString().padStart(3, '0');
+    const ts = timestamp(new Date());
 
     /* ===== LOG ===== */
 

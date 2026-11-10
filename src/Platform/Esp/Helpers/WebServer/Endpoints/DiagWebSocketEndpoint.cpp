@@ -1,6 +1,7 @@
 #include "DiagWebSocketEndpoint.hpp"
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 const HttpRoute* DiagWebSocketEndpoint::GetRoutes(size_t& count) const
 {
@@ -42,7 +43,13 @@ esp_err_t DiagWebSocketEndpoint::OnConnected(httpd_req_t *req)
 {
     if (_webSocketSerial)
     {
-        _webSocketSerial->OnClientConnected(httpd_req_to_sockfd(req));
+        // The bus monitor page asks for its role; any other client is a diagnostic one.
+        char query[32];
+        char monitor[2];
+        const bool isMonitor = httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+            httpd_query_key_value(query, "monitor", monitor, sizeof(monitor)) == ESP_OK &&
+            strcmp(monitor, "1") == 0;
+        _webSocketSerial->OnClientConnected(httpd_req_to_sockfd(req), isMonitor);
     }
     return ESP_OK;
 }
@@ -81,6 +88,10 @@ esp_err_t DiagWebSocketEndpoint::HandleFrame(httpd_req_t *req)
     printf("\n");
     //printf("ret: %d, len: %d\n", ret, frame.len);
 
+    if (ret == ESP_OK && _webSocketSerial)
+    {
+        _webSocketSerial->OnCommandReceived(httpd_req_to_sockfd(req));
+    }
     if (ret == ESP_OK && _psaDiag)
     {
         _psaDiag->ParseCommand(_carState->CurrenTime, frame.payload, frame.len);

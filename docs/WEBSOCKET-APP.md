@@ -110,7 +110,13 @@ deploy updated artifacts; Reload app then retrieves that embedded version.
 
 Application sockets use their own handshake callback and transfer state. They
 never become diagnostics clients, change `DiagConnected`, or feed `PsaDiagLib`.
-The existing `/ws` endpoint continues to handle diagnostics. Each fragment is
+The existing `/ws` endpoint continues to handle diagnostics and the bus monitor.
+The monitor page connects with `/ws?monitor=1`: it only receives frame lines
+(several per message, `# dropped <count>` when the bridge had to drop some) and
+does not set `DiagConnected`. Any other `/ws` client is a diagnostic client, and
+the client that last sent a command receives the replies. Each socket's
+disconnect ends only its own part; without a monitor page the frame lines go to
+the diagnostic client, as before. Each fragment is
 sent from queued HTTP work, allowing other HTTP sessions to run between frames;
 no transfer work runs in the protocol tasks or allocates a 64 KiB RAM buffer.
 

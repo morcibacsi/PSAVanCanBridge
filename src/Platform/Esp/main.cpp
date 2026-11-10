@@ -178,7 +178,7 @@ void PrintMessageToWebSocket(const uint8_t network, const uint8_t direction, con
     }
     //offset += sprintf(buffer + offset, "%04X", (unsigned int)(message.crc));
     offset += sprintf(buffer + offset, "\n");
-    webSocketSerial->write((const uint8_t*)buffer, offset);
+    webSocketSerial->WriteMonitorLine(buffer, offset);
 }
 
 void ReadSourceFunction(void * parameter)
