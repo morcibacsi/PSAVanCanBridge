@@ -9,7 +9,7 @@ Dashboard uses the same frame as Setup (`SETUP_PAGE.md`): a top bar with back, t
 - **Under 900 px** (NAC SD, phones): the section list comes first. It is a two-column grid from 600 px, so all five sections fit on 800 × 363. Each entry shows a one-line summary and a badge for warnings (amber) or critical states (red), so the list doubles as an at-a-glance view. Back returns from a section to the list, then to Home.
 - **900 px and wider** (NAC HD/WHD, desktop): the list becomes a sidebar and Drive opens by default. Back returns to Home. The views keep their SD layout; a `db-hd` class on the view enlarges type, rows, the car drawing (`zoom`) and lamp tiles to fill the taller content area.
 
-The bar has **Live on/off** and **Refresh**. Live is on by default; the user can switch it off, and reopening the page turns it on again. The status line shows the time of the last car-state read, `Live every 2 s` while Live is on, and read or delete errors. Before the first reply every value is Unavailable. Returning to Home resets the page, stops Live and cancels pending requests.
+The bar has the **Live** switch (the same `LiveSwitch` as Multimedia: a dot that is green while Live is on) and the icon **Refresh** (`RefreshButton`, also shared with Multimedia). Live is on by default; the user can switch it off, and reopening the page turns it on again. The status line shows the time of the last car-state read, `Live every 2 s` while Live is on, and read or delete errors. Before the first reply every value is Unavailable. Returning to Home resets the page, stops Live and cancels pending requests.
 
 ## Views
 

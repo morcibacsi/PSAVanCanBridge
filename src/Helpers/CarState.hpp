@@ -300,6 +300,7 @@ struct CarState
     // 4: RTx
     // 5: NAC
     uint8_t RADIO_TYPE = 1;
+    static constexpr uint8_t RADIO_TYPE_RD45 = 2;
     static constexpr uint8_t RADIO_TYPE_NAC = 5;
     uint8_t SPEED_SIGN_SPEED_TOLERANCE_PERCENT = 0;
     uint64_t REVERSE_CAMERA_ON_TIMEOUT_MS = 3000;

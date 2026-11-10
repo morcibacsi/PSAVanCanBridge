@@ -123,7 +123,7 @@ export function phoneFromBridge(data) {
     return {
         available: phone.available === true,
         connected: phone.connected === true ? true : phone.connected === false ? false : null,
-        battery: count(phone.battery), signal: count(phone.signal),
+        operator: text(phone.operator) || '', battery: count(phone.battery), signal: count(phone.signal),
         call, label: CALLS[call] || '', calls: count(phone.calls) || 0,
         caller: text(phone.caller) || '', duration: call !== 'none' && duration !== null ? clock(duration) : ''
     };
@@ -149,6 +149,7 @@ export function fromBridge(data) {
             track: reading('Track', text(media.title)),
             artist: reading('Artist', text(media.artist)),
             album: reading('Album', text(media.album)),
+            device: reading('Device', source === 'bluetooth' ? text(media.device) : null),
             folder: reading('Folder', null),
             number: reading('Track number', number),
             total: reading('Total tracks', total),
@@ -161,8 +162,10 @@ export function fromBridge(data) {
             preset: reading('Preset', preset === null ? null : preset ? preset : 'None'),
             name: reading('Station name', text(radio.name)),
             text: reading('Radio text', text(radio.text)),
-            rds: reading('RDS', radio.rds === true ? 'Yes' : null),
-            ta: reading('Traffic announcements', radio.ta === true ? 'Yes' : radio.ta === false ? 'No' : null),
+            // Switched on but not provided by the station: the radio crosses these out.
+            rds: reading('RDS', radio.rds === true ? radio.rdsAvailable === false ? 'Not received' : 'Yes' : null),
+            ta: reading('Traffic announcements', radio.ta === true ? radio.taAvailable === false ? 'Not received' : 'Yes' :
+                radio.ta === false ? 'No' : null),
             pty: reading('Programme type', pty ? 'Code ' + pty : null)
         },
         volume: count(data && data.volume),

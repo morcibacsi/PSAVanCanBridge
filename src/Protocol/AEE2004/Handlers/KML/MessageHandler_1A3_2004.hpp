@@ -12,6 +12,10 @@
 class MessageHandler_1A3_2004 : public IMessageHandler<MessageHandler_1A3_2004>
 {
     private:
+        // The RD45 reports signal and battery as 0-4, not the percentage of the KML layout.
+        static constexpr uint8_t Rd45LevelMaximum = 4;
+        static constexpr uint8_t Rd45PercentPerLevel = 25;
+
         BusMessage message
         {
             .id = 0x1A3,
@@ -22,6 +26,15 @@ class MessageHandler_1A3_2004 : public IMessageHandler<MessageHandler_1A3_2004>
             .offsetMs = 0,
             .isActive = false
         };
+
+        static uint8_t ToPercent(uint8_t value, bool rd45)
+        {
+            if (rd45)
+            {
+                return value <= Rd45LevelMaximum ? static_cast<uint8_t>(value * Rd45PercentPerLevel) : MultimediaSnapshot::UnknownByte;
+            }
+            return value <= 100 ? value : MultimediaSnapshot::UnknownByte;
+        }
 
     public:
         static constexpr uint32_t MessageId = 0x1A3;
@@ -46,13 +59,15 @@ class MessageHandler_1A3_2004 : public IMessageHandler<MessageHandler_1A3_2004>
             multimedia->HasPhone = true;
             multimedia->HasPhoneConnection = true;
             multimedia->PhoneConnected = packet.Connection.data.connected;
-            multimedia->PhoneSignal = packet.NetworkQuality <= 100 ? packet.NetworkQuality : MultimediaSnapshot::UnknownByte;
-            multimedia->PhoneBattery = packet.BatteryPercent <= 100 ? packet.BatteryPercent : MultimediaSnapshot::UnknownByte;
+            const bool rd45 = carState->RADIO_TYPE == CarState::RADIO_TYPE_RD45;
+            multimedia->PhoneSignal = ToPercent(packet.NetworkQuality, rd45);
+            multimedia->PhoneBattery = ToPercent(packet.BatteryPercent, rd45);
             if (!multimedia->PhoneConnected)
             {
                 multimedia->CallState = MultimediaSnapshot::Call::None;
                 multimedia->CallCount = 0;
                 MultimediaText::Clear(multimedia->Caller);
+                MultimediaText::Clear(multimedia->PhoneOperator);
             }
         }
 };

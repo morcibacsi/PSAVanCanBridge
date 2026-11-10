@@ -826,7 +826,9 @@ test('Bridge dashboard reads the bridge, navigates every section, goes live and 
         await press(q('.st-back'));
         b.state.firmware.carstate = Object.assign({}, b.state.firmware.carstate, {Speed: 5000});
         await until(() => /50/.test(item('Drive').textContent), 'live read');
-        await b.click('Live on');
+        assert.equal(q('[aria-label="Live update"]').getAttribute('aria-checked'), 'true');
+        await press(q('[aria-label="Live update"]'));
+        assert.equal(q('[aria-label="Live update"]').getAttribute('aria-checked'), 'false');
         assert.doesNotMatch(b.text('dashboard-status'), /Live every/);
         const reads = commands().filter(c => c === 'GET carstate.json').length;
         await new Promise(resolve => setTimeout(resolve, 2300));
@@ -847,6 +849,7 @@ test('Bridge dashboard reads the bridge, navigates every section, goes live and 
         // Missing data stays Unavailable rather than zero or "no alerts"; errors are shown.
         await press(q('.st-back'));
         b.state.firmware.carstate = {};
+        assert.ok(q('[aria-label="Refresh"] .st-i-refresh')); // The same icon Refresh as Multimedia.
         await b.click('Refresh');
         await until(() => /Read at/.test(b.text('dashboard-status')) &&
             /Unavailable/.test(item('Alerts').querySelector('.st-isum').textContent), 'empty car state');
@@ -2025,6 +2028,17 @@ test('Multimedia shows what the head unit reports over CAN and the call banner',
         assert.match(b.text('mm-status'), /Read at .* · Live every 1 s · Active source: Media/);
         assert.match(b.text('mm-now'), /USB.*Volume 12.*Demo track.*Demo artist · Demo album.*1:05 \/ 3:42.*Track 3 of 12/);
         assert.equal(q('[data-testid="mm-call"]'), null);
+        assert.match(b.text('mm-now'), /Demo operator.*Signal 60%.*Battery 80%/);
+        firmware().multimedia.phone.connected = false;
+        await until(() => !/Demo operator/.test(b.text('mm-now')), 'phone disconnected');
+        assert.doesNotMatch(b.text('mm-now'), /Signal|Battery/);
+        firmware().multimedia.phone.connected = true;
+        // Bluetooth without track tags shows the phone's name, as the EMF does.
+        Object.assign(firmware().multimedia.media, {title: '', artist: '', album: ''});
+        firmware().multimedia.source = 'bluetooth';
+        await until(() => /Bluetooth streaming.*Demo phone/.test(b.text('mm-now')), 'streaming device');
+        assert.doesNotMatch(b.text('mm-now'), /No track information/);
+        Object.assign(firmware().multimedia.media, {title: 'Demo track'});
         // Live polls once per second and follows a source change to the tuner.
         const first = reads();
         firmware().multimedia.source = 'tuner';
@@ -2033,6 +2047,19 @@ test('Multimedia shows what the head unit reports over CAN and the call banner',
         assert.match(b.text('mm-status'), /Active source: Radio/);
         assert.match(b.text('mm-now'), /FM1.*Preset 2.*RDS.*TA.*PTY 10.*89\.8 MHz.*DEMO FM/);
         assert.ok(b.button('Mute'));
+        assert.ok(b.button('Mute').querySelector('.mm-i-snd')); // The radio plays: a speaker with waves.
+        firmware().multimedia.mute = true;
+        await until(() => q('[aria-label="Unmute"]'), 'muted key');
+        assert.ok(b.button('Unmute').querySelector('.mm-i-mute'));
+        assert.match(b.text('mm-now'), /Muted/);
+        firmware().multimedia.mute = false;
+        await until(() => q('[aria-label="Mute"]'), 'unmuted key');
+        // RDS switched on without an RDS signal is crossed out, as on the radio.
+        firmware().multimedia.radio.rdsAvailable = false;
+        await until(() => q('.mm-tag.mm-x'), 'RDS not received');
+        assert.equal(q('.mm-tag.mm-x').textContent, 'RDS');
+        firmware().multimedia.radio.rdsAvailable = true;
+        await until(() => !q('.mm-tag.mm-x'), 'RDS received');
         // A call reported by the hands-free kit shows above the now-playing card.
         Object.assign(firmware().multimedia.phone, {call: 'incoming', calls: 1, caller: 'Demo caller'});
         await until(() => q('[data-testid="mm-call"]'), 'call banner');
@@ -2091,6 +2118,33 @@ test('Multimedia scrolls a track name that is wider than the card and stops when
         b.w.dispatchEvent(new b.w.Event('resize'));
         await until(() => !q('.mm-tk-on'), 'ticker stop');
         assert.equal(b.w.document.querySelectorAll('.mm-tk-c').length, 1);
+    } finally { b.close(); }
+});
+
+test('Multimedia media tile toggles playback only while a media source is active', async () => {
+    const b = browser();
+    const firmware = b.state.firmware;
+    Object.assign(firmware.multimedia, {source: 'bluetooth'});
+    firmware.multimedia.media.state = 'playing';
+    const q = selector => b.w.document.querySelector(selector);
+    const commands = () => firmware.requests.filter(r => r.path === 'multimediaControl');
+    try {
+        await b.start(); await b.click('Multimedia');
+        await until(() => q('[aria-label="Pause"]'), 'pause tile');
+        assert.ok(q('.mm-art-btn .mm-play'));
+        q('[aria-label="Pause"]').click();
+        await until(() => /accepted/.test(b.text('mm-status')), 'command acknowledgement');
+        assert.deepEqual(commands(), [{method: 'POST', path: 'multimediaControl', data: {action: 'mute'}}]);
+        await until(() => !q('.mm-art-btn').disabled, 'release gap');
+        firmware.multimedia.media.state = 'paused';
+        await until(() => q('[aria-label="Play"]'), 'play tile');
+        assert.ok(q('.mm-art-btn .mm-pause'));
+        // With the radio active the same command would mute, so the tile is only an icon.
+        firmware.multimedia.source = 'tuner';
+        await until(() => /DEMO FM/.test(b.text('mm-now')), 'tuner source');
+        await b.click('Media');
+        assert.ok(q('.mm-art'));
+        assert.equal(q('.mm-art-btn'), null);
     } finally { b.close(); }
 });
 
@@ -2168,7 +2222,11 @@ test('Multimedia formats frequencies by band and reports missing bridges', () =>
     assert.equal(unknown.media.number.status, 'unavailable');
     assert.equal(m.phoneFromBridge({phone: {call: 'held', caller: 'x', duration: 3661}}).duration, '61:01');
     assert.equal(m.phoneFromBridge(null).call, 'none');
+    assert.equal(m.phoneFromBridge({phone: {operator: ' Demo '}}).operator, 'Demo');
+    assert.equal(m.phoneFromBridge({phone: {battery: null}}).battery, null);
     assert.equal(m.hasNativeMedia(), false);
+    assert.equal(m.fromBridge({ageMs: 10, source: 'bluetooth', media: {device: ' Demo phone '}}).media.device.value, 'Demo phone');
+    assert.equal(m.fromBridge({ageMs: 10, source: 'usb', media: {device: 'Demo phone'}}).media.device.status, 'unavailable');
 });
 
 test('Car status isolates absent, failing and invalid APIs without displaying misleading zeros', async () => {

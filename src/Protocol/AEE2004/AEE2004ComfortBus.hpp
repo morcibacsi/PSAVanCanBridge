@@ -60,6 +60,7 @@
 #include "Handlers/RAD/MessageHandler_265_2004.hpp"
 #include "Handlers/RAD/MessageHandler_2A5_2004.hpp"
 #include "Handlers/RAD/MessageHandler_2E3_2004.hpp"
+#include "Handlers/RAD/MessageHandler_323_2004.hpp"
 #include "Handlers/RAD/MessageHandler_325_2004.hpp"
 #include "Handlers/RAD/MessageHandler_363_2004.hpp"
 #include "Handlers/RAD/MessageHandler_3A5_2004.hpp"
@@ -134,6 +135,7 @@ class AEE2004ComfortBus : public IProtocolHandler
         MessageHandler_265_2004,
         MessageHandler_2A5_2004,
         MessageHandler_2E3_2004,
+        MessageHandler_323_2004,
         MessageHandler_325_2004,
         MessageHandler_363_2004,
         MessageHandler_3A5_2004,

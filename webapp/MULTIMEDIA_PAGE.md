@@ -19,15 +19,19 @@ Open **Multimedia** on Home to see what the head unit is playing. The bridge cap
 | `ageMs` | Time since the last captured frame; `null` before any. Older than 5 s shows **Head unit silent** in the status line, `null` shows **No multimedia data from the head unit yet** |
 | `power`, `mute`, `volume` | Radio power, mute and volume 0-30; shown as **Muted** and **Volume n** tags |
 | `source` | `unknown`, `off`, `tuner`, `cd`, `cdChanger`, `aux`, `usb`, `ipod`, `bluetooth`, `other` |
-| `media` | `state` (`unknown`, `stopped`, `playing`, `paused`, `fastForward`, `rewind`), `title`, `artist`, `album`, `track`, `total`, `elapsed` and `duration` in seconds |
-| `radio` | `band` (`FM1`, `FM2`, `FM3`, `FMT`, `MW`, `LW`, `DAB`), `frequencyKhz`, raw `frequencySteps`, `preset`, `name`, `text`, `rds`, `ta`, `taActive`, `af`, `pty` |
-| `phone` | `available`, `connected`, `battery`, `signal`, `call` (`none`, `incoming`, `outgoing`, `active`, `held`), `calls`, `caller`, `duration` in seconds |
+| `media` | `state` (`unknown`, `stopped`, `playing`, `paused`, `fastForward`, `rewind`), `title`, `artist`, `album`, `device` (the phone streaming over Bluetooth), `track`, `total`, `elapsed` and `duration` in seconds |
+| `radio` | `band` (`FM1`, `FM2`, `FM3`, `FMT`, `MW`, `LW`, `DAB`), `frequencyKhz`, raw `frequencySteps`, `preset`, `name`, `text`, `rds`, `rdsAvailable`, `ta`, `taAvailable`, `taActive`, `af`, `pty` |
+| `phone` | `available`, `connected`, `operator`, `battery` and `signal` in percent, `call` (`none`, `incoming`, `outgoing`, `active`, `held`), `calls`, `caller`, `duration` in seconds |
 
 The frames behind each field are listed in `docs/CAN-MULTIMEDIA.md`. On the NAC the audio export has a single text field per source, so artist and album stay empty there; the native getters fill them.
 
 ## Track name
 
-The media title stays on one line. When it is wider than the card it scrolls left at 40 px/s (`TICKER_SPEED`), holding the start still for the first fifth of each loop; the text is shown twice with a 48 px gap so the loop has no jump, and the second copy is hidden from assistive tools. The width is measured on each new title and on resize, so a title that fits stops scrolling. The animation uses `-webkit-` keyframes, which the NAC runs (device-verified in `NAC_DEVELOPMENT_NOTES.md`); check the speed and smoothness on the NAC.
+The media title stays on one line. During Bluetooth streaming without track tags the phone's name is shown instead, like on the EMF. When it is wider than the card it scrolls left at 40 px/s (`TICKER_SPEED`), holding the start still for the first fifth of each loop; the text is shown twice with a 48 px gap so the loop has no jump, and the second copy is hidden from assistive tools. The width is measured on each new title and on resize, so a title that fits stops scrolling. The animation uses `-webkit-` keyframes, which the NAC runs (device-verified in `NAC_DEVELOPMENT_NOTES.md`); check the speed and smoothness on the NAC.
+
+## Phone status
+
+While a phone is reported and not disconnected, the tags of the now-playing card also show the operator and **Signal n%** and **Battery n%** when known, in both views.
 
 ## Call banner
 
@@ -57,7 +61,9 @@ With bridge data the reported source decides: the tuner opens the Radio view, CD
 
 ## Remote controls
 
-The deck sits under the now-playing card. **Previous**, the centre key and **Next** are round icon buttons (76 px, centre 96 px) in the middle; **Source** is a labelled 64 px button on the left and **Volume −** / **Volume +** are on the right. Icons are CSS shapes (no fonts or images). Below 640 px the round keys take their own row and Source/volume move under them; at 1200 px and wider everything is scaled up. The selected Media/Radio view does not change the target: commands act on the NAC's actual active source. Previous/Next may seek stations on radio. Source cycles sources. The centre key sends `mute`, which emulates simultaneous volume up/down: the owner confirmed it mutes radio and pauses media. It follows the detected active source (not the view): **Play/pause** with a play/pause icon when the source is media, **Mute** with a muted-speaker icon otherwise. The UI does not claim a play/pause or mute state.
+While a media source is active, the large tile of the Media view is also a play/pause key (labelled **Pause** or **Play** for assistive tools). It sends the same `mute` action as the centre key and follows the same pending rules; with the radio active or the demo bridge it is only an icon.
+
+The deck sits under the now-playing card. **Previous**, the centre key and **Next** are round icon buttons (76 px, centre 96 px) in the middle; **Source** is a labelled 64 px button on the left and **Volume −** / **Volume +** are on the right. Icons are CSS shapes (no fonts or images). Below 640 px the round keys take their own row and Source/volume move under them; at 1200 px and wider everything is scaled up. The selected Media/Radio view does not change the target: commands act on the NAC's actual active source. Previous/Next may seek stations on radio. Source cycles sources. The centre key sends `mute`, which emulates simultaneous volume up/down: the owner confirmed it mutes radio and pauses media. It follows the detected active source (not the view): **Play/pause** with a play/pause icon when the source is media, otherwise a speaker that follows the reported mute state: with sound waves and labelled **Mute** while the radio plays, crossed out and labelled **Unmute** while it is muted. The centre key shows no play or pause state.
 
 Each explicit tap uses the existing bridge (`request(method, path, data, done)`) at the boot endpoint with `?api=1`:
 

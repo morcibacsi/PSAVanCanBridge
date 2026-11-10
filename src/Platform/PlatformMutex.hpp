@@ -5,6 +5,12 @@
 #ifdef PLATFORM_NATIVE
 #include <chrono>
 #include <mutex>
+#include <thread>
+
+inline void PlatformSleepOneTick()
+{
+    std::this_thread::yield();
+}
 
 class PlatformRecursiveMutex
 {
@@ -25,6 +31,12 @@ public:
 #else
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
+
+inline void PlatformSleepOneTick()
+{
+    vTaskDelay(1);
+}
 
 class PlatformRecursiveMutex
 {

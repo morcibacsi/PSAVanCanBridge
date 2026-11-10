@@ -131,6 +131,20 @@ static void TestText()
     const uint8_t wide[] = { 0x00, 'H', 0x00, 'i', 0x00, 0x00, 0x00, 'x' };
     MultimediaText::Set(text, wide, sizeof(wide), MultimediaText::Encoding::Detect);
     assert(std::strcmp(text, "Hi") == 0);
+    // ID3 tags are UTF-8; the radio's byte limit can cut the last character in half.
+    char tagText[16];
+    const uint8_t utf8[] = { 'd', 'i', 0xC3, 0xB3, 'f', 0xC3 };
+    MultimediaText::Set(tagText, utf8, sizeof(utf8));
+    assert(std::strcmp(tagText, "di\xC3\xB3" "f") == 0);
+    const uint8_t cutAtTerminator[] = { 'f', 0xC3, 0x00, 'x' };
+    MultimediaText::Set(tagText, cutAtTerminator, sizeof(cutAtTerminator));
+    assert(std::strcmp(tagText, "f") == 0);
+    const uint8_t latinAccents[] = { 0xE1, 'r', 'v', 0xED, 'z' };
+    MultimediaText::Set(tagText, latinAccents, sizeof(latinAccents));
+    assert(std::strcmp(tagText, "\xC3\xA1rv\xC3\xADz") == 0);
+    const uint8_t fits[] = { 'a', 'b', 'c', 'd', 'e', 'f', 0xC3, 0xB3, 'x' };
+    MultimediaText::Set(text, fits, sizeof(fits));
+    assert(std::strcmp(text, "abcdef") == 0); // A character that does not fit ends the text.
     const uint8_t longText[] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j' };
     MultimediaText::Set(text, longText, sizeof(longText));
     assert(std::strcmp(text, "abcdefg") == 0);
@@ -149,13 +163,21 @@ static void TestAee2004()
     // FM1, preset 3, 760 steps -> 88.0 MHz.
     Feed(bus, state, Frame(0x225, { 0x00, 0x30, 0x10, 0x02, 0xF8 }));
     Feed(bus, state, Frame(0x2A5, { 'R', 'A', 'D', 'I', 'O', ' ', '1', ' ' }));
-    Feed(bus, state, Frame(0x265, { 0x12, 0x00, 0x00, 0x0A }));
+    // RDS on but not received (as logged on an RD45), TA on and available, TA playing.
+    Feed(bus, state, Frame(0x265, { 0x96, 0x00, 0x00, 0x0A }));
     Snapshot data = Read(state);
     assert(data.Power && data.ActiveSource == Snapshot::Source::Tuner && data.Volume == 12);
     assert(data.TunerBand == Snapshot::Band::Fm1 && data.Preset == 3);
     assert(data.FrequencySteps == 760 && data.FrequencyKhz == 88000);
     assert(std::strcmp(data.StationName, "RADIO 1") == 0);
     assert(data.TrafficAnnouncements && data.TrafficAnnouncementActive && data.ProgrammeType == 10);
+    assert(data.HasRds && !data.RdsAvailable && data.TrafficAvailable);
+    Feed(bus, state, Frame(0x265, { 0xA0, 0x00, 0x00, 0x0A }));
+    assert(Read(state).HasRds && Read(state).RdsAvailable && !Read(state).TrafficAnnouncements);
+
+    // Radio text follows the same 4-byte header as CD text.
+    Feed(bus, state, Segment(0x0A4, Text({ 0x10, 0x00, 0x00, 0x00 }, "Demo radio text", 64)));
+    assert(std::strcmp(Read(state).RadioText, "Demo radio text") == 0);
 
     // CD text arrives as an ISO-TP transfer: track artist/title.
     Feed(bus, state, Frame(0x165, { 0x80, 0xC0, 0x20, 0x00 }));
@@ -172,13 +194,33 @@ static void TestAee2004()
     data = Read(state);
     assert(data.ActiveSource == Snapshot::Source::Usb && data.Title[0] == '\0' && data.TrackNumber == Snapshot::UnknownWord);
     std::vector<uint8_t> tag = { 0x63 };
-    tag = Text(tag, "USB artist", 11);
     tag = Text(tag, "USB title", 10);
+    tag = Text(tag, "USB artist", 11);
     Feed(bus, state, Segment(0x2E3, tag));
     Feed(bus, state, Frame(0x363, { 0x00, 0x07, 0x00, 0x0C, 0x00, 0x00, 0x14, 0x02 }));
     data = Read(state);
     assert(std::strcmp(data.Artist, "USB artist") == 0 && std::strcmp(data.Title, "USB title") == 0);
     assert(data.TrackNumber == 7 && data.TrackCount == 12 && data.ElapsedSeconds == 125);
+
+    // 0x323 reports both players; only the selected source's state counts.
+    Feed(bus, state, Frame(0x323, { 0x00, 0x00, 0x20, 0x00, 0x02, 0x01, 0x00 }));
+    assert(Read(state).Playback == Snapshot::PlayState::Playing);
+    Feed(bus, state, Frame(0x165, { 0x80, 0x84, 0x70, 0x02 }));
+    Feed(bus, state, Frame(0x323, { 0x00, 0x00, 0x20, 0x00, 0x00, 0x01, 0x00 }));
+    assert(Read(state).ActiveSource == Snapshot::Source::Bluetooth && Read(state).Playback == Snapshot::PlayState::Paused);
+    Feed(bus, state, Frame(0x323, { 0x00, 0x00, 0x20, 0x00, 0x00, 0x02, 0x00 }));
+    assert(Read(state).Playback == Snapshot::PlayState::Playing);
+    Feed(bus, state, Frame(0x323, { 0x00, 0x00, 0x20, 0x00, 0x00, 0x06, 0x00 }));
+    assert(Read(state).Playback == Snapshot::PlayState::Unknown);
+
+    // Streaming mode names the phone; it survives a source change and clears on disconnect.
+    Feed(bus, state, Segment(0x123, Text({ 0x41 }, "Demo phone", 20)));
+    assert(std::strcmp(Read(state).StreamingDevice, "Demo phone") == 0);
+    Feed(bus, state, Frame(0x165, { 0x80, 0x84, 0x10, 0x00 }));
+    Feed(bus, state, Frame(0x165, { 0x80, 0x84, 0x60, 0x00 }));
+    assert(std::strcmp(Read(state).StreamingDevice, "Demo phone") == 0);
+    Feed(bus, state, Segment(0x123, Text({ 0x44 }, "", 20)));
+    assert(Read(state).StreamingDevice[0] == '\0');
 
     // KML: phone connected, incoming call with a caller name, then the call is answered.
     Feed(bus, state, Frame(0x1A3, { 0x80, 0x00, 0x50, 0x40, 0x00, 0x00, 0x00 }));
@@ -195,6 +237,26 @@ static void TestAee2004()
     Feed(bus, state, Segment(0x123, Text({ 0x10, 0x00, 0x00 }, "", 20)));
     data = Read(state);
     assert(data.CallState == Snapshot::Call::None && data.CallCount == 0 && data.Caller[0] == '\0');
+
+    // Operator mode: the operator fills the first text slot, the phone name the second.
+    Feed(bus, state, Segment(0x123, Text(Text({ 0x20, 0xC0 }, "Demo operator", 20), "Demo phone", 20)));
+    assert(std::strcmp(Read(state).PhoneOperator, "Demo operator") == 0);
+    Feed(bus, state, Segment(0x123, Text({ 0x20, 0x40 }, "Demo phone", 20)));
+    assert(Read(state).PhoneOperator[0] == '\0');
+
+    // The RD45 reports 0-4 levels; other radios report a percentage.
+    state.RADIO_TYPE = CarState::RADIO_TYPE_RD45;
+    Feed(bus, state, Segment(0x123, Text({ 0x20, 0x80 }, "Demo operator", 20)));
+    Feed(bus, state, Frame(0x1A3, { 0x80, 0x00, 0x04, 0x02, 0xF0, 0x09, 0x70 }));
+    data = Read(state);
+    assert(data.PhoneSignal == 100 && data.PhoneBattery == 50 && data.PhoneOperator[0] != '\0');
+    Feed(bus, state, Frame(0x1A3, { 0x80, 0x00, 0x05, 0xFF, 0xF0, 0x09, 0x70 }));
+    data = Read(state);
+    assert(data.PhoneSignal == Snapshot::UnknownByte && data.PhoneBattery == Snapshot::UnknownByte);
+    // A phone that disconnects takes its operator with it.
+    Feed(bus, state, Frame(0x1A3, { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }));
+    assert(Read(state).PhoneOperator[0] == '\0');
+    state.RADIO_TYPE = 1;
 
     // Frames of a source-side AEE2004 bus never reach the multimedia state.
     CarState source;

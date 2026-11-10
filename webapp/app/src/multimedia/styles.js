@@ -10,8 +10,8 @@ const tri = (side, size, half) => 'width:0;height:0;border-' + side + ':' + size
     (side === 'left' || side === 'right' ? 'border-top:' + half + 'px solid transparent;border-bottom:' + half + 'px solid transparent;' :
         'border-left:' + half + 'px solid transparent;border-right:' + half + 'px solid transparent;');
 const speaker = [
-    ['.mm-i-mute:before,.mm-i-vdn:before,.mm-i-vup:before', shape + 'left:3px;top:11px;width:6px;height:10px;background:' + fg + ';'],
-    ['.mm-i-mute:after,.mm-i-vdn:after,.mm-i-vup:after', shape + 'left:3px;top:6px;' + tri('right', 12, 10)]
+    ['.mm-i-mute:before,.mm-i-snd:before,.mm-i-vdn:before,.mm-i-vup:before', shape + 'left:3px;top:11px;width:6px;height:10px;background:' + fg + ';'],
+    ['.mm-i-mute:after,.mm-i-snd:after,.mm-i-vdn:after,.mm-i-vup:after', shape + 'left:3px;top:6px;' + tri('right', 12, 10)]
 ];
 
 // Holds the start for the first fifth (TICKER_HOLD), then moves one text copy to the left.
@@ -20,15 +20,9 @@ const ticker = '@-webkit-keyframes mm-tk{0%,20%{-webkit-transform:translateX(0)}
     '@keyframes mm-tk{0%,20%{transform:translateX(0)}100%{transform:translateX(-50%)}}';
 
 export default ticker + css([
-    // Top-bar actions: view segments, Live toggle and an icon Refresh.
+    // Top-bar actions: view segments and the shared Live switch and Refresh.
     ['.mm-acts', 'display:inline-block;white-space:nowrap;font-size:0;'],
     ['.st .mm-acts .st-seg button', 'height:44px;min-width:0;'],
-    ['.st .mm-live', 'padding:0 12px 0 10px;font-size:15px;color:#9fb2c3;background:#1a2632;'],
-    ['.mm-live:before', 'content:"";display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:5px;' +
-        'background:#4b5b6a;vertical-align:0;'],
-    ['.st .mm-live.on', 'color:#9fd0ff;border-color:#4aa3f0;'],
-    ['.mm-live.on:before', 'background:#6fd19a;'],
-    ['.st .mm-refresh', 'width:48px;padding:0;'],
     // Call banner above the now-playing card while the hands-free kit reports a call.
     ['.mm-call', 'display:block;box-sizing:border-box;margin:2px 0 10px;padding:10px 16px;background:#173a2a;' +
         'border:1px solid #2f7a52;border-radius:10px;'],
@@ -44,11 +38,17 @@ export default ticker + css([
     ['.mm-pause:after', shape + 'left:32px;top:28px;width:8px;height:36px;border-left:10px solid #fff;border-right:10px solid #fff;'],
     ['.mm-stop:after', shape + 'left:32px;top:32px;width:28px;height:28px;background:#dfe7ee;'],
     ['.mm-band', 'font-size:26px;'],
-    ['.mm-art+.mm-info', 'overflow:hidden;padding-left:16px;'],
+    ['.mm-art+.mm-info,.mm-art-btn+.mm-info', 'overflow:hidden;padding-left:16px;'],
+    // The media tile doubles as a play/pause key; the tile inside keeps its look.
+    ['.st .mm-art-btn,.st .mm-art-btn:disabled', 'float:left;height:auto;padding:0;border:0;border-radius:10px;background:none;'],
+    ['.mm-art-btn .mm-art', 'float:none;display:block;'],
+    ['.st .mm-art-btn.mm-hit .mm-art', 'background:#4aa3f0;'],
     ['.mm-tags', 'display:block;font-size:0;'],
     ['.mm-tag', 'display:inline-block;margin:0 6px 6px 0;padding:0 9px;border:1px solid #3b5368;border-radius:12px;' +
         'font-size:14px;line-height:22px;color:#9fb2c3;'],
     ['.mm-tag.mm-on', 'border-color:#4aa3f0;color:#9fd0ff;'],
+    // Switched on but not received, crossed out as on the radio's display.
+    ['.mm-tag.mm-x', 'color:#7d8c99;text-decoration:line-through;'],
     ['.mm-big', 'display:block;font-size:40px;line-height:46px;font-weight:bold;'],
     ['.mm-title', 'display:block;font-size:26px;line-height:32px;font-weight:bold;word-wrap:break-word;'],
     ['.mm-line', 'display:block;font-size:18px;line-height:24px;color:#cfe0ee;word-wrap:break-word;'],
@@ -93,6 +93,9 @@ export default ticker + css([
     ['.mm-i-pp:before', shape + 'left:3px;top:7px;' + tri('left', 13, 9)],
     ['.mm-i-pp:after', shape + 'left:18px;top:7px;width:4px;height:18px;border-left:4px solid ' + fg + ';border-right:4px solid ' + fg + ';'],
     ...speaker,
+    // Sound waves: two arcs drawn by the right border of rounded boxes.
+    ['.mm-i-snd i', 'left:13px;top:11px;width:5px;height:10px;border-right:3px solid ' + fg + ';border-radius:0 8px 8px 0;'],
+    ['.mm-i-snd b', 'left:17px;top:6px;width:8px;height:20px;border-right:3px solid ' + fg + ';border-radius:0 12px 12px 0;'],
     ['.mm-i-mute i,.mm-i-mute b', 'left:17px;top:15px;width:13px;height:3px;background:' + fg + ';'],
     ['.mm-i-mute i', turn(45)],
     ['.mm-i-mute b', turn(-45)],
@@ -101,10 +104,7 @@ export default ticker + css([
     ['.mm-i-src i', 'left:3px;top:9px;width:20px;height:3px;background:' + fg + ';'],
     ['.mm-i-src i:after', shape + 'left:18px;top:-5px;' + tri('left', 9, 6.5)],
     ['.mm-i-src b', 'left:9px;top:20px;width:20px;height:3px;background:' + fg + ';'],
-    ['.mm-i-src b:after', shape + 'left:-7px;top:-5px;' + tri('right', 9, 6.5)],
-    ['.mm-i-refresh:before', shape + 'left:7px;top:7px;width:12px;height:12px;border:3px solid ' + fg + ';' +
-        'border-right-color:transparent;border-radius:9px;'],
-    ['.mm-i-refresh:after', shape + 'left:18px;top:8px;' + tri('top', 8, 5)]
+    ['.mm-i-src b:after', shape + 'left:-7px;top:-5px;' + tri('right', 9, 6.5)]
 ]) +
 // Too narrow for one row: transport keys on top, Source and volume underneath.
 '@media screen and (max-width:639px){' + css([
@@ -117,7 +117,7 @@ export default ticker + css([
     ['.st .mm-main', 'margin:0 16px;'],
     ['.st .mm-left .mm-pill', 'width:96px;'],
     ['.st .mm-acts .st-seg button', 'padding:0 8px;'],
-    ['.st .mm-live', 'padding:0 8px;'],
+    ['.st .mm-acts .st-live', 'padding:0 8px;'],
     ['.mm-art', 'width:64px;height:64px;line-height:64px;'],
     ['.mm-band', 'font-size:20px;'],
     ['.mm-play:after', 'left:24px;top:18px;border-left-width:22px;border-top-width:14px;border-bottom-width:14px;'],
@@ -127,14 +127,14 @@ export default ticker + css([
 ]) + '}' +
 // NAC HD/WHD: more room, so bigger keys and type.
 '@media screen and (min-width:1200px){' + css([
-    ['.st .mm-acts .st-seg button,.st .mm-live', 'height:52px;font-size:17px;'],
-    ['.st .mm-refresh', 'width:56px;height:52px;'],
+    ['.st .mm-acts .st-seg button,.st .mm-acts .st-live', 'height:52px;font-size:17px;'],
+    ['.st .mm-acts .st-refresh', 'width:56px;height:52px;'],
     ['.mm-hero', 'margin-bottom:22px;padding:18px 22px;'],
     ['.mm-art', 'width:128px;height:128px;line-height:128px;font-size:36px;'],
     ['.mm-play:after', 'left:50px;top:40px;border-left-width:38px;border-top-width:24px;border-bottom-width:24px;'],
     ['.mm-pause:after', 'left:44px;top:40px;width:12px;height:48px;border-left-width:14px;border-right-width:14px;'],
     ['.mm-stop:after', 'left:45px;top:45px;width:38px;height:38px;'],
-    ['.mm-art+.mm-info', 'padding-left:22px;'],
+    ['.mm-art+.mm-info,.mm-art-btn+.mm-info', 'padding-left:22px;'],
     ['.mm-tag', 'font-size:16px;line-height:26px;padding:0 12px;'],
     ['.mm-big', 'font-size:56px;line-height:64px;'],
     ['.mm-title', 'font-size:34px;line-height:42px;'],

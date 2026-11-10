@@ -3,7 +3,7 @@ import {dashboard} from '../dashboard/model';
 import metadata from '../dashboard/metadata.json';
 import {time} from '../format';
 import {SYMBOLS, GENERIC} from '../dashboard/lamps';
-import {useWide, Frame, Nav, Dot, Row, Chip, Button, Buttons} from '../components/ui';
+import {useWide, Frame, Nav, Dot, Row, LiveSwitch, RefreshButton, Button, Buttons} from '../components/ui';
 
 export const LIVE_INTERVAL = 2000;
 
@@ -341,8 +341,8 @@ export default function DashboardPage({bridge, onExit}) {
         resetKey={(confirming ? 'confirm' : '') + (active ? active.key : '')} kind={busy ? '' : notice && notice.kind}
         status={busy || (notice ? notice.text : bridge.demo ? <span><span className="db-tag">SAMPLE</span>
             {'Demo bridge · invented values · ' + state}</span> : state)}
-        actions={<span><Chip onClick={() => setLive(!live)}>{live ? 'Live on' : 'Live off'}</Chip>
-            <Button primary disabled={!!busy} onClick={refresh}>Refresh</Button></span>}>
+        actions={<span><LiveSwitch on={live} onToggle={setLive} />
+            <RefreshButton disabled={!!busy} onClick={refresh} /></span>}>
         {confirming ? confirmView() : active ? <div aria-label={active.title} className={wide ? 'db-hd' : ''}>
             {active.description ? <p className="st-desc">{active.description}</p> : null}{views[active.key]()}</div> : nav()}
     </Frame>;

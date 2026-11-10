@@ -177,6 +177,7 @@ cJSON* DeviceApi::GetMultimedia() const
     cJSON_AddStringToObject(media, "title", data->Title);
     cJSON_AddStringToObject(media, "artist", data->Artist);
     cJSON_AddStringToObject(media, "album", data->Album);
+    cJSON_AddStringToObject(media, "device", data->StreamingDevice);
     AddNumber(media, "track", data->TrackNumber, Snapshot::UnknownWord);
     AddNumber(media, "total", data->TrackCount, Snapshot::UnknownWord);
     AddNumber(media, "elapsed", data->ElapsedSeconds, Snapshot::UnknownWord);
@@ -198,7 +199,9 @@ cJSON* DeviceApi::GetMultimedia() const
     cJSON_AddStringToObject(radio, "name", data->StationName);
     cJSON_AddStringToObject(radio, "text", data->RadioText);
     cJSON_AddBoolToObject(radio, "rds", data->HasRds);
+    cJSON_AddBoolToObject(radio, "rdsAvailable", data->RdsAvailable);
     cJSON_AddBoolToObject(radio, "ta", data->TrafficAnnouncements);
+    cJSON_AddBoolToObject(radio, "taAvailable", data->TrafficAvailable);
     cJSON_AddBoolToObject(radio, "taActive", data->TrafficAnnouncementActive);
     cJSON_AddBoolToObject(radio, "af", data->AlternativeFrequencies);
     AddNumber(radio, "pty", data->ProgrammeType, Snapshot::UnknownByte);
@@ -206,6 +209,7 @@ cJSON* DeviceApi::GetMultimedia() const
     cJSON* phone = cJSON_AddObjectToObject(json, "phone");
     cJSON_AddBoolToObject(phone, "available", data->HasPhone);
     AddFlag(phone, "connected", data->HasPhoneConnection, data->PhoneConnected);
+    cJSON_AddStringToObject(phone, "operator", data->PhoneOperator);
     AddNumber(phone, "battery", data->PhoneBattery, Snapshot::UnknownByte);
     AddNumber(phone, "signal", data->PhoneSignal, Snapshot::UnknownByte);
     cJSON_AddStringToObject(phone, "call", CallName(data->CallState));

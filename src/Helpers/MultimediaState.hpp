@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "Platform/PlatformMutex.hpp"
+
 // What the head unit reports on the destination bus: captured from the frames it exchanges
 // with the display, cluster and hands-free kit, never requested by the bridge.
 struct MultimediaSnapshot
@@ -36,6 +38,8 @@ struct MultimediaSnapshot
     uint16_t TrackCount = UnknownWord;
     uint16_t ElapsedSeconds = UnknownWord;
     uint16_t DurationSeconds = UnknownWord;
+    // Name of the phone streaming over Bluetooth; it outlives source changes.
+    char StreamingDevice[64] = { 0 };
 
     Band TunerBand = Band::Unknown;
     // Raw tuner steps from the head unit; FrequencyKhz is derived for FM, MW and LW only.
@@ -44,8 +48,12 @@ struct MultimediaSnapshot
     uint8_t Preset = UnknownByte;
     char StationName[40] = { 0 };
     char RadioText[132] = { 0 };
+    // RDS and TA are each switched on by the user; the radio crosses them out while the
+    // station does not provide the service, so "on" and "available" are kept apart.
     bool HasRds = false;
+    bool RdsAvailable = false;
     bool TrafficAnnouncements = false;
+    bool TrafficAvailable = false;
     bool TrafficAnnouncementActive = false;
     bool AlternativeFrequencies = false;
     uint8_t ProgrammeType = UnknownByte;
@@ -53,6 +61,8 @@ struct MultimediaSnapshot
     bool HasPhone = false;
     bool HasPhoneConnection = false;
     bool PhoneConnected = false;
+    char PhoneOperator[64] = { 0 };
+    // Percent; radios with a coarser scale are converted by their handler.
     uint8_t PhoneBattery = UnknownByte;
     uint8_t PhoneSignal = UnknownByte;
     Call CallState = Call::None;
@@ -114,10 +124,15 @@ class MultimediaState
         Writer Update(uint64_t currentTime) { return Writer(*this, currentTime); }
 
         // Returns false only when the writer kept changing the data during every attempt.
+        // Not for the receive task: a retry sleeps, so a preempted writer can finish.
         bool Read(MultimediaSnapshot& snapshot) const
         {
             for (int attempt = 0; attempt < 8; ++attempt)
             {
+                if (attempt > 0)
+                {
+                    PlatformSleepOneTick();
+                }
                 const uint32_t before = _sequence.load(std::memory_order_acquire);
                 if (before & 1)
                 {
@@ -134,10 +149,13 @@ class MultimediaState
         }
 };
 
-// Text fields arrive padded with NUL or spaces, as Latin-1 or (0x328 "Unicode") UTF-16BE.
+// Text fields arrive padded with NUL or spaces, as UTF-8 (ID3 tags), Latin-1 or (0x328
+// "Unicode") UTF-16BE.
 namespace MultimediaText
 {
-    enum class Encoding : uint8_t { Latin1, Utf16Be, Detect };
+    // EightBit: UTF-8 when the bytes are valid UTF-8, otherwise Latin-1. Accented Latin-1 text
+    // practically never forms valid UTF-8. Detect also recognises UTF-16BE.
+    enum class Encoding : uint8_t { EightBit, Detect, Latin1, Utf8, Utf16Be };
 
     inline size_t AppendUtf8(char* destination, size_t capacity, size_t length, uint16_t codePoint)
     {
@@ -175,19 +193,88 @@ namespace MultimediaText
         return length >= 2 && source[0] == 0x00 && source[1] != 0x00;
     }
 
+    // Bytes in the UTF-8 sequence that starts with this lead byte; 0 when it cannot start one.
+    inline size_t Utf8SequenceLength(uint8_t lead)
+    {
+        if (lead < 0x80)
+        {
+            return 1;
+        }
+        if (lead >= 0xC2 && lead <= 0xDF)
+        {
+            return 2;
+        }
+        if (lead >= 0xE0 && lead <= 0xEF)
+        {
+            return 3;
+        }
+        return lead >= 0xF0 && lead <= 0xF4 ? 4 : 0;
+    }
+
+    // The sequence's bytes that are present, up to the field's end or its NUL terminator. The
+    // radio cuts long tags at a byte limit, which can leave a partial last character.
+    inline size_t Utf8BytesPresent(const uint8_t* source, size_t length, size_t sequence)
+    {
+        size_t present = 1;
+        while (present < sequence && present < length && source[present] != 0x00)
+        {
+            ++present;
+        }
+        return present;
+    }
+
+    inline bool IsUtf8(const uint8_t* source, size_t length)
+    {
+        for (size_t i = 0; i < length && source[i] != 0x00; )
+        {
+            const size_t sequence = Utf8SequenceLength(source[i]);
+            if (sequence == 0)
+            {
+                return false;
+            }
+            const size_t present = Utf8BytesPresent(source + i, length - i, sequence);
+            for (size_t k = 1; k < present; ++k)
+            {
+                if ((source[i + k] & 0xC0) != 0x80)
+                {
+                    return false;
+                }
+            }
+            i += present;
+        }
+        return true;
+    }
+
     // Converts to NUL-terminated UTF-8, stopping at the first NUL character and dropping
     // control characters and trailing padding. A character that does not fit is dropped.
     template<size_t Capacity>
-    void Set(char (&destination)[Capacity], const uint8_t* source, size_t length, Encoding encoding = Encoding::Latin1)
+    void Set(char (&destination)[Capacity], const uint8_t* source, size_t length, Encoding encoding = Encoding::EightBit)
     {
         if (encoding == Encoding::Detect)
         {
-            encoding = LooksLikeUtf16(source, length) ? Encoding::Utf16Be : Encoding::Latin1;
+            encoding = LooksLikeUtf16(source, length) ? Encoding::Utf16Be : Encoding::EightBit;
+        }
+        if (encoding == Encoding::EightBit)
+        {
+            encoding = IsUtf8(source, length) ? Encoding::Utf8 : Encoding::Latin1;
         }
         size_t written = 0;
         const size_t step = encoding == Encoding::Utf16Be ? 2 : 1;
         for (size_t i = 0; i + step <= length; i += step)
         {
+            if (encoding == Encoding::Utf8 && source[i] >= 0x80)
+            {
+                const size_t sequence = Utf8SequenceLength(source[i]);
+                const size_t present = Utf8BytesPresent(source + i, length - i, sequence);
+                if (present < sequence || written + sequence >= Capacity)
+                {
+                    break;
+                }
+                std::memcpy(destination + written, source + i, sequence);
+                written += sequence;
+                i += sequence - 1;
+                continue;
+            }
             const uint16_t codePoint = step == 2 ? static_cast<uint16_t>((source[i] << 8) | source[i + 1]) : source[i];
             if (codePoint == 0)
             {

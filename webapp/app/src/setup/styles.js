@@ -27,6 +27,20 @@ export default css([
     ['.st-acts button', 'margin-left:8px;'],
     ['.st .st-chip', 'background:transparent;border-color:#4aa3f0;color:#9fd0ff;font-size:14px;padding:0 12px;'],
     ['.st .st-chip.st-bad', 'border-color:#ff8a80;color:#ffb3ad;'],
+    // Live switch: a dot that turns green while the page polls.
+    ['.st .st-live', 'padding:0 12px 0 10px;font-size:15px;color:#9fb2c3;background:#1a2632;'],
+    ['.st-live:before', 'content:"";display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:5px;' +
+        'background:#4b5b6a;vertical-align:0;'],
+    ['.st .st-live.on', 'color:#9fd0ff;border-color:#4aa3f0;'],
+    ['.st-live.on:before', 'background:#6fd19a;'],
+    // Icon Refresh: an open ring with an arrow head, drawn in a 32 × 32 box.
+    ['.st .st-refresh', 'width:48px;padding:0;'],
+    ['.st-i-refresh', 'display:inline-block;position:relative;width:32px;height:32px;vertical-align:middle;'],
+    ['.st-i-refresh:before', 'content:"";position:absolute;left:7px;top:7px;width:12px;height:12px;' +
+        'border:3px solid #eef3f7;border-right-color:transparent;border-radius:9px;'],
+    ['.st-i-refresh:after', 'content:"";position:absolute;left:18px;top:8px;width:0;height:0;border-top:8px solid #eef3f7;' +
+        'border-left:5px solid transparent;border-right:5px solid transparent;'],
+    ['.st button:disabled .st-i-refresh', 'opacity:.35;'],
     ['.st-head', 'overflow:hidden;padding-top:3px;'],
     ['.st .st-title', 'font-size:20px;line-height:24px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'],
     ['.st-sub', 'font-size:13px;line-height:18px;color:#9fb2c3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'],
@@ -143,7 +157,7 @@ export default css([
     ['.st .st-stack .st-seg4 button', 'width:25%;'],
     ['.st .st-time', 'width:60%;'],
     ['.st .st-opt', 'width:49%;'],
-    ['.st .st-chip', 'padding:0 8px;']
+    ['.st .st-chip,.st .st-live', 'padding:0 8px;']
 ]) + '}' +
 // NAC HD/WHD (1280 px wide): larger back button, titles and section entries. Seven
 // entries still fit the sidebar at 1280 × 582 without the tap rail.

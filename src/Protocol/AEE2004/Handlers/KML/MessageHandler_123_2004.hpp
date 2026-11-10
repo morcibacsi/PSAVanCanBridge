@@ -9,12 +9,18 @@
 #include "../../../IsoTpReassembler.hpp"
 
 // Telephone data from the hands-free kit (KML) to the display as an ISO-TP transfer, flow
-// control 0x29F from the display. Only the call mode is decoded: the state of up to two
-// calls and the first available caller text (name, or number when no name is known).
+// control 0x29F from the display. Three modes are decoded: calls (the state of up to two calls
+// and the first available caller text, name or number), operator (the network's name) and
+// streaming (the phone's name).
 class MessageHandler_123_2004 : public IMessageHandler<MessageHandler_123_2004>
 {
     private:
         static constexpr uint8_t ModeCall = 1;
+        static constexpr uint8_t ModeOperator = 2;
+        static constexpr uint8_t ModeStreaming = 4;
+        static constexpr size_t OperatorNameOffset = 2;
+        static constexpr uint8_t StreamingDisconnected = 2;
+        static constexpr size_t StreamingNameOffset = 1;
         static constexpr size_t CallInfoOffset = 3;
         static constexpr size_t CallInfoLength = 20;
 
@@ -65,6 +71,37 @@ class MessageHandler_123_2004 : public IMessageHandler<MessageHandler_123_2004>
 
             const uint8_t* payload = _transport.Data();
             const uint16_t length = _transport.Length();
+            if (length >= OperatorNameOffset && (payload[0] >> 4) == ModeOperator)
+            {
+                // The texts fill their slots in flag order, so an announced operator comes first.
+                auto multimedia = carState->Multimedia.Update(carState->CurrenTime);
+                if ((payload[1] & 0x80) && length > OperatorNameOffset)
+                {
+                    const size_t available = length - OperatorNameOffset;
+                    MultimediaText::Set(multimedia->PhoneOperator, payload + OperatorNameOffset,
+                        available < CallInfoLength ? available : CallInfoLength);
+                }
+                else
+                {
+                    MultimediaText::Clear(multimedia->PhoneOperator);
+                }
+                return;
+            }
+            if (length >= 1 && (payload[0] >> 4) == ModeStreaming)
+            {
+                auto multimedia = carState->Multimedia.Update(carState->CurrenTime);
+                if (((payload[0] >> 1) & 0x03) == StreamingDisconnected)
+                {
+                    MultimediaText::Clear(multimedia->StreamingDevice);
+                }
+                else if ((payload[0] & 0x01) && length > StreamingNameOffset)
+                {
+                    const size_t available = length - StreamingNameOffset;
+                    MultimediaText::Set(multimedia->StreamingDevice, payload + StreamingNameOffset,
+                        available < CallInfoLength ? available : CallInfoLength);
+                }
+                return;
+            }
             if (length < CallInfoOffset || (payload[0] >> 4) != ModeCall)
             {
                 return;

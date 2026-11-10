@@ -19,7 +19,8 @@ class MessageHandler_0A4_2004 : public IMessageHandler<MessageHandler_0A4_2004>
         static constexpr size_t CdTextHeaderLength = 4;
         static constexpr size_t CdTextFieldLength = 20;
 
-        IsoTpReassembler<64> _transport;
+        // A 4-byte header and up to 64 characters of radio text.
+        IsoTpReassembler<68> _transport;
 
         BusMessage message
         {
@@ -60,10 +61,11 @@ class MessageHandler_0A4_2004 : public IMessageHandler<MessageHandler_0A4_2004>
             const uint8_t type = payload[0] >> 4;
             if (type == TypeRadioText)
             {
-                // Byte 2 is the text length; the text follows it.
-                const size_t available = static_cast<size_t>(length - 2);
-                const size_t textLength = payload[1] != 0 && payload[1] < available ? payload[1] : available;
-                MultimediaText::Set(multimedia->RadioText, payload + 2, textLength);
+                // The radio text layout has the same 4-byte header as CD text, unused here.
+                if (length > CdTextHeaderLength)
+                {
+                    MultimediaText::Set(multimedia->RadioText, payload + CdTextHeaderLength, length - CdTextHeaderLength);
+                }
                 return;
             }
 

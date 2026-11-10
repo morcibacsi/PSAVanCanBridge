@@ -63,13 +63,14 @@ class MessageHandler_2E3_2004 : public IMessageHandler<MessageHandler_2E3_2004>
             auto multimedia = carState->Multimedia.Update(carState->CurrenTime);
             MultimediaText::Clear(multimedia->Artist);
             MultimediaText::Clear(multimedia->Title);
-            if (artistAvailable && MultimediaText::NextString(cursor, end, text, textLength))
-            {
-                MultimediaText::Set(multimedia->Artist, text, textLength);
-            }
+            // The title comes first (RD45 log: it is the string that changes with the track).
             if (titleAvailable && MultimediaText::NextString(cursor, end, text, textLength))
             {
                 MultimediaText::Set(multimedia->Title, text, textLength);
+            }
+            if (artistAvailable && MultimediaText::NextString(cursor, end, text, textLength))
+            {
+                MultimediaText::Set(multimedia->Artist, text, textLength);
             }
         }
 };

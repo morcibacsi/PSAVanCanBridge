@@ -10,7 +10,7 @@ Layouts come from PSA-RE (`buses/AEE2004.ev/LS.CONF`, `buses/AEE2004.full/LS.CON
 - Multi-frame (ISO-TP) frames: each handler owns an `IsoTpReassembler<N>` (`src/Protocol/IsoTpReassembler.hpp`) sized for its payload. It follows single, first and consecutive frames, checks the sequence number, drops a transfer on a gap or after 1 s, ignores flow control frames, and keeps the first N bytes of longer payloads. `BusMessage::data` stays 32 bytes.
 - `MultimediaState` is a sequence lock: the destination receive task writes without blocking, the web server copies a consistent snapshot.
 - A source change clears the track details, so the previous source's title is never shown for the new one.
-- Text is converted to UTF-8 (Latin-1, or UTF-16BE when detected in 0x328), stopping at NUL and trimming padding.
+- Text ends up as UTF-8: 8-bit fields are kept when they are valid UTF-8 (ID3 tags) and otherwise read as Latin-1; 0x328 can also be UTF-16BE. It stops at NUL and padding is trimmed.
 
 ## AEE2004 (LS.CONF): RD4/RD45/RTx radios and the KML
 
@@ -20,15 +20,16 @@ Layouts come from PSA-RE (`buses/AEE2004.ev/LS.CONF`, `buses/AEE2004.full/LS.CON
 | 0x1A5 | RADIO_STATUS_VOLUME | Volume 0-30 |
 | 0x225 | RADIO_STATUS_TUNER | Band, preset, frequency steps (2047 = unchanged) |
 | 0x2A5 | RADIO_STATION_NAME | 8-character station name |
-| 0x265 | RADIO_RDS_STATUS | AF and TA requested, TA playing, current PTY |
+| 0x265 | RADIO_RDS_STATUS | AF (shown as RDS) and TA requested and available, TA playing, current PTY. Requested but not available is what the radio crosses out; an RD45 with no RDS station sends `80` |
 | 0x325 | RADIO_STATUS_CD_GEN | CD play state, used while the CD is the source |
 | 0x3A5 | RADIO_STATUS_CD_TRACK | CD track, duration and elapsed time |
+| 0x323 | USB_DRIVE_STATUS | USB (byte 5) and Bluetooth (byte 6) player state, used for the selected source. Bluetooth playing and paused are confirmed on an RD45 |
 | 0x363 | USB_LIST_READ_STATUS | USB/iPod/streaming track index, count and elapsed time |
 | 0x0A4 (TP, FC 0x09F) | RADIO_TEXT_REPLY_PAYLOAD | Type 1 radio text; type 2 CD text: two 20-character fields (artist/album or artist/title) |
-| 0x2E3 (TP, FC 0x15F) | USB_ARTIST_LIST | List type 6 (ID3 tag): artist then title of the current track; other lists are ignored |
-| 0x1A3 | HANDSFREE_KIT_GENERAL_INFO | Phone connected, network quality, battery |
+| 0x2E3 (TP, FC 0x15F) | USB_ARTIST_LIST | List type 6 (ID3 tag): NUL-terminated UTF-8 title then artist of the current track (confirmed on an RD45); other lists are ignored |
+| 0x1A3 | HANDSFREE_KIT_GENERAL_INFO | Phone connected, network quality, battery. Percent per PSA-RE; `RADIO_TYPE` 2 (RD45) sends 0-4 levels, converted to percent |
 | 0x223 | HANDSFREE_KIT_CALL_DURATION | Duration of the first call |
-| 0x123 (TP, FC 0x29F) | KML_TELEPHONE_REPLY_PAYLOAD | Call mode only: type and status of two calls, caller name or number (first 20-byte field) |
+| 0x123 (TP, FC 0x29F) | KML_TELEPHONE_REPLY_PAYLOAD | Call mode: type and status of two calls, caller name or number (first 20-byte field). Operator mode: two 20-byte slots filled in flag order, so an announced network name comes first (confirmed on an RD45). Streaming mode: name of the phone (confirmed on an RD45) |
 
 ## AEE2010 (LS.INFO-DIV)
 
@@ -43,15 +44,15 @@ Layouts come from PSA-RE (`buses/AEE2004.ev/LS.CONF`, `buses/AEE2004.full/LS.CON
 | 0x2A9 | PHONE_STATUS_EXPORT | all | Phone battery and signal |
 | 0x328 (TP, FC 0x2DC, ack 0x39C) | Audio export (named ENGINE_ECU_DATA in PSA-RE) | NAC | First nibble: 0 radio (band, preset, frequency, TA, mute, station text), 1 phone (call count, caller text), 2 media (CD/CDC/iPod/USB/BT/AUX, mute, track n/m, title text), 3 off, 4 other sources |
 | 0x225 | RADIO_STATUS_TUNER | not NAC | Band (with DAB and LW), preset, frequency steps |
-| 0x265 | RADIO_RDS_STATUS | not NAC | AF and TA requested, TA playing, current PTY |
+| 0x265 | RADIO_RDS_STATUS | not NAC | AF (shown as RDS) and TA requested and available, TA playing, current PTY |
 | 0x3A5 | RADIO_TRACK_STATUS | not NAC | Track number and count, elapsed time |
 | 0x0A4 (TP, FC 0x09F) | RADIO_TEXT_REPLY_PAYLOAD | not NAC | Type 1 radio text, 2 CD/ID3 (artist, title, album in flag order, NUL separated), 3 station name |
 | 0x123 (TP, FC 0x29F) | KML_CALL_STATUS | not NAC | Mode 1: status of two calls (ringing, outgoing, in call, waiting), caller text |
 
 ## To verify with captures
 
+- The RD45's 0-4 signal and battery scale rests on one value (4, with both shown as full on the EMF).
 - Frequency scaling: FM is assumed to be 50 MHz + 50 kHz per step and AM to be in kHz, as on the VAN radios; the raw steps are kept in the API.
-- AEE2004 0x0A4 radio text (type 1): the text is assumed to follow the length byte.
-- AEE2010 0x0A4 CD/ID3 text and 0x2E3 ID3 tag: the strings are assumed to be NUL separated or NUL padded.
+- AEE2010 0x0A4 CD/ID3 text: the strings are assumed to be NUL separated or NUL padded.
 - 0x328 text: "Unicode" in PSA-RE; UTF-16BE is detected by a zero first byte. The phone layout cannot tell ringing from an answered call, so the NAC shows every call as active.
 - 0x123 call status values and which 20-byte field holds the name or the number.

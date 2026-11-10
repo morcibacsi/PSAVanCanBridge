@@ -101,6 +101,18 @@ export function Buttons({list}) {
     return <div className="st-btns">{list.filter(Boolean).map(item => <button type="button" key={item[0]}
         className={item[2] ? 'st-primary' : ''} disabled={!!item[3]} onClick={item[1]}>{item[0]}</button>)}</div>;
 }
+// The Live polling toggle of the top bar, shared by every page that polls.
+export function LiveSwitch({on, onToggle}) {
+    return <button type="button" role="switch" aria-checked={on ? 'true' : 'false'} aria-label="Live update"
+        className={'st-live' + (on ? ' on' : '')} onClick={() => onToggle(!on)}>Live</button>;
+}
+
+// Icon-only Refresh of the top bar, next to the Live switch.
+export function RefreshButton({disabled, onClick}) {
+    return <button type="button" className="st-refresh" aria-label="Refresh" disabled={disabled} onClick={onClick}>
+        <span className="st-i-refresh" aria-hidden="true" /></button>;
+}
+
 export function Chip({bad, onClick, children}) {
     return <button type="button" className={'st-chip' + (bad ? ' st-bad' : '')} onClick={onClick}>{children}</button>;
 }

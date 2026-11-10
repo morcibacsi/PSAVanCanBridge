@@ -11,6 +11,7 @@
         "title": "Demo track",
         "artist": "Demo artist",
         "album": "Demo album",
+        "device": "Demo phone",
         "track": 3,
         "total": 12,
         "elapsed": 65,
@@ -24,7 +25,9 @@
         "name": "DEMO FM",
         "text": "",
         "rds": true,
+        "rdsAvailable": true,
         "ta": true,
+        "taAvailable": true,
         "taActive": false,
         "af": true,
         "pty": 10
@@ -32,6 +35,7 @@
     "phone": {
         "available": true,
         "connected": true,
+        "operator": "Demo operator",
         "battery": 80,
         "signal": 60,
         "call": "none",
