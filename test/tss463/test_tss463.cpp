@@ -18,6 +18,7 @@ int main()
     auto& hw = *Tss463EspIdf::latest;
     adapter.Start();
     assert(adapter.IsTxPossible());
+    assert(hw.registers[TRANSMITCONTROL] == 0x33); // MR=3 retries, VER=001, MT=1.
     for (int channel = 0; channel < 14; ++channel) assert((hw.registers[CHANNEL_ADDR(channel) + 3] & 3) == 3);
     assert((hw.registers[CHANNEL_ADDR(13) + 2] & 0x7F) == 0);
     assert((hw.registers[CHANNEL_ADDR(5) + 2] & 0x7F) == 106);
@@ -74,17 +75,34 @@ int main()
     assert((hw.registers[CHANNEL_ADDR(5) + 3] & 7) == 0);
     adapter.SetRequestedReplyFrame(0, 0x4EC, nullptr, 0, false);
     assert((hw.registers[CHANNEL_ADDR(5) + 3] & 3) == 3);
-    before = hw.writes.size();
-    hw.refuseIdle = true;
-    adapter.SendNormalFrame(0x824, data, 2, false);
+    // Field log: 8C4 is ACKed, its feedback 564 query goes on the wire and the
+    // ACK re-arm used to enter Idle, aborting the query (CHER). A re-arm must
+    // wait for a quiet line and never issue Idle while the controller runs.
+    const int idleBefore = hw.idleCommands;
+    adapter.SendReplyRequestFrame(0x564);
+    hw.busy = true;
+    hw.registers[CHANNEL_ADDR(0) + 3] |= 1; // 8C4 received and ACKed.
+    assert(!adapter.IsTxPossible());
+    assert((hw.registers[CHANNEL_ADDR(0) + 3] & 1) == 1); // Re-arm deferred.
+    hw.busy = false;
+    hw.registers[CHANNEL_ADDR(11) + 3] |= 3; // In-frame reply received.
     assert(adapter.IsTxPossible());
-    for (size_t i = before; i < hw.writes.size(); ++i) assert(hw.writes[i].first == COMMANDREGISTER);
-    hw.refuseIdle = false;
+    assert((hw.registers[CHANNEL_ADDR(0) + 3] & 7) == 0); // ACK re-armed.
+    hw.busy = true;
+    adapter.SendNormalFrame(0x5E4, data, 2, true); // Disabled mailbox: proceeds.
+    hw.busy = false;
+    assert((hw.registers[CHANNEL_ADDR(10) + 3] & 3) == 0);
+    hw.registers[CHANNEL_ADDR(10) + 3] |= 2;
+    assert(adapter.IsTxPossible());
+    adapter.SetRequestedReplyFrame(0, 0x4EC, data, 12, true);
+    adapter.SetRequestedReplyFrame(0, 0x4EC, nullptr, 0, false);
+    assert(hw.idleCommands == idleBefore);
     // Runtime SPI errors used to latch _started=false forever.
     hw.error = 1;
     assert(!adapter.IsTxPossible());
     assert(adapter.IsTxPossible());
     assert(hw.error == 0 && hw.resetCount == 2);
+    assert(hw.registers[TRANSMITCONTROL] == 0x33); // Recovery restores retries.
     assert((hw.registers[CHANNEL_ADDR(0) + 3] & 3) == 0);
     assert((hw.registers[CHANNEL_ADDR(1) + 3] & 3) == 3);
     assert((hw.registers[CHANNEL_ADDR(5) + 3] & 3) == 3);
@@ -119,12 +137,6 @@ int main()
     mockTimeUs += 1000001;
     assert(adapter.IsTxPossible());
     assert(hw.resetCount == resets + 1);
-    // Repeated idle failures recover instead of silently dropping forever.
-    hw.refuseIdle = true;
-    for (int i = 0; i < 3; ++i) adapter.SendNormalFrame(0x824, data, 2, false);
-    hw.refuseIdle = false;
-    assert(adapter.IsTxPossible());
-    assert(hw.resetCount == resets + 2);
 
     // The deployed map uses one physical mailbox for the event query and
     // periodic 5E4 TX. Each immutable route retains its own payload bound.

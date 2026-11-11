@@ -71,11 +71,40 @@ ACK and reply mailboxes start disabled. Display emulation enables the existing
 three ACK IDs. The existing CDC handler controls reply slot 0. A background
 task polls every 10 ms (at least one RTOS tick) and rearms completed ACK/reply
 mailboxes. SPI operations are protected by a mutex shared with the existing
-transport TX task. Each mailbox is updated only after confirmed controller
-Idle, with payload and tag written before its enable status. Idle polling is
-bounded to 5 ms. Hardware handles ACK and RTR deadlines without an ESP task
+transport TX task. Hardware handles ACK and RTR deadlines without an ESP task
 callback; rearming latency still limits how quickly the same mailbox can accept
 another frame. RMT capture continues during controller configuration.
+
+Runtime mailbox updates never put the controller in Idle. Idle disables VAN
+transmission and reception immediately, so it aborts a frame already on the
+wire. Field logs showed exactly that: an 8C4 was acknowledged, its feedback 564
+query started, and the mailbox task then entered Idle to rearm the 8C4 ACK
+channel. The query ended with CHER (`TX 564 failed`), RMT saw a 564 header
+without reply data, and later 5E4 frames failed the same way. The datasheet
+allows channel updates in active mode while `TXG` and `RXG` are clear.
+`WaitLineQuiet` polls for that state (bounded to 8 ms). `WriteChannel` first
+disables the mailbox with a single status write, then writes tag, mask and
+payload, and enables it with a single final status write. A passive rearm is
+deferred to the next service pass while the line is busy. Submission and
+ACK/reply changes proceed after the bounded wait, because they only rewrite a
+mailbox they have just disabled. Idle is used only by `Start` and recovery.
+
+### Hardware retransmission
+
+The library initializes Transmit Control (0x01) to `0x03`, i.e. `MR=0`: one
+attempt, no retransmission after a real TX error. Its source comment reads
+"Maximum Retries = 0x01", but MR occupies bits 7..4. The adapter rewrites the
+register to `0x33` (MR=3, VER=001, MT=1) after every `begin()`, at start and in
+recovery. A frame then gets up to four attempts before CHER. Arbitration loss
+never counts against MR.
+
+The second field log showed why this matters. Failures arrived in bursts lasting
+about a second. `TX 5E4 failed: status=1E last=1A error=04` is channel 10 with
+CHER and ACKE: the frame went out intact (RMT decoded it with a valid FCS), but
+it was not acknowledged. `TX 564 failed: status=EE last=1A error=01` is FV
+during the in-frame reply; RMT saw the 564 request with no reply data. With
+MR=0, each of these became an application-level failure. The cause of the
+missing ACKs and replies themselves is not yet known.
 
 The sender serializes application TX, matching the bridge's existing queue and
 availability contract. Completed normal TX is disabled; it is never rearmed
@@ -112,8 +141,7 @@ lifetime, as in the bootstrap. SPI is initialized on the selected host by this
 adapter; it does not attach to a host already initialized with unknown pins.
 SPI or synchronization faults suspend submissions and schedule controller
 reinitialization through the library. A TX mailbox that remains incomplete for
-one second, or three consecutive failures to enter Idle, also schedules a
-reset. Completed TX is checked before applying the timeout, so delayed task
+one second also schedules a reset. Completed TX is checked before applying the timeout, so delayed task
 servicing does not reset a successfully completed transmission.
 
 Recovery runs under the same SPI mutex and restores the desired enabled ACK
@@ -124,8 +152,9 @@ limited to once per second; a persistently faulty controller remains unavailable
 The library configuration cache is recreated before calling `begin()` so a
 reinitialization does not activate channels partway through initialization.
 
-Serial logs distinguish `SPI/controller fault`, `TX timeout`, and
-`Controller did not enter idle`. Timeout logs include the identifier, hardware
+Serial logs distinguish `SPI/controller fault`, `TX timeout`, `TX %03X failed`
+(with channel, last-message and last-error status) and, during start or
+recovery only, `Controller did not enter idle`. Timeout logs include the identifier, hardware
 channel, channel status, line status, transmit status, last message/error and
 interrupt registers. `Controller recovered` confirms restoration. These logs
 help identify the trigger; successful mock recovery does not establish the
@@ -147,14 +176,17 @@ Run `python test/tss463/run_tests.py` with Clang and a host C++ toolchain.
 It compiles the production wrapper and the library's controller initialization
 against a register mock. Checks include routing, maximum payload boundaries,
 pending TX protection, no replay, query/deferred state, persistent ACK/replies,
-disabled slots, idle timeout, transport failure and invalid RAM/channel maps.
+disabled slots, busy-line rearm deferral, transport failure and invalid RAM/channel maps.
 Recovery checks cover stuck TX, transient SPI and synchronization faults,
 persistent failures with retry backoff, preservation of enabled and disabled
 passive slots, no stale TX replay and completed TX serviced after the timeout.
 The shared-channel regression alternates `0x5E4` and `0x564` 100 times, checks
 busy-mailbox protection, per-route payload limits, both query completion states,
 one-time RAM allocation and cleanup of received-before-transmitted queries.
-The mock requires channel/RAM writes to occur only in confirmed idle state.
+In active mode the mock allows only status writes to an enabled channel; tag,
+mask and message RAM writes require that channel to be disabled. A regression
+reproduces the field failure: with a 564 query pending and the line busy, an
+ACK rearm is deferred and no Idle command is issued.
 
 Build the v14 target and the existing ESP32 HULP, ESP32-C6 LP-core and ESP32-C3
 CAN targets to verify component compatibility. Physical SPI/VAN signaling,

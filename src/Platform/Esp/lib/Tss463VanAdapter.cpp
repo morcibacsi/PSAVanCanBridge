@@ -13,6 +13,14 @@ namespace
 constexpr const char* Tag = "TSS463-VAN";
 constexpr int64_t TxTimeoutUs = 1000000;
 constexpr int64_t RecoveryRetryUs = 1000000;
+// Longest local/remote frame at 62.5 KTS plus the in-frame reply is ~6 ms.
+constexpr int64_t LineQuietTimeoutUs = 8000;
+// Transmit Control: MR[7:4] retransmissions after a real TX error (missing
+// ACK, code/frame violation); arbitration loss never counts. The library
+// writes 0x03, i.e. MR=0: one attempt, so a single missed ACK fails the frame
+// (field log: "TX 5E4 failed ... error=04" = ACKE). VER=001 and MT=1 are kept.
+constexpr uint8_t MaxRetries = 3;
+constexpr uint8_t TransmitControl = static_cast<uint8_t>(MaxRetries << 4) | 0x03;
 // SPI and channel operations are serialized across the TX and mailbox tasks.
 class Lock
 {
@@ -113,6 +121,7 @@ void Tss463VanAdapter::Recover()
     // partway through begin(), before initialization has finished.
     _van = TSS46X_VAN(&_spi, _speed);
     _van.begin();
+    _spi.register_set(TRANSMITCONTROL, TransmitControl);
     if (Healthy() && EnterIdle())
     {
         for (uint8_t number = 0; number < 14; ++number)
@@ -129,7 +138,6 @@ void Tss463VanAdapter::Recover()
         {
             _pending = -1;
             _pendingSinceUs = 0;
-            _idleFailures = 0;
             _recoveryPending = false;
             _started = true;
             ESP_LOGW(Tag, "Controller recovered; ACK/reply slots restored, pending TX discarded");
@@ -149,16 +157,25 @@ bool Tss463VanAdapter::EnterIdle()
     {
         const uint8_t status = _spi.register_get(LINESTATUS);
         if (!Healthy()) return false;
-        if ((status & 0x23) == 0x20)
-        {
-            _idleFailures = 0;
-            return true;
-        }
+        if ((status & 0x23) == 0x20) return true;
     } while (esp_timer_get_time() < deadline);
     _spi.register_set(COMMANDREGISTER, 0x10);
-    ESP_LOGE(Tag, "Controller did not enter idle: line=%02X failures=%u; mailbox update skipped",
-             _spi.register_get(LINESTATUS), ++_idleFailures);
-    if (_started && _idleFailures >= 3) RequestRecovery();
+    ESP_LOGE(Tag, "Controller did not enter idle: line=%02X", _spi.register_get(LINESTATUS));
+    return false;
+}
+
+bool Tss463VanAdapter::WaitLineQuiet()
+{
+    // The datasheet allows channel updates in active mode while TXG and RXG
+    // are clear. WriteChannel disables the mailbox before rewriting it and
+    // enables it with a single final status write.
+    const int64_t deadline = esp_timer_get_time() + LineQuietTimeoutUs;
+    do
+    {
+        const uint8_t status = _spi.register_get(LINESTATUS);
+        if (!Healthy()) return false;
+        if ((status & 0x03) == 0) return true;
+    } while (esp_timer_get_time() < deadline);
     return false;
 }
 
@@ -201,6 +218,7 @@ void Tss463VanAdapter::Start()
         return;
     }
     _van.begin(); // Library owns reset, interface synchronization and VAN speed.
+    _spi.register_set(TRANSMITCONTROL, TransmitControl);
     if (!Healthy() || !EnterIdle()) return;
     for (uint8_t channel = 0; channel < 14; ++channel) WriteChannel(channel, false);
     Activate();
@@ -283,6 +301,7 @@ void Tss463VanAdapter::Service()
             return;
         }
     }
+    bool lineBusy = false; // Bound the time spent under the mutex per pass.
     for (uint8_t number = 0; number < 14; ++number)
     {
         auto& channel = _channels[number];
@@ -293,7 +312,9 @@ void Tss463VanAdapter::Service()
         const bool illegalQuery = query && status.data.CHRx && !status.data.CHTx;
         if (_pending == number && (status.data.CHTx || status.data.CHER || illegalQuery))
         {
-            if (status.data.CHER) ESP_LOGW(Tag, "TX %03X failed", channel.config.identifier);
+            if (status.data.CHER)
+                ESP_LOGW(Tag, "TX %03X failed: status=%02X last=%02X error=%02X", channel.config.identifier,
+                         status.Value, _spi.register_get(LASTMESSAGESTATUS), _spi.register_get(LASTERRORSTATUS));
             if (illegalQuery)
                 ESP_LOGW(Tag, "Query %03X received a competing reply before TX; disabling illegal channel state=%02X",
                          channel.config.identifier, status.Value);
@@ -303,9 +324,9 @@ void Tss463VanAdapter::Service()
             // An illegal query is received-before-transmitted (datasheet p45).
             if (!query || status.data.CHER || illegalQuery || channel.sharedRoutes)
             {
-                if (!EnterIdle()) return;
+                WaitLineQuiet();
                 WriteChannel(number, false);
-                Activate();
+                if (!Healthy()) return;
             }
             channel.enabled = false;
             _pending = -1;
@@ -315,9 +336,16 @@ void Tss463VanAdapter::Service()
         {
             // RMT delivers the frame. Re-arm only after the hardware finished;
             // ACK and RTR takeover themselves always happen in the controller.
-            if (!EnterIdle()) return;
+            // Never enter Idle here: Idle stops the line immediately and
+            // aborts a local TX or in-frame reply already on the wire.
+            // A busy line defers the re-arm to the next service pass.
+            if (lineBusy || !WaitLineQuiet())
+            {
+                lineBusy = true;
+                continue;
+            }
             WriteChannel(number, true);
-            Activate();
+            if (!Healthy()) return;
         }
     }
 }
@@ -362,7 +390,9 @@ void Tss463VanAdapter::Submit(uint16_t identifier, const uint8_t data[], uint8_t
         return;
     }
     const uint8_t number = _routes[route].channel;
-    if (!EnterIdle()) return;
+    // Submission only rewrites this disabled mailbox, so it proceeds even if
+    // the line stays busy; waiting only avoids disabling a listener mid-frame.
+    WaitLineQuiet();
     auto& channel = _channels[number];
     channel.config.identifier = identifier;
     channel.command = query ? 0xF : (ack ? 0xC : 0x8);
@@ -372,7 +402,7 @@ void Tss463VanAdapter::Submit(uint16_t identifier, const uint8_t data[], uint8_t
     channel.enabled = true;
     _pending = number;
     _pendingSinceUs = esp_timer_get_time();
-    Activate();
+    Healthy();
 }
 
 void Tss463VanAdapter::SendNormalFrame(uint16_t identifier, const uint8_t data[], uint8_t length, bool requireAck)
@@ -421,13 +451,13 @@ void Tss463VanAdapter::SetAckIdentifier(uint8_t slot, uint16_t identifier, bool 
         ESP_LOGE(Tag, "ACK slot %u is unavailable", slot);
         return;
     }
-    if (!EnterIdle()) return;
+    WaitLineQuiet();
     auto& channel = _channels[number];
     channel.config.identifier = identifier;
     channel.command = 0x9; // Normal receive; DRAK=0 allows requested ACK.
     channel.enabled = enabled;
     WriteChannel(number, enabled);
-    Activate();
+    Healthy();
 }
 
 void Tss463VanAdapter::SetRequestedReplyFrame(uint8_t slot, uint16_t identifier, const uint8_t data[], uint8_t length, bool enabled)
@@ -440,7 +470,7 @@ void Tss463VanAdapter::SetRequestedReplyFrame(uint8_t slot, uint16_t identifier,
         ESP_LOGE(Tag, "Reply slot %u unavailable or too small", slot);
         return;
     }
-    if (!EnterIdle()) return;
+    WaitLineQuiet();
     auto& channel = _channels[number];
     channel.config.identifier = identifier;
     channel.command = 0xA; // Hardware immediate reply (RNW=1, RTR=0).
@@ -448,7 +478,7 @@ void Tss463VanAdapter::SetRequestedReplyFrame(uint8_t slot, uint16_t identifier,
     if (enabled && length) std::memcpy(channel.payload, data, length);
     channel.enabled = enabled;
     WriteChannel(number, enabled);
-    Activate();
+    Healthy();
 }
 
 #endif

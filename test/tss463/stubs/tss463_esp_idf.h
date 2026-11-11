@@ -19,6 +19,8 @@ public:
     uint8_t registers[256]{};
     std::vector<std::pair<uint8_t, uint8_t>> writes;
     bool refuseIdle = false;
+    bool busy = false;     // TXG while active: a frame is on the wire.
+    int idleCommands = 0;  // Idle aborts frames on the wire.
     int error = 0;
     int syncErrors = 0;
     int resetCount = 0;
@@ -40,19 +42,39 @@ public:
         writes.emplace_back(address, value);
         if (address == COMMANDREGISTER)
         {
-            if (value == 0x20 && !refuseIdle) registers[LINESTATUS] = 0x20;
+            if (value == 0x20)
+            {
+                ++idleCommands;
+                if (!refuseIdle) registers[LINESTATUS] = 0x20;
+            }
             if (value == 0x10) registers[LINESTATUS] = 0;
         }
-        // Production wrapper must never update a mailbox while DMA is active.
-        if (address >= 0x10) assert((registers[LINESTATUS] & 0x23) == 0x20);
+        // In active mode only a channel's status byte may be written while
+        // that channel is enabled; tag, mask and payload need it disabled.
+        if (address >= 0x10 && (registers[LINESTATUS] & 0x20) == 0)
+        {
+            if (address < 0x80) assert((address & 7) == 3 || Disabled((address - 0x10) / 8));
+            else
+                for (int channel = 0; channel < 14; ++channel)
+                {
+                    const int start = registers[CHANNEL_ADDR(channel) + 2] & 0x7F;
+                    const int length = registers[CHANNEL_ADDR(channel) + 3] >> 3;
+                    if (address - 0x80 >= start && address - 0x80 < start + length) assert(Disabled(channel));
+                }
+        }
         registers[address] = value;
     }
+    bool Disabled(int channel) const { return (registers[CHANNEL_ADDR(channel) + 3] & 3) == 3; }
     void registers_set(uint8_t address, const uint8_t values[], uint8_t count) override
     {
         assert(static_cast<unsigned>(address) + count <= 256);
         for (unsigned i = 0; i < count; ++i) register_set(address + i, values[i]);
     }
-    uint8_t register_get(uint8_t address) override { return registers[address]; }
+    uint8_t register_get(uint8_t address) override
+    {
+        if (address == LINESTATUS && busy && (registers[LINESTATUS] & 0x20) == 0) return 0x02;
+        return registers[address];
+    }
     uint8_t registers_get(uint8_t address, volatile uint8_t values[], uint8_t count) override
     {
         for (unsigned i = 0; i < count; ++i) values[i] = registers[address + i];

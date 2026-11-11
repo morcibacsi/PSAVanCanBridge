@@ -66,7 +66,6 @@ private:
     bool _recoveryPending = false;
     int64_t _nextRecoveryUs = 0;
     int64_t _pendingSinceUs = 0;
-    uint8_t _idleFailures = 0;
     uint32_t _recoveryCount = 0;
     bool _requesterAck = true;
     int _pending = -1;
@@ -74,7 +73,8 @@ private:
     bool Healthy();
     void RequestRecovery();
     void Recover(); // Caller holds _mutex; never replays an application TX.
-    bool EnterIdle();
+    bool EnterIdle(); // Start/recovery only: Idle aborts frames on the wire.
+    bool WaitLineQuiet();
     void Activate();
     void WriteChannel(uint8_t channel, bool arm);
     void Service(); // Called only with _mutex held.
