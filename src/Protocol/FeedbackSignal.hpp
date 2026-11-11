@@ -12,7 +12,8 @@ enum class FeedbackSignal {
     ResetTripComputer,
     ClockSetByUser,
     CarSettingsChanged,
-    VinReadComplete
+    VinReadComplete,
+    TripComputerDataReceived
 };
 
 using FeedbackSignalCallback = void (*)(FeedbackSignal signal);

@@ -9,12 +9,14 @@
 #include "../../Structs/VAN_564.h"
 #include "../../../IMessageHandler.hpp"
 #include "../../../ImmediateSignal.hpp"
+#include "../../../FeedbackSignal.hpp"
 #include "CanDisplayPopupHandler3.hpp"
 
 class MessageHandler_564 : public IMessageHandler<MessageHandler_564>
 {
     CanDisplayPopupHandler3* _canPopupHandler = nullptr;
     ImmediateSignalCallback _immediateSignalCallback = nullptr;
+    FeedbackSignalCallback _feedbackSignalCallback = nullptr;
 
     public:
         static constexpr uint32_t MessageId = 0x564;
@@ -24,6 +26,7 @@ class MessageHandler_564 : public IMessageHandler<MessageHandler_564>
         }
 
         void SetImmediateSignalCallback(ImmediateSignalCallback immediateSignalCallback) { _immediateSignalCallback = immediateSignalCallback; }
+        void SetFeedbackSignalCallback(FeedbackSignalCallback feedbackSignalCallback) { _feedbackSignalCallback = feedbackSignalCallback; }
         void SetCanDisplayPopupHandler(CanDisplayPopupHandler3* canPopupHandler) { _canPopupHandler = canPopupHandler; }
 
         BusMessage Generate(CarState* carState)
@@ -90,6 +93,12 @@ class MessageHandler_564 : public IMessageHandler<MessageHandler_564>
             //221
             carState->RightStickButtonPushed = packet.Field10.TripButton;
             //printf("MessageHandler_564::Parse - RightStickButtonPushed: %d\n", carState->RightStickButtonPushed);
+
+            // A complete reply is the only fresh source of the trip button state.
+            if (_feedbackSignalCallback != nullptr)
+            {
+                _feedbackSignalCallback(FeedbackSignal::TripComputerDataReceived);
+            }
 
             carState->RemainingRange.data.leftByte  = packet.FuelLeftToPumpInKm1;
             carState->RemainingRange.data.rightByte = packet.FuelLeftToPumpInKm2;

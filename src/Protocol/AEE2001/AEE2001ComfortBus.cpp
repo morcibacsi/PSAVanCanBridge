@@ -45,6 +45,7 @@ void AEE2001ComfortBus::RegisterMessageHandlers(ImmediateSignalCallback immediat
 
     std::get<MessageHandler_564>(handlers).SetCanDisplayPopupHandler(_canPopupHandler);
     std::get<MessageHandler_564>(handlers).SetImmediateSignalCallback(_immediateSignalCallback);
+    std::get<MessageHandler_564>(handlers).SetFeedbackSignalCallback(_feedbackSignalCallback);
 
     std::get<MessageHandler_824>(handlers).SetImmediateSignalCallback(_immediateSignalCallback);
 
@@ -172,6 +173,11 @@ void AEE2001ComfortBus::HandleFeedbackSignal(FeedbackSignal signal)
         {
             BusMessage msgToSend = std::get<MessageHandler_5E4>(handlers).Generate(_carState);
             _transportLayer->SendMessage(msgToSend, true);
+            break;
+        }
+        case FeedbackSignal::TripComputerDataReceived:
+        {
+            _tripComputerResetHelper->OnTripComputerData();
             break;
         }
 
