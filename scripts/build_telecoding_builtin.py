@@ -32,7 +32,7 @@ DEFINITIONS = [
         "select": "extra_name",
         "zones": {
             "2100": {"fields": ["AAS"]},
-            "2104": {"fields": ["ATT_DG_HIFI"]},
+            "2104": {"fields": ["ATT_DG_HIFI", "TYPE_EXPORT_MEDIA", "TYPE_EXP_MEDIA_CAN"]},
             "2108": {"fields": ["T_EXT", "DAT_DG_BRAND_CFG", "SMARTAPPS", "ATT_DG_USB", "ATT_DG_USB_2ND", "DIAG_ML_ON_OFF"]},
             "2125": {"fields": ["OBC"]},
             "2114": {"fields": ["ATT_DG_INTERNET", "VERR_INTERNET", "ATT_DG_CONF_INTERNET_001"]},
