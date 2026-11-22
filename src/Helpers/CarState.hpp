@@ -11,6 +11,7 @@
 #include "RadioRemoteVolumeControl.hpp"
 #include "MultimediaControl.hpp"
 #include "RemoteButtonControl.hpp"
+#include "CaptureInjection.hpp"
 #include "MultimediaState.hpp"
 #include "CarSteeringWheelRemote.h"
 #include "AirConditionerState.h"
@@ -173,6 +174,8 @@ struct CarState
     RemoteButtonControl FrontPanelControlState{250};
     //221, emulated trip computer (right stick) button press from the car state page
     RemoteButtonControl TripButtonControlState{300};
+    // Capture frames replayed into the source path from the car state page
+    CaptureInjection CaptureInjectionState{};
 
     //15B, 260, 1DB AEE2004
     CarSettings_Struct CarSettings{};

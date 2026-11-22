@@ -34,6 +34,11 @@ private:
     static void ImmediateSignalTrampoline(ImmediateSignal signal);
     static void EmptyImmediateSignal(ImmediateSignal) {}
 
+    // Bounds the work per output loop when a fast replay has many frames due at once.
+    static constexpr int MaxInjectedPerCall = 32;
+    void HandleSourceMessage(const BusMessage& message);
+    void ProcessInjectedSourceMessages();
+
 public:
     BridgeRuntime(
         CarState* carState,

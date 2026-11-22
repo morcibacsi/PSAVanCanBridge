@@ -55,9 +55,28 @@ bool BridgeRuntime::ProcessSourceOnce()
     {
         return false;
     }
+    HandleSourceMessage(message);
+    return true;
+}
+
+// Replayed capture frames (car state page) count as received from the source bus. They are taken
+// on the source output task: the source-read task can block in its receive call (TWAI waits
+// forever) while the source bus is silent, so it would never get to them.
+void BridgeRuntime::ProcessInjectedSourceMessages()
+{
+    BusMessage message{};
+    for (int i = 0; i < MaxInjectedPerCall && _carState->CaptureInjectionState.PopDue(_clock->NowMs(), message); i++)
+    {
+        message.protocol = static_cast<ProtocolType>(_carState->SOURCE_PROTOCOL);
+        HandleSourceMessage(message);
+    }
+}
+
+void BridgeRuntime::HandleSourceMessage(const BusMessage& message)
+{
     if (message.id == 0)
     {
-        return true;
+        return;
     }
     if (_hooks.sourceMessage != nullptr)
     {
@@ -71,7 +90,6 @@ bool BridgeRuntime::ProcessSourceOnce()
     {
         _source->ParseMessage(message);
     }
-    return true;
 }
 
 bool BridgeRuntime::ProcessDestinationOnce()
@@ -140,6 +158,7 @@ void BridgeRuntime::ProcessDestinationOutputOnce()
 
 void BridgeRuntime::ProcessSourceOutputOnce()
 {
+    ProcessInjectedSourceMessages();
     _source->GenerateMessages(IProtocolHandler::MessageDirection::Source);
     _source->UpdateMessages(_carState->CurrenTime);
 }
