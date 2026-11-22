@@ -13,9 +13,9 @@ namespace CarStateJson
     // Writes every writable field; a field missing from the JSON is set to 0.
     void Apply(CarState& carState, cJSON* json);
 
-    // Emulated steering wheel (0A2) or FMUX front panel (122) press, or knob step
+    // Emulated steering wheel (0A2), FMUX front panel (122) or trip button (221) press, or knob step
     // (POST /api/remotebutton). Returns nullptr when accepted, otherwise the reason.
     //   {"target":"steeringWheel","button":"menu"}  {"target":"steeringWheel","scroll":"nav","step":1}
-    //   {"target":"frontPanel","key":12}  {"target":"frontPanel","key":"bp"}  {"target":"frontPanel","knob":1,"step":-1}
+    //   {"target":"trip"}  {"target":"frontPanel","key":12}  {"target":"frontPanel","key":"bp"}  {"target":"frontPanel","knob":1,"step":-1}
     const char* RequestRemoteButton(CarState& carState, const cJSON* json);
 }

@@ -171,6 +171,8 @@ struct CarState
     RemoteButtonControl SteeringWheelControlState{150};
     //122 AEE2010, emulated FMUX front panel keys and knobs (no physical panel is read)
     RemoteButtonControl FrontPanelControlState{250};
+    //221, emulated trip computer (right stick) button press from the car state page
+    RemoteButtonControl TripButtonControlState{300};
 
     //15B, 260, 1DB AEE2004
     CarSettings_Struct CarSettings{};
@@ -236,7 +238,6 @@ struct CarState
     AlertHistory3Struct AlertHistory3{};
 
     bool DiagConnected = false;
-    uint8_t EmulateTripButtonPress = false;
 
     //0: none, 1: source, 2: destination
     uint8_t LogNetwork = 0;

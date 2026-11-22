@@ -66,7 +66,6 @@ namespace
         { "KeepWebServerAlive",
           [](const CarState& s) -> uint64_t { return s.DiagConnected ? 1 : 0; },
           [](CarState& s, uint64_t value) { s.DiagConnected = value == 1; } },
-        CARSTATE_FIELD("EmulateTripButtonPress", EmulateTripButtonPress),
         CARSTATE_FIELD("AlertHistory1", AlertHistory1.asUint64),
         CARSTATE_FIELD("AlertHistory2", AlertHistory2.asUint64),
         CARSTATE_FIELD("AlertHistory3", AlertHistory3.asUint64),
@@ -179,6 +178,16 @@ namespace CarStateJson
             return "Unknown steering wheel control.";
         }
 
+        if (target != nullptr && strcmp(target, "trip") == 0)
+        {
+            if (!aee2004 && !aee2010)
+            {
+                return "The trip button (221) requires an AEE2004 or AEE2010 destination.";
+            }
+            // 221 byte 1 bit 3, right stick (trip computer) button, in both generations.
+            return carState.TripButtonControlState.Press(0, 3) ? nullptr : Busy;
+        }
+
         if (target != nullptr && strcmp(target, "frontPanel") == 0)
         {
             if (!aee2010)
@@ -214,6 +223,6 @@ namespace CarStateJson
             }
             return "Expected a key or a knob with a step.";
         }
-        return "target must be steeringWheel or frontPanel.";
+        return "target must be steeringWheel, frontPanel or trip.";
     }
 }

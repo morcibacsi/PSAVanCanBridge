@@ -127,6 +127,10 @@ void BridgeRuntime::ProcessDestinationOutputOnce()
     {
         _destination->ProcessImmediateSignal(ImmediateSignal::SteeringWheelRemote);
     }
+    if (_carState->TripButtonControlState.Update(_carState->CurrenTime))
+    {
+        _destination->ProcessImmediateSignal(ImmediateSignal::TripButtonPressed);
+    }
     if (_carState->FrontPanelControlState.Update(_carState->CurrenTime))
     {
         _destination->ProcessImmediateSignal(ImmediateSignal::FrontPanelButtons);
