@@ -36,7 +36,7 @@ AEE2010ComfortBus::AEE2010ComfortBus(
     };
     _messagesToForward = std::vector<uint32_t>() = {
         0x1E1, 0x1E7, 0x1E8, 0x297,
-        0x3E0, 0x3E1, 0x120, 0x2A0, 0x018
+        0x3E0, 0x3E1, 0x2A0, 0x018
     };
 }
 
@@ -134,7 +134,7 @@ bool AEE2010ComfortBus::CanAcceptMessage(const BusMessage& message)
             case 0x297:
             case 0x3E0:
             case 0x3E1:
-            case 0x120:
+            // 0x120 (alert log) is parsed into CarState and regenerated, not forwarded.
             case 0x2A0:
             case 0x0A2:
             return true;
