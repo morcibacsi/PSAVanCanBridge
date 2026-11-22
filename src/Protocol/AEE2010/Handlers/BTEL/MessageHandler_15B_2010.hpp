@@ -17,7 +17,7 @@ class MessageHandler_15B_2010 : public IMessageHandler<MessageHandler_15B_2010>
         ImmediateSignalCallback _immediateSignalCallback = nullptr;
         FeedbackSignalCallback _feedbackSignalCallback = nullptr;
         // The last request sent to the BSI. The same request is not repeated within RepeatGuardMs, so a
-        // setting the BSI refuses is not requested again with every 0x15B the NAC sends,
+        // setting or profile switch the BSI refuses is not requested again with every 0x15B the NAC sends,
         // but the user can still retry it.
         static constexpr uint64_t RepeatGuardMs = 2000;
         uint8_t _lastRequest[8] = { 0 };
@@ -134,7 +134,34 @@ class MessageHandler_15B_2010 : public IMessageHandler<MessageHandler_15B_2010>
             CAN_15B_2010_Byte7Struct byte7{};
             byte7.asByte = message.data[6];
 
+            // Profile switch: the NAC asks for another profile than the BSI's active one. The request
+            // carries the target profile's own settings (from the BSI's 0x260 cycle), so nothing of the
+            // old profile is copied into it. The BSI's 361 and 260 then confirm the switch.
             carState->CarSettings.ProfileNumber2010 = byte7.data.profile_number;
+            const uint8_t requestedProfile = CarSettingsConversion::Profile2010To2004(byte7.data.profile_number);
+            const uint8_t activeProfile = carState->CarSettings.Field1.data.profile_number;
+            // Only while the NAC offers the profile menu (361 PRES_USER_PROFIL): without it the NAC sends
+            // profile 0 (default) with every settings change, which is not a switch request.
+            const bool profilesOffered = carState->AvailableOptions.data.user_profil_present == 1;
+            if (profilesOffered && requestedProfile != 0 && activeProfile != 0 && requestedProfile != activeProfile)
+            {
+                uint8_t request[8];
+                if (carState->ProfileSettingsKnown[requestedProfile])
+                {
+                    std::memcpy(request, carState->ProfileSettings[requestedProfile], sizeof(request));
+                }
+                else
+                {
+                    std::memcpy(request, &carState->CarSettings, sizeof(request));
+                }
+                CarSettings_Byte1Struct field1{};
+                field1.asByte = request[0];
+                field1.data.profile_number = requestedProfile;
+                field1.data.data_valid     = 0; // VALID_INFO: 0 = valid
+                request[0] = field1.asByte;
+                RequestFromBsi(carState, request);
+                return;
+            }
 
             // The AEE2004 settings bytes are the master copy; the BSI's 0x260 confirms what it accepted.
             CarSettings_Struct settings = carState->CarSettings;
@@ -159,6 +186,7 @@ class MessageHandler_15B_2010 : public IMessageHandler<MessageHandler_15B_2010>
             settings.Field6.data.auto_rear_wiper_enabled        = byte5.data.auto_rear_wiper_enabled;
             settings.Field8.data.configurable_button_function   = CarSettingsConversion::ConfigurableButton2010To2004(byte5.data.configurable_button_function);
             settings.Field8.data.dsg_enabled                    = byte6.data.dsg_enabled;
+            // Same profile here: a profile switch is handled above.
 
             // The NAC's own codes, for the car state page.
             settings.FollowMeHomeTime2010           = byte4.data.follow_me_home_time;

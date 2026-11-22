@@ -180,8 +180,11 @@ struct CarState
 
     //15B, 260, 1DB AEE2004
     CarSettings_Struct CarSettings{};
-    // Change request for the BSI (AEE2004 0x15B bytes), built from the head unit's settings change.
-    // Written before CarSettingsChangeRequested is set; sent by the source output task.
+    // Settings of every profile the BSI cycles through in AEE2004 0x260, by NUM_PROF2 (1, 2, 3 = manufacturer)
+    uint8_t ProfileSettings[4][8]{};
+    bool ProfileSettingsKnown[4]{};
+    // Change request for the BSI (AEE2004 0x15B bytes): new settings, or a profile switch carrying that
+    // profile's own settings. Written before CarSettingsChangeRequested is set; sent by the source output task.
     uint8_t CarSettingsRequest[8]{};
     bool CarSettingsRequestSet = false;
     std::atomic<bool> CarSettingsChangeRequested{false};
@@ -236,6 +239,8 @@ struct CarState
 
     //361 AEE2010
     AvailableOptionsStruct_2010 AvailableOptions{};
+    //361 AEE2004 NUM_PROF1, active profile: 0 none / not received, 1 profile 1, 2 profile 2, 4 profile 3, 7 default
+    uint8_t ActiveProfile = 0;
 
     //136 AEE2004
     UInt16 UreaRemaining = 0x3FFF;

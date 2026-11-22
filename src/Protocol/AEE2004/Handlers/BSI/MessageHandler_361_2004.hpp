@@ -77,6 +77,9 @@ class MessageHandler_361 : public IMessageHandler<MessageHandler_361>
             Can361_2004Struct packet;
             std::memcpy(&packet, message.data, sizeof(packet));
 
+            // Selects which of the profiles 260 cycles through is the one in use.
+            carState->ActiveProfile = packet.Field1.data.profile_number;
+
             carState->AvailableOptions.data.drl_present              = packet.Field4.data.drl_present;
             carState->AvailableOptions.data.auto_lighting            = packet.Field3.data.auto_lighting;
             carState->AvailableOptions.data.ambient_lighting         = packet.Field5.data.ambient_lighting;

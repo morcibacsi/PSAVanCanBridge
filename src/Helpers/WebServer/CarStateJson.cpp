@@ -75,6 +75,7 @@ namespace
         CARSTATE_READ_ONLY_FIELD("GearPositionCmb", GearPositionCmb),
         CARSTATE_READ_ONLY_FIELD("GearPositionInDriving", GearPositionInDriving),
         CARSTATE_READ_ONLY_FIELD("ManualGearRatio", ManualGearRatio),
+        CARSTATE_FIELD("ActiveProfile", ActiveProfile),
     };
 
     #undef CARSTATE_FIELD
