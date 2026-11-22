@@ -10,6 +10,7 @@
 #include "CarRadioRemote.h"
 #include "RadioRemoteVolumeControl.hpp"
 #include "MultimediaControl.hpp"
+#include "RemoteButtonControl.hpp"
 #include "MultimediaState.hpp"
 #include "CarSteeringWheelRemote.h"
 #include "AirConditionerState.h"
@@ -166,6 +167,10 @@ struct CarState
 
     //0A2
     CarSteeringWheelRemoteStruct SteeringWheelRemote{};
+    // Emulated 0A2 presses and scroll steps from the car state page
+    RemoteButtonControl SteeringWheelControlState{150};
+    //122 AEE2010, emulated FMUX front panel keys and knobs (no physical panel is read)
+    RemoteButtonControl FrontPanelControlState{250};
 
     //15B, 260, 1DB AEE2004
     CarSettings_Struct CarSettings{};

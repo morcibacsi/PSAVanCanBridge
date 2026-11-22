@@ -68,7 +68,10 @@ class MessageHandler_0A2_2004 : public IMessageHandler<MessageHandler_0A2_2004>
             message.data[3] = cmbNavMenuCounter;
             message.data[4] = cmbCommands.asByte;
 
-            return message;
+            // Emulated presses go on a copy so they never stay in the template.
+            BusMessage output = message;
+            carState->SteeringWheelControlState.Apply(output.data, output.dataLength);
+            return output;
         }
 
         void Parse(CarState* carState, const BusMessage& message)

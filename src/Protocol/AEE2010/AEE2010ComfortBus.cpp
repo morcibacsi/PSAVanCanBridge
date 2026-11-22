@@ -161,6 +161,14 @@ bool AEE2010ComfortBus::CanAcceptMessage(const BusMessage& message)
 void AEE2010ComfortBus::HandleForwardedMessage(const BusMessage& message)
 {
     //printf("AEE2010ComfortBus::HandleForwardedMessage: %X\n", (unsigned int)message.id);
+    if (message.id == 0x0A2)
+    {
+        // A forwarded AEE2004 0A2 would drop an emulated press and undo emulated scroll steps.
+        BusMessage steeringWheel = message;
+        _carState->SteeringWheelControlState.Apply(steeringWheel.data, steeringWheel.dataLength);
+        _transportLayer->SendMessage(steeringWheel);
+        return;
+    }
     _transportLayer->SendMessage(message);
 }
 
@@ -182,6 +190,16 @@ void AEE2010ComfortBus::ProcessImmediateSignal(ImmediateSignal signal)
             {
                 SendImmediateMessage(0x0A2);
             }
+            break;
+        }
+        case ImmediateSignal::SteeringWheelRemote:
+        {
+            SendImmediateMessage(0x0A2);
+            break;
+        }
+        case ImmediateSignal::FrontPanelButtons:
+        {
+            SendImmediateMessage(0x122);
             break;
         }
         case ImmediateSignal::TripButtonPressed:

@@ -13,6 +13,8 @@ enum class ImmediateSignal {
     CmbIndicatorLightsChanged,
     CmbStatusChanged,
     CarSettingsChanged,
+    SteeringWheelRemote,
+    FrontPanelButtons,
     StartVinRead
 };
 

@@ -231,6 +231,11 @@ void AEE2004ComfortBus::ProcessImmediateSignal(ImmediateSignal signal)
             SendImmediateMessage(0x1A1);
             break;
         }
+        case ImmediateSignal::SteeringWheelRemote:
+        {
+            SendImmediateMessage(0x0A2);
+            break;
+        }
         default:
             break;
     }

@@ -19,6 +19,7 @@ class CarStateEndpoints : public HttpEndpointGroup, public ApiCommandGroup
     esp_err_t GetCarState(httpd_req_t* req);
     esp_err_t PostCarState(httpd_req_t* req);
     esp_err_t PostNetworkMonitor(httpd_req_t* req);
+    esp_err_t PostRemoteButton(httpd_req_t* req);
 
     const char* CommandGetCarState(const cJSON* data, cJSON* reply);
 };

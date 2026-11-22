@@ -9,7 +9,8 @@ const HttpRoute* CarStateEndpoints::GetRoutes(size_t& count) const
     {
         { "/api/setmonitor", HTTP_POST, &DispatchToGroup<CarStateEndpoints, &CarStateEndpoints::PostNetworkMonitor> },
         { "/api/carstate.json", HTTP_GET, &DispatchToGroup<CarStateEndpoints, &CarStateEndpoints::GetCarState> },
-        { "/api/carstate", HTTP_POST, &DispatchToGroup<CarStateEndpoints, &CarStateEndpoints::PostCarState> }
+        { "/api/carstate", HTTP_POST, &DispatchToGroup<CarStateEndpoints, &CarStateEndpoints::PostCarState> },
+        { "/api/remotebutton", HTTP_POST, &DispatchToGroup<CarStateEndpoints, &CarStateEndpoints::PostRemoteButton> }
     };
     count = sizeof(routes) / sizeof(routes[0]);
     return routes;
@@ -45,6 +46,25 @@ esp_err_t CarStateEndpoints::PostCarState(httpd_req_t *req)
     cJSON_Delete(root);
 
     return HttpUtils::SendOkResponse(req, "CarState received");
+}
+
+// Emulated steering wheel / FMUX button press from the car state page, see CarStateJson::RequestRemoteButton.
+esp_err_t CarStateEndpoints::PostRemoteButton(httpd_req_t *req)
+{
+    cJSON* root = HttpUtils::ReceiveJsonBody(req, HttpUtils::MAX_SMALL_JSON_BODY_LENGTH);
+    if (root == nullptr)
+    {
+        return ESP_FAIL;
+    }
+
+    const char* error = CarStateJson::RequestRemoteButton(*_carState, root);
+    cJSON_Delete(root);
+
+    if (error != nullptr)
+    {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, error);
+    }
+    return HttpUtils::SendOkResponse(req, "Button press accepted");
 }
 
 esp_err_t CarStateEndpoints::PostNetworkMonitor(httpd_req_t *req)
