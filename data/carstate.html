@@ -2,779 +2,1153 @@
 <html>
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PSA VAN-CAN Bridge - CarState</title>
-<link rel="stylesheet" href="styles.css">
+<style>
+/* Colours follow the NAC webapp Dashboard (webapp/app/src/dashboard/styles.js). Debug page for
+   desktop/phone browsers, so modern CSS and JS are fine here (unlike the NAC app). */
+:root{
+  --bg:#17212b; --card:#1e2c39; --line:#2c3e4f;
+  --text:#eef3f7; --muted:#9fb2c3; --dim:#6f8294; --accent:#4aa3f0; --accentFill:#2f7fc4; --chip:#20364a;
+  --green:#6fd19a; --amber:#f2c46b; --red:#ff8a80; --mono:Consolas,"Cascadia Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 "Segoe UI",Roboto,Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+.mono{font-family:var(--mono)} .muted{color:var(--muted)} .dim{color:var(--dim)}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:40;flex-wrap:wrap}
+.bar h1{font-size:18px;margin:0 10px 0 0;font-weight:600}
+.btn{padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.primary{background:var(--accentFill);border-color:var(--accent);color:#fff}
+.btn.warn{border-color:#7a6230;color:var(--amber)}
+.btn.sm{padding:2px 8px;font-size:12px}
+.live{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:16px;border:1px solid var(--line);background:var(--card);cursor:pointer;user-select:none}
+.live i{width:9px;height:9px;border-radius:50%;background:var(--dim)}
+.live.on i{background:var(--green);box-shadow:0 0 6px var(--green)}
+.live.on.err i{background:var(--red);box-shadow:0 0 6px var(--red)}
+.status{font-size:12px;color:var(--muted);margin-left:auto}
+.status.err{color:var(--red)}
+.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;background:var(--amber);color:#2a200b;font-size:11px;font-weight:700;text-align:center;line-height:18px}
+.ro{display:inline-block;padding:0 5px;border:1px solid var(--line);border-radius:3px;font-size:10px;color:var(--dim);letter-spacing:.5px;vertical-align:middle}
+.num{width:120px;padding:4px 8px;border-radius:5px;border:1px solid var(--line);background:#121b23;text-align:right}
+.num:focus,select:focus{outline:none;border-color:var(--accent)}
+select{padding:4px 8px;border-radius:5px;border:1px solid var(--line);background:#121b23;max-width:100%}
+.unit{color:var(--muted);font-size:12px;margin-left:4px}
+.switch{position:relative;display:inline-block;width:38px;height:20px;border-radius:10px;background:#33475a;cursor:pointer;vertical-align:middle;transition:.15s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#cfd9e2;transition:.15s}
+.switch.on{background:var(--accentFill)} .switch.on::after{left:20px;background:#fff}
+.chip{display:inline-flex;align-items:center;gap:6px;margin:0 6px 6px 0;padding:3px 10px;border-radius:14px;border:1px solid var(--line);background:#1a2733;color:var(--muted);cursor:pointer;font-size:12px;user-select:none}
+.chip:hover{border-color:#456}
+.chip.on{background:var(--chip);border-color:var(--accent);color:#e3f1ff}
+.chip.on.amber{background:#3a2f18;border-color:var(--amber);color:#ffe3b0}
+.chip.on.red{background:#3a1f1f;border-color:var(--red);color:#ffd1cc}
+.chip.dirty{outline:1px dashed var(--amber)}
+.chip .bit{font-family:var(--mono);font-size:10px;color:var(--dim)}
+.chip.multi{cursor:default}
+.chip.multi select{padding:0 4px;font-size:12px}
+.na{color:var(--dim)!important;font-weight:400!important}
+.applybar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:none;gap:10px;align-items:center;padding:8px 10px 8px 16px;border-radius:24px;background:#26384a;border:1px solid var(--accent);box-shadow:0 6px 24px rgba(0,0,0,.5);z-index:60}
+.applybar.show{display:flex}
+.drawer{position:fixed;right:0;top:0;bottom:0;width:min(560px,92vw);background:#0f171e;border-left:1px solid var(--line);transform:translateX(100%);transition:.2s;z-index:70;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.drawer pre{flex:1;margin:0;padding:12px;overflow:auto;font:12px/1.45 var(--mono);color:#cfe0ee}
+
+.wrap{display:grid;grid-template-columns:1fr 360px;min-height:calc(100vh - 52px)}
+.main{padding:4px 16px 90px;min-width:0}
+.empty-main{margin:60px auto;text-align:center;color:var(--dim)}
+.h{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:18px 2px 8px;display:flex;align-items:center;gap:8px}
+.h .btn{text-transform:none;letter-spacing:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.tile{position:relative;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;box-shadow:inset 0 3px 0 var(--line);min-height:78px}
+.tile:hover{border-color:#4c6a86}
+.tile.sel{border-color:var(--accent);box-shadow:inset 0 3px 0 var(--accent)}
+.tile.dirty{box-shadow:inset 0 3px 0 var(--amber)}
+.tile .l{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:22px}
+.tile .v{font-size:24px;font-weight:700;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .v.txt{font-size:17px}
+.tile .v small{font-size:13px;font-weight:400;color:var(--muted)}
+.tile .r{font:11px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .ro{position:absolute;right:8px;top:8px}
+.panel{display:grid;grid-template-columns:260px 1fr;gap:14px;align-items:start;background:#1a2632;border:1px solid var(--line);border-radius:8px;padding:10px}
+
+/* car drawing */
+.car{position:relative;width:240px;height:330px;margin:4px auto}
+.car .body{position:absolute;left:60px;top:30px;width:120px;height:270px;border-radius:40px 40px 26px 26px;background:#2a3b4c;border:2px solid #3d556c}
+.car .glass{position:absolute;left:72px;width:96px;background:#1a2733;border:1px solid #3d556c}
+.car .part{position:absolute;background:#33495e;border:2px solid #4b6680;cursor:pointer;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--muted)}
+.car .part:hover{border-color:var(--accent)}
+.car .part.open{background:#5a4620;border-color:var(--amber);color:#ffe3b0}
+.car .lamp{position:absolute;width:26px;height:12px;border-radius:4px;background:#2a3640;border:1px solid #44525e;cursor:pointer}
+.car .lamp.on{background:#ffe9a8;box-shadow:0 0 10px #ffd560}
+.car .lamp.ind.on{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+.car .lamp.tail.on{background:#ff5b4f;box-shadow:0 0 10px #ff5b4f}
+.car .dirty,.pcar .dirty{outline:1px dashed var(--amber);outline-offset:2px}
+
+/* parking aid drawing */
+.pcar{position:relative;width:240px;height:360px;margin:0 auto}
+.pcar .body{position:absolute;left:70px;top:95px;width:100px;height:170px;border-radius:30px 30px 20px 20px;background:#2a3b4c;border:2px solid #3d556c}
+.pcar .stat{position:absolute;left:0;width:240px;text-align:center;font-size:11px;color:var(--muted);cursor:pointer}
+.pcar .stat b{color:var(--text)}
+.pcar .stat:hover b{color:var(--accent)}
+.zone{position:absolute;width:66px;display:flex;gap:3px;cursor:pointer;padding:4px;border-radius:6px;border:1px solid transparent}
+.zone:hover{border-color:#4c6a86}
+.zone.sel{border-color:var(--accent);background:#1e3346}
+.zone.front{flex-direction:column-reverse}
+.zone.rear{flex-direction:column}
+.zone i{display:block;height:7px;border-radius:3px;background:#2b3a48}
+.zone i.on{background:var(--amber)}
+.zone i.on.close{background:var(--red)}
+.zone.off i{opacity:.3}
+.zone span{font:10px var(--mono);color:var(--dim);text-align:center;white-space:nowrap;margin:1px 0}
+.pfields{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+.pf{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;background:var(--card);border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:13px}
+.pf:hover{border-color:#4c6a86}
+.pf.sel{border-color:var(--accent)}
+.pf.dirty{box-shadow:inset 3px 0 0 var(--amber)}
+.pf span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf b{white-space:nowrap}
+.scen{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+
+/* inspector */
+.insp{border-left:1px solid var(--line);background:#1a2530;padding:14px;position:sticky;top:52px;align-self:start;height:calc(100vh - 52px);overflow:auto}
+.insp h3{margin:0 0 2px;font-size:16px}
+.insp .key{font:12px var(--mono);color:var(--dim);margin-bottom:6px}
+.insp .src{font-size:11px;color:var(--dim);margin-bottom:10px;padding:4px 8px;border-left:2px solid #3d556c}
+.insp label{display:block;font-size:12px;color:var(--muted);margin:12px 0 4px}
+.insp input[type=range]{width:100%}
+.insp .row{display:flex;gap:8px;align-items:center}
+.insp .presets{display:flex;flex-wrap:wrap;gap:6px}
+.insp .kv{display:grid;grid-template-columns:70px 1fr;gap:4px 8px;font-size:12px;margin:14px 0 8px;padding:8px;background:#121b23;border-radius:6px}
+.insp .kv span:nth-child(odd){color:var(--dim)}
+.insp .kv span{word-break:break-all}
+.insp .empty{color:var(--dim);margin-top:40px;text-align:center}
+.opts{display:flex;flex-direction:column;gap:3px}
+.opt{display:flex;gap:8px;align-items:center;padding:5px 8px;border-radius:5px;border:1px solid var(--line);background:#16212b;cursor:pointer;font-size:13px}
+.opt:hover{border-color:#4c6a86}
+.opt.on{border-color:var(--accent);background:var(--chip);color:#e3f1ff}
+.opt code{font:11px var(--mono);color:var(--dim);min-width:22px;text-align:right}
+.opt.unused{opacity:.5}
+.lamps .chip{font-size:13px;padding:5px 12px}
+.byte{margin-bottom:4px}
+.byte>span{display:block;font:11px/20px var(--mono);color:var(--dim)}
+
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr}
+  .insp{position:static;height:auto;border-left:0;border-top:1px solid var(--line);order:-1}
+  .panel{grid-template-columns:1fr}
+  .status{margin-left:0;width:100%}
+}
+.remote{background:#1a2632;border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px}
+.remote .row2{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.remote .row2>span:first-child{width:110px;font-size:12px;color:var(--muted)}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:5px}
+.keys .btn{padding:6px 0;font-family:monospace}
+.knob{display:inline-flex;gap:4px;align-items:center;margin-right:14px;font-size:13px}
+.btn.hit{border-color:var(--amber);color:var(--amber)}
+.replay{position:fixed;left:16px;bottom:16px;width:min(440px,calc(100vw - 32px));display:none;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;background:#26384a;border:1px solid var(--accent);box-shadow:0 6px 24px rgba(0,0,0,.5);z-index:65;font-size:13px}
+.replay.show{display:flex}
+.replay header{display:flex;align-items:center;gap:8px}
+.replay header b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.replay .prog{height:6px;border-radius:3px;background:#17212b;overflow:hidden}
+.replay .prog i{display:block;height:100%;width:0;background:var(--accent)}
+.replay .warnline{color:var(--amber)}
+.replay .ctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+</style>
 </head>
-<body class="telecoding-page carstate-page">
+<body>
 
-<div class="container-fluid p-3">
-  <div class="card mb-3 carstate-toolbar">
-    <div class="card-body">
-      <div class="setup-header">
-        <div>
-          <h1>CarState Editor</h1>
-          <p>This UI converts raw values to user-friendly values on display and converts back on save. BigInt 64-bit fields are preserved as decimal strings.</p>
-        </div>
-      </div>
+<div class="bar">
+  <h1>CarState</h1>
+  <span class="live on" id="live" title="Read the car state every second"><i></i>Live</span>
+  <button class="btn" id="refresh">Refresh</button>
+  <button class="btn" id="trip" title="Emulated trip computer button press in the 221 the bridge sends (AEE2004 / AEE2010 destination)">Trip button press</button>
+  <button class="btn" id="json">JSON</button>
+  <button class="btn" id="import" title="Load a saved car state JSON as pending changes">Import…</button>
+  <button class="btn" id="export" title="Save the bridge values plus pending changes as a JSON file">Export</button>
+  <button class="btn" id="replayBtn" title="Replay a monitor.html capture into the source path, as if the source bus received it">Replay capture…</button>
+  <input type="file" id="importFile" accept=".json,application/json,text/plain" hidden>
+  <input type="file" id="replayFile" accept=".txt,text/plain" hidden>
+  <span class="status" id="status">Connecting…</span>
+</div>
+<div class="wrap">
+  <main class="main" id="main"><div class="empty-main">Waiting for the first car state read…</div></main>
+  <aside class="insp" id="insp"></aside>
+</div>
 
-      <div class="setup-actions">
-        <button id="saveBtn" class="btn btn-warning">Save JSON to API</button>
-        <button id="refreshBtn" class="btn btn-primary">Refresh from API</button>
-        <button id="rightStickPulseBtn" class="btn btn-success">Trip button press</button>
-        <button id="showPreviewBtn" class="btn btn-secondary">Show JSON Preview</button>
-      </div>
-
-      <div class="setup-status" id="status"></div>
-    </div>
+<div class="applybar" id="applybar">
+  <span><span class="badge" id="dirtyCount">0</span> pending change(s)</span>
+  <button class="btn sm" id="discardBtn">Discard</button>
+  <button class="btn primary" id="applyBtn">Apply to bridge</button>
+</div>
+<div class="replay" id="replay">
+  <header><b id="replayName"></b><button class="btn sm" style="margin-left:auto" id="replayClose">Close</button></header>
+  <div class="muted" id="replayInfo"></div>
+  <div class="warnline" id="replayWarn"></div>
+  <div class="prog"><i id="replayProg"></i></div>
+  <div class="mono" id="replayPos"></div>
+  <div class="ctl">
+    <button class="btn sm primary" id="replayPlay">Start</button>
+    <button class="btn sm" id="replayStop">Stop</button>
+    <label class="muted">Speed <select id="replaySpeed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="0">As fast as possible</option></select></label>
   </div>
-
-  <div id="editor"></div>
-
-  <div class="card mt-4">
-    <div class="card-header">API request/response preview</div>
-    <div class="card-body">
-      <pre id="preview" class="log-console"></pre>
-    </div>
-  </div>
+</div>
+<div class="drawer" id="drawer">
+  <header><b>JSON</b><span class="muted" style="font-size:12px" id="drawerTitle"></span><button class="btn sm" style="margin-left:auto" id="drawerClose">Close</button></header>
+  <pre id="drawerPre"></pre>
 </div>
 
 <script>
-// --------------- CONFIG ------------------
-// change this to your API endpoint
+"use strict";
 const API_ENDPOINT = "api/";
+const POLL_MS = 1000;
+const POST_TIMEOUT_MS = 3000;
 
-// bitfield definitions (RadioRemote, DoorStatus, CarSignalLights, CarIndicatorLights, etc.)
-// Keep the fields & isBigInt flags as before.
-const bitfields = {
-  DoorStatus: {
-    size: 8,
-    isBigInt: false,
-    fields: [
-      ["fuel_flap_open",1],["rear_window_open",1],["hood_open",1],["trunk_open",1],
-      ["rear_right_door_open",1],["rear_left_door_open",1],["front_right_door_open",1],["front_left_door_open",1]
-    ]
-  },
+// ---------------- enums (from PSA-RE message definitions) ----------------
+const E_IGN_MODE = {0:"Sleep / off",1:"Normal (awake)",2:"Going to sleep",3:"Wake-up",4:"Communication off",5:"unused",6:"unused",7:"unused",255:"Unknown (no frame yet)"};
+const E_KEY = {
+  1: {0:"Off",1:"Accessories",2:"Cranking",3:"Ignition on"},   // VAN 8A4 KEY_POSITION
+  2: {0:"Off",1:"Ignition on",2:"Starter (DEM)",3:"unused"},    // AEE2004 0F6 MAIN_STATUS
+  3: {0:"Off",1:"Ignition on",2:"Starter (DEM)",3:"unused"}
+};
+const E_GEARBOX_TYPE = {0:"Automatic",1:"Manual",2:"Piloted manual",3:"DCT"};
+const E_GEARBOX_MODE = {0:"Automatic",1:"unused",2:"Auto + Sport",3:"unused",4:"Sequential",5:"Sequential + Sport",6:"Auto + Snow",7:"ASM (AEE2010) / unused"};
+const E_GEAR_CMB = {0:"P",1:"R",2:"N",3:"D",4:"6th gear",5:"5th gear",6:"4th gear",7:"3rd gear",8:"2nd gear",9:"1st gear",10:"Invalid",11:"No gear to display",12:"7th gear",13:"8th gear (AEE2010)",14:"Invalid",15:"B (AEE2010)"};
+const E_DRIVE_GEAR = {0:"Disengaged",1:"Gear 1",2:"Gear 2",3:"Gear 3",4:"Gear 4",5:"Gear 5",6:"Gear 6",7:"Invalid"};
+const E_PA_STATUS = {0:"Undefined",1:"Fault",2:"Driver inhibition",3:"Trailer inhibit",4:"Active",5:"Waiting",6:"Out of service",7:"unused"};
+const E_BUTTON_2004 = {0:"Function status",1:"Black panel",2:"Ceiling light",3:"Profile menu",4:"Customization start page",5:"Alert log",6:"Function status",8:"Customization",9:"CMB colour",10:"Alert check",15:"None"};
+const E_BUTTON_2010 = {0:"Ceiling light",1:"Black panel",2:"Alert log",3:"Customization",4:"CMB colour",5:"Manual check",15:"None"};
+const E_ENGINE = {0:"Not running",1:"Starting",2:"Running",3:"Stopped"};
+const E_LED = {0:"Off",1:"Steady",2:"Blinking",3:"Invalid"};
+const E_AUTO = {0:"Off",1:"On",255:"Unknown (no frame yet)"};
+const E_EMF = {0:"None",2:"Totals",4:"Cumulative",7:"Trip not managed by EMF"};
+const E_ARROW = {0:"None",1:"Shift up",2:"Shift down",3:"Up and down"};
+const E_ZONE = {0:"Zone 1 · very close",1:"Zone 2",2:"Zone 3",3:"Zone 4",4:"Zone 5",5:"Zone 6",6:"Zone 7",7:"Zone 8 · far / none"};
 
-  RadioRemote: {
-    size: 64,
-    isBigInt: true,
-    fields: [
-      ["list",1],["mode_phone",1],["volume_minus",1],["volume_plus",1],
-      ["overflow_scan_negative",1],["overflow_scan_positive",1],["seek_down",1],["seek_up",1],
-      ["scroll_position",8],
-      ["reserved",2],["unused2",1],["list_minus",1],["list_plus",1],["unused5",1],["source",1],["command_valid",1]
-    ]
-  },
-
-  CarSignalLights: {
-    size: 64,
-    isBigInt: true,
-    fields: [
-      // byte1
-      ["drl",1],["left_turn_indicator",1],["right_turn_indicator",1],["rear_foglight",1],
-      ["front_foglight",1],["high_beam_on",1],["low_beam_on",1],["parking_light_indicator",1],
-      // byte4
-      ["fse_inhibited",1],["handbrake_signal",1],["foot_on_break_indicator",2],["passenger_airbag_activated",1],
-      ["child_security_active",1],["stop_light",1],["service_indicator_exclamation",1],
-      // byte5
-      ["suspension_status",1],["esp_in_progress",1],["esp_inactivated",1],["cafr_indicator",1],
-      ["operation_indicator_light_blinking",1],["operation_indicator_light_on",1],["door_open",1],["diesel_pre_heating",1],
-      // byte6
-      ["row1_rl_seatbelt_forgotten",1],["scr_indicator",2],["passenger_seatbelt_warning_blinking",1],
-      ["passenger_seatbelt_warning",1],["driver_seatbelt_warning_blinking",1],["driver_seatbelt_warning",1],
-      ["fuel_level_low",1],
-      // byte7
-      ["activate_front_passenger_protection",1],["warning_light_active",1],["cmb_active",1],
-      ["row1_rr_seatbelt_forgotten_blinking",1],["row1_rr_seatbelt_forgotten",1],
-      ["row1_rc_seatbelt_forgotten_blinking",1],["row1_rc_seatbelt_forgotten",1],
-      ["row1_rl_seatbelt_forgotten_blinking",1],
-      // byte8
-      ["change_personalization",1],["change_color",1],["ready_lamp",1],["minc_blinking",1],
-      ["foot_on_clutch",2],["engine_indicator",2]
-    ]
-  },
-
-  CarIndicatorLights: {
-    size: 64,
-    isBigInt: true,
-    fields: [
-      // byte1
-      ["dsg_fault",1],["engine_cold",1],["break_fluid_alert",1],["oil_pressure_alert",1],
-      ["oil_level_alert",1],["coolant_level_alert",1],["number_of_gears",1],["coolant_temp_max",1],
-      // byte2
-      ["command_plus_start",1],["max_rpm_2",1],["max_rpm_1",1],["auto_wiping_active",1],
-      ["fap_clogged",1],["antipollution_fault",1],["tyre_punctured",1],["tyre_pressure_low",1],
-      // byte3
-      ["generator_fault",1],["battery_charge_fault",1],["serious_suspension_fault",1],["serious_ref_ehb_fault",1],
-      ["row2_rr_seatbelt_blink",1],["row2_rr_seatbelt_forgot",1],["row2_rl_seatbelt_blink",1],["row2_rl_seatbelt_forgot",1],
-      // byte4
-      ["mil_update_bit",1],["mil",1],["brake_pad_fault",1],["gearbox_fault",1],
-      ["esp_fault",1],["abs_fault",1],["fse_tightening_fault",1],["fse_system_fault",1],
-      // byte5
-      ["stt_lamp_status",2],["power_steering_fault",1],["caar_lamp_status",2],["passive_safety_fault",1],
-      ["curve_code_fault",1],["water_in_diesel",1],
-      // byte7
-      ["brake_assist_lamp",1],["gearbox_position",4],["ack_emf_presence",1],["authorize_ambience",1],["authorize_vth",1],
-      // byte8
-      ["hdc_warning_lamp_status",2],["afil_lamp_status",2],["vth_right_warning",1],["vth_left_warning",1],["farc_lamp_status",2]
-    ]
-  },
-
-  AlertHistory1: {
-    size: 64,
-    isBigInt: true,
-    fields: [
-      // byte1
-      ["byte1_reserved",2],["byte1_menu_available",2],["byte1_total_number_of_blocks",2],["byte1_block_number",2],
-      // byte2
-      ["unknown_2_0",1],
-      ["e_top_up_coolant_level",1],
-      ["s_power_steering_faulty",1],
-      ["unknown_2_3",1],
-      ["s_braking_system_faulty",1],
-      ["unknown_2_5",1],
-      ["s_engine_temperature_fault_stop_the_vehicle",1],
-      ["s_engine_oil_pressure_fault_stop_the_vehicle",1],
-      // byte3
-      ["s_boot_open",1],
-      ["s_fuel_tank_access_not_properly_locked",1],
-      ["s_rear_right_hand_door_open",1],
-      ["s_rear_left_hand_door_open",1],
-      ["s_front_right_hand_door_open",1],
-      ["s_front_left_hand_door_open",1],
-      ["i_handbrake",1],
-      ["e_top_up_engine_oil_level",1],
-      // byte4
-      ["e_airbags_or_pretensioner_seat_belts_faulty",1],
-      ["i_fuel_level_too_low",1],
-      ["e_brake_pads_worn",1],
-      ["e_presence_of_water_in_diesel_filter_repair_needed",1],
-      ["unknown_4_4",1],
-      ["e_battery_charge_or_electrical_supply_faulty",1],
-      ["e_esp_asr_system_faulty",1],
-      ["s_rear_screen_open",1],
-      // byte5
-      ["e_suspension_faulty",1],
-      ["unknown_5_1",1],
-      ["e_particle_filter_additive_level_too_low_repair_needed",1],
-      ["unknown_5_3",1],
-      ["e_risk_of_particle_filter_clogging_see_handbook",1],
-      ["e_abs_braking_system_faulty",1],
-      ["e_engine_fault_repair_needed",1],
-      ["unknown_5_7",1],
-      // byte6
-      ["roof_manoeuvre_impossible_system_temperature_too_high",1],
-      ["unknown_6_1",1],
-      ["e_electronic_anti_theft_faulty",1],
-      ["steering_lock_fault_have_the_vehicle_repaired",1],
-      ["retractable_roof_mechanism_fault",1],
-      ["check_the_central_stop_lamp",1],
-      ["e_cruise_control_system_faulty",1],
-      ["pre_heating_pre_ventilation_deactivated_battery_charge_low",1],
-      // byte7
-      ["i_remote_control_battery_flat",1],
-      ["i_screen_wash_fluid_level_too_low",1],
-      ["hybrid_system_fault_speed_restricted_repair_needed",1],
-      ["hybrid_system_fault_repair_needed",1],
-      ["i_automatic_headlamp_adjustment_faulty",1],
-      ["hybrid_system_fault_stop_the_vehicle_see_handbook",1],
-      ["roof_manoeuvre_impossible_apply_handbrake",1],
-      ["roof_manoeuvre_impossible_start_the_engine",1],
-      // byte8
-      ["unknown_8_0",1],
-      ["unknown_8_1",1],
-      ["unknown_8_2",1],
-      ["e_tyre_pressures_not_monitored",1],
-      ["unknown_8_4",1],
-      ["e_ambient_brightness_sensor_faulty",1],
-      ["pre_heating_pre_ventilation_deactivated_set_the_clock",1],
-      ["unknown_8_7",1]
-    ]
-  },
-
-  AlertHistory2: {
-    size: 64,
-    isBigInt: true,
-    fields: [
-      // byte1
-      ["byte1_reserved",2],["byte1_menu_available",2],["byte1_total_number_of_blocks",2],["byte1_block_number",2],
-      // byte2
-      ["e_sidelamp_bulbs_faulty",1],
-      ["s_rear_lh_tyre_punctured",1],
-      ["s_rear_rh_tyre_punctured",1],
-      ["s_front_rh_tyre_punctured",1],
-      ["s_front_lh_tyre_punctured",1],
-      ["unknown_2_5",1],
-      ["unknown_2_6",1],
-      ["unknown_2_7",1],
-      // byte3
-      ["e_rear_right_hand_brake_light_bulb_faulty",1],
-      ["e_main_beam_bulbs_faulty1",1],
-      ["e_main_beam_bulbs_faulty2",1],
-      ["e_dipped_beam_bulbs_faulty1",1],
-      ["e_dipped_beam_bulbs_faulty2",1],
-      ["e_sidelamp_bulbs_faulty1",1],
-      ["e_sidelamp_bulbs_faulty2",1],
-      ["e_sidelamp_bulbs_faulty3",1],
-      // byte4
-      ["e_direction_indicators_faulty1",1],
-      ["e_direction_indicators_faulty2",1],
-      ["e_direction_indicators_faulty3",1],
-      ["e_foglamp_bulbs_faulty1",1],
-      ["e_foglamp_bulbs_faulty2",1],
-      ["e_foglamp_bulbs_faulty3",1],
-      ["e_foglamp_bulbs_faulty4",1],
-      ["e_rear_left_hand_brake_light_bulb_faulty",1],
-      // byte5
-      ["unknown_5_0",1],
-      ["unknown_5_1",1],
-      ["unknown_5_2",1],
-      ["unknown_5_3",1],
-      ["unknown_5_4",1],
-      ["e_left_hand_reversing_lamp_bulb_faulty",1],
-      ["e_right_hand_reversing_lamp_bulb_faulty",1],
-      ["e_direction_indicators_faulty",1],
-      // byte6
-      ["e_tyre_pressures_too_low1",1],
-      ["e_tyre_pressures_too_low2",1],
-      ["unknown_6_2",1],
-      ["unknown_6_3",1],
-      ["e_parking_assistance_system_faulty",1],
-      ["unknown_6_5",1],
-      ["unknown_6_6",1],
-      ["unknown_6_7",1],
-      // byte7
-      ["unknown_7_0",1],
-      ["emissions_fault",1],
-      ["emissions_fault_starting_prevented",1],
-      ["unknown_7_3",1],
-      ["unknown_7_4",1],
-      ["switch_off_the_lamps",1],
-      ["e_tyre_pressures_too_low3",1],
-      ["e_tyre_pressures_too_low4",1],
-      // byte8
-      ["e_rear_left_hand_door_open",1],
-      ["e_rear_right_hand_door_open",1],
-      ["e_front_left_hand_door_open",1],
-      ["e_front_right_hand_door_open",1],
-      ["i_risk_of_ice",1],
-      ["i_place_automatic_gearbox_in_position_p",1],
-      ["unknown_8_6",1],
-      ["unknown_8_7",1]
-    ]
-  },
-
-  AlertHistory3: {
-    size: 64,
-    isBigInt: true,
-    fields: [
-      // byte1
-      ["byte1_reserved",2],["byte1_menu_available",2],["byte1_total_number_of_blocks",2],["byte1_block_number",2],
-      // byte2
-      ["unknown_2_0",1],
-      ["e_high_speed_check_tyre_pressures_correct",1],
-      ["unknown_2_2",1],
-      ["unknown_2_3",1],
-      ["e_fuel_tank_access_not_properly_locked",1],
-      ["e_rear_screen_open",1],
-      ["e_bonnet_open",1],
-      ["e_boot_open",1],
-      // byte3
-      ["unknown_3_0",1],
-      ["e_directional_headlamps_faulty",1],
-      ["s_bonnet_open",1],
-      ["e_adjustable_wing_fault_speed_restricted_see_handbook",1],
-      ["e_parking_brake_faulty",1],
-      ["unknown_3_5",1],
-      ["unknown_3_6",1],
-      ["unknown_3_7",1],
-      // byte4
-      ["unknown_4_0",1],
-      ["unknown_4_1",1],
-      ["e_gearbox_fault_repair_needed",1],
-      ["unknown_4_3",1],
-      ["unknown_4_4",1],
-      ["unknown_4_5",1],
-      ["unknown_4_6",1],
-      ["unknown_4_7",1],
-      // byte5
-      ["unknown_5_0",1],
-      ["unknown_5_1",1],
-      ["e_engine_fault_repair_needed",1],
-      ["unknown_5_3",1],
-      ["e_tyre_pressures_too_low",1],
-      ["unknown_5_5",1],
-      ["e_anti_wander_system_lane_crossing_warning_device_faulty",1],
-      ["unknown_5_7",1],
-      // byte6
-      ["i_rear_lh_tyre_not_monitored",1],
-      ["i_rear_rh_tyre_not_monitored",1],
-      ["i_front_rh_tyre_not_monitored",1],
-      ["i_front_lh_tyre_not_monitored",1],
-      ["unknown_6_4",1],
-      ["unknown_6_5",1],
-      ["unknown_6_6",1],
-      ["unknown_6_7",1],
-      // byte7
-      ["unknown_7_0",1],
-      ["unknown_7_1",1],
-      ["e_engine_fault_stop_the_vehicle",1],
-      ["inter_vehicles_time_measuring_fault",1],
-      ["unknown_7_4",1],
-      ["unknown_7_5",1],
-      ["e_power_steering_faulty",1],
-      ["e_suspension_faulty",1],
-      // byte8
-      ["refill_emissions_additive_starting_prevented",1],
-      ["refill_emissions_additive1",1],
-      ["refill_emissions_additive2",1],
-      ["unknown_8_3",1],
-      ["left_hand_front_tyre_under_inflated_adjust_tyre_pressures_then_reinitialise",1],
-      ["right_hand_front_tyre_under_inflated_adjust_tyre_pressures_then_reinitialise",1],
-      ["left_hand_rear_tyre_under_inflated_adjust_tyre_pressures_then_reinitialise",1],
-      ["right_hand_rear_tyre_under_inflated_adjust_tyre_pressures_then_reinitialise",1]
-    ]
-  },
+const SRC = {
+  IgnitionMode:"AEE2004: 036 byte 5 bits 0-2 POWER_MANAGEMENT (network power phase). AEE2001: derived from 8A4 key position and STANDBY_MODE (0 off, 1 on, 2 going to sleep).",
+  KeyPosition:"AEE2001: VAN 8A4 KEY_POSITION. AEE2004: 0F6 byte 1 bits 3-4 MAIN_STATUS (SEV state). Labels follow SOURCE_PROTOCOL.",
+  GearBoxSelection:"128 GEARBOX_TYPE. From VAN 4FC it is mapped to the CAN code. Overwritten by the next gearbox frame, or by the manual gear estimator.",
+  GearBoxMode:"128 GEARBOX_MODE, selected gearbox programme. Overwritten by the next gearbox frame.",
+  GearPositionCmb:"128 GEAR_POSITION_TO_DISPLAY. 13 and 15 exist only on AEE2010. Overwritten by the next gearbox frame.",
+  GearPositionInDriving:"128 DRIVE_GEAR, gear shown next to D. Overwritten by the next gearbox frame.",
+  ManualGearRatio:"Bridge-internal: steady km/h per 1000 rpm ×10 seen by ManualGearEstimator, 0 when not steady.",
+  MaintenanceKilometers:"Service distance in units of 20 km. Overwritten by the next maintenance frame.",
+  MaintenanceSignKm:"Set when the service distance is negative (service overdue).",
+  CarSettings:"CarSettings_Struct bytes 1-8 as in AEE2004 15B / 260 / 1DB (src/Helpers/CarSettings.h). The AEE2010 profile, follow-me-home time and button function are separate fields.",
+  ActiveProfile:"AEE2004 361 BSI_INF_CFG byte 1 bits 2-0 NUM_PROF1. 260 cycles through the profiles; only the frame for this one updates CarSettings (profile 3, default and none map to the manufacturer profile).",
+  AvailableOptions:"AvailableOptionsStruct_2010 (src/Helpers/AvailableOptions_2010.h), AEE2010 frame 361.",
+  OdometerStates:"OdometerStatesStruct (src/Helpers/OdometerStates.h), AEE2010 frame 217 from the cluster.",
+  AirConditionerStatus:"AirConditionerState (src/Helpers/AirConditionerState.h), same order as AEE2004 220. Sent as the whole 5-byte union: asByte alone would miss Temperature.",
+  SteeringAngle:"10B STEERING_WHEEL_ANGLE: signed, 0.1° per bit, ±780°.",
+  SteeringSpeed:"10B STEERING_WHEEL_ROTATION_SPEED: 4 °/s per bit.",
+  SteeringStatus:"10B byte 4 (CAN_10B_Byte4Struct): sensor status, calibration, trim, fault code and rotation direction.",
+  UreaRemaining:"AEE2004 136 / AEE2010 276, 14 bits; 0x3FFF means unavailable.",
+  AdvisedSpeedFromNacInKmh:"Speed limit received from the NAC (AEE2010 1E9 ADVISED_SPEED); 255 = none.",
+  DESTINATION_PROTOCOL:"Configured destination. The emulated steering wheel buttons need AEE2004 or AEE2010; the FMUX panel needs AEE2010.",
+  SteeringWheelRemote:"CarSteeringWheelRemoteStruct, parsed from the source 0A2. The pad below does not change it: an emulated press is held 150 ms in the 0A2 the bridge sends (forwarded ones too), a scroll step stays added to that counter.",
+  DisplayMessage:"1A1 bytes 1-8: new-message toggle bit and message id, then its arguments.",
+  CarLedStatusByte1:"227 byte 1 push-button LEDs.", CarLedStatusByte2:"227 byte 2 push-button LEDs.",
+  CarLedStatusByte3:"227 byte 3 push-button LEDs.", CarLedStatusByte4:"227 byte 4 push-button LEDs.",
+  DistanceForCMB:"0B6 rolling distance counter, 0.1 m per bit, wraps.",
+  MaintenanceTime:"3E7 days before the service.",
+  RecommendedGearDirection:"128 GEAR_SHIFT_ARROW, the shift indicator arrow.",
+  CurrentEmfMode:"167 trip data shown on the odometer.",
+  SpeedInKmh:"Bridge-internal: Speed in whole km/h. Recomputed from the next speed frame.",
+  ParkingAidStatus:"ParkingAidStatusStruct (src/Helpers/ParkingAidStatus.h), filled from 0E1 AAS_DATA or VAN. Bit offsets follow the GCC uint8_t bitfield packing (a field never straddles a byte)."
 };
 
- // --------------- VALUE MAPPINGS (UI-only) ------------------
-// Format: display = raw * scale + offset
-// raw = (display - offset) / scale
-// integer: true -> round raw to integer before sending
-// decimals: number of decimals to show in display UI
-const valueMaps = {
-  ExternalTemperature: { scale: 0.5, offset: -40, integer: true, decimals: 0 }, // raw 254 -> 87
-  Speed: { scale: 0.01, offset: 0, integer: true, decimals: 0 },
-  Rpm: { scale: 0.125, offset: 0, integer: true, decimals: 0 },
-  Odometer: { scale: 0.1, offset: 0, integer: true, decimals: 0 },
-  CoolantTemperature: { scale: 1, offset: -40, integer: true, decimals: 0 },
-  // example: a voltage stored as raw=units of 0.1V -> display = raw * 0.1
-  // BatteryVoltage: { scale: 0.1, offset: 0, integer: false, decimals: 1 },
-  // Add other mappings here...
+// ---------------- field schema ----------------
+// display = raw * s + o ; na = sentinel that means Unavailable
+const F = [
+  {k:"Ignition",l:"Ignition",t:"enum",e:{0:"Off",1:"On"}},
+  {k:"IgnitionMode",l:"Ignition mode",t:"enum",e:E_IGN_MODE},
+  {k:"KeyPosition",l:"Key position",t:"enum",e:() => E_KEY[cur("SOURCE_PROTOCOL")] || E_KEY[2]},
+  {k:"NightMode",l:"Night mode",t:"bool"},
+  {k:"DashboardBrightness",l:"Dashboard brightness",t:"num",min:0,max:15,slider:true},
+  {k:"SOURCE_PROTOCOL",l:"Source protocol",t:"enum",e:{1:"AEE2001 (VAN)",2:"AEE2004",3:"AEE2010"},ro:true},
+
+  {k:"Speed",l:"Speed",t:"num",u:"km/h",s:0.01,na:65535,max:250,slider:true},
+  {k:"Rpm",l:"Engine speed",t:"num",u:"rpm",s:0.125,na:65535,max:7000,slider:true},
+  {k:"Odometer",l:"Odometer",t:"num",u:"km",s:0.1,d:1,max:1677721},
+  {k:"ExternalTemperature",l:"Outside temperature",t:"num",u:"°C",s:0.5,o:-40,d:1,min:-40,max:87,slider:true},
+  {k:"InstantConsumption",l:"Instant consumption",t:"num",u:"l/100 km",s:0.1,d:1,na:65535,max:30,slider:true},
+  {k:"IsReverseEngaged",l:"Reverse engaged",t:"bool"},
+
+  {k:"GearBoxSelection",l:"Gearbox type",t:"enum",e:E_GEARBOX_TYPE},
+  {k:"GearBoxMode",l:"Gearbox programme",t:"enum",e:E_GEARBOX_MODE},
+  {k:"GearPositionCmb",l:"Gear shown on cluster",t:"enum",e:E_GEAR_CMB},
+  {k:"GearPositionInDriving",l:"Gear in D",t:"enum",e:E_DRIVE_GEAR},
+  {k:"ManualGearRatio",l:"Manual gear ratio",t:"num",u:"km/h per 1000 rpm",s:0.1,d:1,ro:true},
+
+  {k:"CoolantTemperature",l:"Coolant temperature",t:"num",u:"°C",o:-40,na:255,min:-40,max:130,slider:true},
+  {k:"EngineOilTemperature",l:"Oil temperature",t:"num",u:"°C",o:-40,na:255,min:-40,max:150,slider:true},
+  {k:"FuelLevel",l:"Fuel level",t:"num",u:"%",max:100,slider:true},
+  {k:"EngineOilLevel",l:"Oil level",t:"num",u:"%",max:100,slider:true},
+  {k:"MaintenanceKilometers",l:"Service due in",t:"num",u:"km",s:20,max:30000,slider:true,na:() => cur("SOURCE_PROTOCOL") === 1 ? 32766 : 65535},
+  {k:"MaintenanceSignKm",l:"Service overdue",t:"bool"},
+  {k:"ConsumptionForCMB",l:"Fuel used (CMB)",t:"num",u:"mm³",s:80,ro:true},
+
+  {k:"CruiseControlSelectedFunction",l:"Cruise function",t:"enum",e:{0:"Off",1:"Cruise control",2:"Speed limiter",3:"ACC"}},
+  {k:"CruiseControlStatusOfSelectedFunction",l:"Cruise status",t:"enum",e:{0:"Standby",1:"Active",2:"Active / limiting",3:"Over set speed",4:"Over set speed (pedal)",5:"Reserved",6:"Not available",7:"Fault"}},
+  {k:"CruiseControlActivateFunction",l:"Activate function",t:"bool"},
+  {k:"CruiseControlSpeed",l:"Set speed",t:"num",u:"km/h",s:0.01,na:65535,max:250,slider:true},
+
+  {k:"RemainingRange",l:"Remaining range",t:"num",u:"km",na:65535},
+  {k:"TotalRange",l:"Total range",t:"num",u:"km",na:65535},
+  {k:"Trip1Distance",l:"Trip 1 distance",t:"num",u:"km",na:65535},
+  {k:"Trip1Speed",l:"Trip 1 avg speed",t:"num",u:"km/h",na:255},
+  {k:"Trip1Consumption",l:"Trip 1 consumption",t:"num",u:"l/100 km",s:0.1,d:1,na:65535},
+  {k:"Trip2Distance",l:"Trip 2 distance",t:"num",u:"km",na:65535},
+  {k:"Trip2Speed",l:"Trip 2 avg speed",t:"num",u:"km/h",na:255},
+  {k:"Trip2Consumption",l:"Trip 2 consumption",t:"num",u:"l/100 km",s:0.1,d:1,na:65535},
+
+  {k:"DoorStatus",l:"Door status",t:"bf",small:true},
+  {k:"CarSignalLights",l:"Car signal lights",t:"bf"},
+  {k:"CarIndicatorLights",l:"Car indicator lights",t:"bf"},
+  {k:"AlertHistory1",l:"Alert history 1",t:"bf"},
+  {k:"AlertHistory2",l:"Alert history 2",t:"bf"},
+  {k:"AlertHistory3",l:"Alert history 3",t:"bf"},
+  {k:"ParkingAidStatus",l:"Parking aid status",t:"bf"},
+  {k:"RadioRemote",l:"Radio remote",t:"bf"},
+
+  {k:"SteeringAngle",l:"Steering angle",t:"num",u:"°",s:0.1,d:1,signed:true,min:-780,max:780,slider:true},
+  {k:"SteeringSpeed",l:"Steering speed",t:"num",u:"°/s",s:4,max:1016,slider:true},
+  {k:"SteeringStatus",l:"Steering sensor status",t:"bf",small:true},
+
+  {k:"AirConditionerStatus",l:"Air conditioner status",t:"bf"},
+  {k:"AirConEvaporatorTemperature1",l:"Evaporator temperature 1",t:"num"},
+  {k:"AirConEvaporatorTemperature2",l:"Evaporator temperature 2",t:"num"},
+  {k:"AirConLeftTemperature",l:"Left temperature",t:"num"},
+  {k:"AirConRightTemperature",l:"Right temperature",t:"num"},
+  {k:"AirConMonoMode",l:"Mono mode",t:"bool"},
+  {k:"AirConDirectionLeft",l:"Left air direction",t:"num"},
+  {k:"AirConDirectionRight",l:"Right air direction",t:"num"},
+
+  {k:"UreaRemaining",l:"Urea (AdBlue) range",t:"num",u:"km",na:16383,max:16382},
+  {k:"ShowUreaRemaining",l:"Show urea range",t:"bool"},
+
+  {k:"AdvisedSpeedFromNacInKmh",l:"NAC speed limit",t:"num",u:"km/h",na:255,max:199,slider:true},
+  {k:"SpeedLimitFromNacAuthorized",l:"NAC speed limit authorized",t:"bool"},
+
+  {k:"CarSettings",l:"Car settings",t:"bf"},
+  {k:"CarSettingsProfileNumber2010",l:"Profile number (AEE2010)",t:"num",max:3},
+  {k:"CarSettingsFollowMeHomeTime2010",l:"Follow-me-home time (AEE2010)",t:"num"},
+  {k:"CarSettingsConfigurableButtonFunction2010",l:"Configurable button (AEE2010)",t:"enum",e:E_BUTTON_2010},
+  {k:"ActiveProfile",l:"Active profile (AEE2004)",t:"enum",e:{0:"None / no 361 yet",1:"Profile 1",2:"Profile 2",4:"Profile 3",7:"Default"}},
+  {k:"AvailableOptions",l:"Available options",t:"bf"},
+  {k:"OdometerStates",l:"Odometer (cluster) states",t:"bf"},
+  {k:"DESTINATION_PROTOCOL",l:"Destination protocol",t:"enum",e:{1:"AEE2001 (VAN)",2:"AEE2004",3:"AEE2010"},ro:true},
+  {k:"EngineRunning",l:"Engine running",t:"bool"},
+  {k:"EngineStatus",l:"Engine status",t:"enum",e:E_ENGINE},
+  {k:"FactoryMode",l:"Factory mode",t:"bool"},
+  {k:"EconomyMode",l:"Economy mode",t:"bool"},
+  {k:"BlackPanelStatus",l:"Black panel",t:"bool"},
+
+  {k:"SpeedInKmh",l:"Speed (whole)",t:"num",u:"km/h",max:255},
+  {k:"SpeedDisplayedOnCmb",l:"Speed shown on CMB",t:"num",u:"km/h",max:255},
+  {k:"DistanceUnit",l:"Distance unit",t:"enum",e:{0:"km",1:"miles"}},
+  {k:"IsReverseCameraOn",l:"Reverse camera on",t:"bool"},
+  {k:"WiperStatus",l:"Front wiping",t:"bool"},
+  {k:"DistanceForCMB",l:"Rolling distance",t:"num",u:"m",s:0.1,d:1},
+  {k:"RearLeftWheelCounter",l:"Rear left wheel pulses",t:"num",na:65535},
+  {k:"RearRightWheelCounter",l:"Rear right wheel pulses",t:"num",na:65535},
+  {k:"SpeedValidationInfo",l:"Speed validation byte",t:"num",max:255},
+
+  {k:"GearBlinking",l:"Gear blinking",t:"bool"},
+  {k:"RecommendedGearDirection",l:"Shift arrow",t:"enum",e:E_ARROW},
+  {k:"RecommendedGearBlinking",l:"Shift arrow blinking",t:"bool"},
+
+  {k:"OilLevelRestart",l:"Oil level at restart",t:"bool"},
+  {k:"FuelTankCapacity",l:"Fuel tank capacity",t:"num",u:"l",max:255},
+  {k:"IsMaintenanceDue",l:"Service due",t:"bool"},
+  {k:"WrenchIcon",l:"Wrench icon",t:"bool"},
+  {k:"MaintenanceSignKmBlinking",l:"Service km blinking",t:"bool"},
+  {k:"MaintenanceTime",l:"Service due in (time)",t:"num",u:"days",na:65535},
+  {k:"MaintenanceSignTime",l:"Service time overdue",t:"bool"},
+  {k:"MaintenanceSignTimeBlinking",l:"Service time blinking",t:"bool"},
+  {k:"ResetMaintenance",l:"Service reset request",t:"bool"},
+
+  {k:"ABRFault",l:"ABR fault",t:"bool"},
+  {k:"ABSInProgess",l:"ABS regulating",t:"bool"},
+  {k:"BrakeFluidLevelAlert",l:"Brake fluid low",t:"bool"},
+  {k:"BrakePadsWorn",l:"Brake pads worn",t:"bool"},
+  {k:"EspDeactivated",l:"ESP deactivated",t:"bool"},
+  {k:"AirbagDisabled",l:"Airbag disabled",t:"num",max:3},
+  {k:"PassengerAirbag",l:"Passenger airbag",t:"num",max:3},
+
+  {k:"TripOnCMB",l:"Trip on CMB",t:"num"},
+  {k:"Trip1LastResetSince",l:"Trip 1 since reset",t:"num",na:65535},
+  {k:"Trip2LastResetSince",l:"Trip 2 since reset",t:"num",na:65535},
+  {k:"InvalidConsumption",l:"Consumption invalid",t:"bool"},
+  {k:"InvalidRemainingRange",l:"Range invalid",t:"bool"},
+  {k:"CurrentEmfMode",l:"Odometer trip mode",t:"enum",e:E_EMF},
+  {k:"ResetTotals",l:"Reset totals",t:"bool"},
+  {k:"ResetCumulative",l:"Reset cumulative",t:"bool"},
+
+  {k:"Hour",l:"Hour",t:"num",max:23},
+  {k:"Minute",l:"Minute",t:"num",max:59},
+  {k:"Second",l:"Second",t:"num",max:59},
+  {k:"MDay",l:"Day",t:"num",max:31},
+  {k:"Month",l:"Month",t:"num",max:12},
+  {k:"Year",l:"Year",t:"num",max:2099},
+
+  {k:"DeadlockActive",l:"Deadlock",t:"num",max:3},
+  {k:"AutoWipingActive",l:"Auto wiping",t:"num",max:3},
+  {k:"AutoHeadlampActive",l:"Auto headlamps",t:"num",max:3},
+  {k:"State_AutoLockEnabled",l:"Auto lock (state)",t:"enum",e:E_AUTO},
+  {k:"State_AutoLightsEnabled",l:"Auto lights (state)",t:"enum",e:E_AUTO},
+  {k:"State_AutoWipeEnabled",l:"Auto wipe (state)",t:"enum",e:E_AUTO},
+
+  {k:"CarLedStatusByte1",l:"Button LEDs 1",t:"bf",small:true},
+  {k:"CarLedStatusByte2",l:"Button LEDs 2",t:"bf",small:true},
+  {k:"CarLedStatusByte3",l:"Button LEDs 3",t:"bf",small:true},
+  {k:"CarLedStatusByte4",l:"Button LEDs 4",t:"bf",small:true},
+  {k:"DisplayMessage",l:"Display message",t:"bf"},
+
+  {k:"SteeringWheelRemote",l:"Steering wheel remote",t:"bf"},
+  {k:"LeftStickButtonPushed",l:"Left stick button",t:"bool"},
+  {k:"RightStickButtonPushed",l:"Right stick button",t:"bool"},
+  {k:"KeepWebServerAlive",l:"Keep web server alive",t:"bool"}
+];
+const FK = {}; F.forEach(f => FK[f.k] = f);
+const enumOf = f => typeof f.e === "function" ? f.e() : f.e;
+const naOf = f => typeof f.na === "function" ? f.na() : f.na;
+
+// ---------------- bitfields (LSB first): [name, length, label?, enum?] ----------------
+const ALERT_BYTE1 = [["byte1_reserved",2],["byte1_menu_available",2],["byte1_total_number_of_blocks",2],["byte1_block_number",2]];
+const BF = {
+  DoorStatus:[["fuel_flap_open",1],["rear_window_open",1],["hood_open",1],["trunk_open",1],["rear_right_door_open",1],["rear_left_door_open",1],["front_right_door_open",1],["front_left_door_open",1]],
+  RadioRemote:[["list",1],["mode_phone",1],["volume_minus",1],["volume_plus",1],["overflow_scan_negative",1],["overflow_scan_positive",1],["seek_down",1],["seek_up",1],["scroll_position",8],["reserved",2],["unused2",1],["list_minus",1],["list_plus",1],["unused5",1],["source",1],["command_valid",1]],
+  CarSignalLights:[["drl",1],["left_turn_indicator",1],["right_turn_indicator",1],["rear_foglight",1],["front_foglight",1],["high_beam_on",1],["low_beam_on",1],["parking_light_indicator",1],
+    ["fse_inhibited",1],["handbrake_signal",1],["foot_on_break_indicator",2],["passenger_airbag_activated",1],["child_security_active",1],["stop_light",1],["service_indicator_exclamation",1],
+    ["suspension_status",1],["esp_in_progress",1],["esp_inactivated",1],["cafr_indicator",1],["operation_indicator_light_blinking",1],["operation_indicator_light_on",1],["door_open",1],["diesel_pre_heating",1],
+    ["row1_rl_seatbelt_forgotten",1],["scr_indicator",2],["passenger_seatbelt_warning_blinking",1],["passenger_seatbelt_warning",1],["driver_seatbelt_warning_blinking",1],["driver_seatbelt_warning",1],["fuel_level_low",1],
+    ["activate_front_passenger_protection",1],["warning_light_active",1],["cmb_active",1],["row1_rr_seatbelt_forgotten_blinking",1],["row1_rr_seatbelt_forgotten",1],["row1_rc_seatbelt_forgotten_blinking",1],["row1_rc_seatbelt_forgotten",1],["row1_rl_seatbelt_forgotten_blinking",1],
+    ["change_personalization",1],["change_color",1],["ready_lamp",1],["minc_blinking",1],["foot_on_clutch",2],["engine_indicator",2]],
+  CarIndicatorLights:[["dsg_fault",1],["engine_cold",1],["break_fluid_alert",1],["oil_pressure_alert",1],["oil_level_alert",1],["coolant_level_alert",1],["number_of_gears",1],["coolant_temp_max",1],
+    ["command_plus_start",1],["max_rpm_2",1],["max_rpm_1",1],["auto_wiping_active",1],["fap_clogged",1],["antipollution_fault",1],["tyre_punctured",1],["tyre_pressure_low",1],
+    ["generator_fault",1],["battery_charge_fault",1],["serious_suspension_fault",1],["serious_ref_ehb_fault",1],["row2_rr_seatbelt_blink",1],["row2_rr_seatbelt_forgot",1],["row2_rl_seatbelt_blink",1],["row2_rl_seatbelt_forgot",1],
+    ["mil_update_bit",1],["mil",1],["brake_pad_fault",1],["gearbox_fault",1],["esp_fault",1],["abs_fault",1],["fse_tightening_fault",1],["fse_system_fault",1],
+    ["stt_lamp_status",2],["power_steering_fault",1],["caar_lamp_status",2],["passive_safety_fault",1],["curve_code_fault",1],["water_in_diesel",1],
+    ["brake_assist_lamp",1],["gearbox_position",4],["ack_emf_presence",1],["authorize_ambience",1],["authorize_vth",1],
+    ["hdc_warning_lamp_status",2],["afil_lamp_status",2],["vth_right_warning",1],["vth_left_warning",1],["farc_lamp_status",2]],
+  AlertHistory1:ALERT_BYTE1.concat([
+    ["unknown_2_0",1],["e_top_up_coolant_level",1],["s_power_steering_faulty",1],["unknown_2_3",1],["s_braking_system_faulty",1],["unknown_2_5",1],["s_engine_temperature_fault_stop_the_vehicle",1],["s_engine_oil_pressure_fault_stop_the_vehicle",1],
+    ["s_boot_open",1],["s_fuel_tank_access_not_properly_locked",1],["s_rear_right_hand_door_open",1],["s_rear_left_hand_door_open",1],["s_front_right_hand_door_open",1],["s_front_left_hand_door_open",1],["i_handbrake",1],["e_top_up_engine_oil_level",1],
+    ["e_airbags_or_pretensioner_seat_belts_faulty",1],["i_fuel_level_too_low",1],["e_brake_pads_worn",1],["e_presence_of_water_in_diesel_filter_repair_needed",1],["unknown_4_4",1],["e_battery_charge_or_electrical_supply_faulty",1],["e_esp_asr_system_faulty",1],["s_rear_screen_open",1],
+    ["e_suspension_faulty",1],["unknown_5_1",1],["e_particle_filter_additive_level_too_low_repair_needed",1],["unknown_5_3",1],["e_risk_of_particle_filter_clogging_see_handbook",1],["e_abs_braking_system_faulty",1],["e_engine_fault_repair_needed",1],["unknown_5_7",1],
+    ["roof_manoeuvre_impossible_system_temperature_too_high",1],["unknown_6_1",1],["e_electronic_anti_theft_faulty",1],["steering_lock_fault_have_the_vehicle_repaired",1],["retractable_roof_mechanism_fault",1],["check_the_central_stop_lamp",1],["e_cruise_control_system_faulty",1],["pre_heating_pre_ventilation_deactivated_battery_charge_low",1],
+    ["i_remote_control_battery_flat",1],["i_screen_wash_fluid_level_too_low",1],["hybrid_system_fault_speed_restricted_repair_needed",1],["hybrid_system_fault_repair_needed",1],["i_automatic_headlamp_adjustment_faulty",1],["hybrid_system_fault_stop_the_vehicle_see_handbook",1],["roof_manoeuvre_impossible_apply_handbrake",1],["roof_manoeuvre_impossible_start_the_engine",1],
+    ["unknown_8_0",1],["unknown_8_1",1],["unknown_8_2",1],["e_tyre_pressures_not_monitored",1],["unknown_8_4",1],["e_ambient_brightness_sensor_faulty",1],["pre_heating_pre_ventilation_deactivated_set_the_clock",1],["unknown_8_7",1]]),
+  AlertHistory2:ALERT_BYTE1.concat([
+    ["e_sidelamp_bulbs_faulty",1],["s_rear_lh_tyre_punctured",1],["s_rear_rh_tyre_punctured",1],["s_front_rh_tyre_punctured",1],["s_front_lh_tyre_punctured",1],["unknown_2_5",1],["unknown_2_6",1],["unknown_2_7",1],
+    ["e_rear_right_hand_brake_light_bulb_faulty",1],["e_main_beam_bulbs_faulty1",1],["e_main_beam_bulbs_faulty2",1],["e_dipped_beam_bulbs_faulty1",1],["e_dipped_beam_bulbs_faulty2",1],["e_sidelamp_bulbs_faulty1",1],["e_sidelamp_bulbs_faulty2",1],["e_sidelamp_bulbs_faulty3",1],
+    ["e_direction_indicators_faulty1",1],["e_direction_indicators_faulty2",1],["e_direction_indicators_faulty3",1],["e_foglamp_bulbs_faulty1",1],["e_foglamp_bulbs_faulty2",1],["e_foglamp_bulbs_faulty3",1],["e_foglamp_bulbs_faulty4",1],["e_rear_left_hand_brake_light_bulb_faulty",1],
+    ["unknown_5_0",1],["unknown_5_1",1],["unknown_5_2",1],["unknown_5_3",1],["unknown_5_4",1],["e_left_hand_reversing_lamp_bulb_faulty",1],["e_right_hand_reversing_lamp_bulb_faulty",1],["e_direction_indicators_faulty",1],
+    ["e_tyre_pressures_too_low1",1],["e_tyre_pressures_too_low2",1],["unknown_6_2",1],["unknown_6_3",1],["e_parking_assistance_system_faulty",1],["unknown_6_5",1],["unknown_6_6",1],["unknown_6_7",1],
+    ["unknown_7_0",1],["emissions_fault",1],["emissions_fault_starting_prevented",1],["unknown_7_3",1],["unknown_7_4",1],["switch_off_the_lamps",1],["e_tyre_pressures_too_low3",1],["e_tyre_pressures_too_low4",1],
+    ["e_rear_left_hand_door_open",1],["e_rear_right_hand_door_open",1],["e_front_left_hand_door_open",1],["e_front_right_hand_door_open",1],["i_risk_of_ice",1],["i_place_automatic_gearbox_in_position_p",1],["unknown_8_6",1],["unknown_8_7",1]]),
+  AlertHistory3:ALERT_BYTE1.concat([
+    ["unknown_2_0",1],["e_high_speed_check_tyre_pressures_correct",1],["unknown_2_2",1],["unknown_2_3",1],["e_fuel_tank_access_not_properly_locked",1],["e_rear_screen_open",1],["e_bonnet_open",1],["e_boot_open",1],
+    ["unknown_3_0",1],["e_directional_headlamps_faulty",1],["s_bonnet_open",1],["e_adjustable_wing_fault_speed_restricted_see_handbook",1],["e_parking_brake_faulty",1],["unknown_3_5",1],["unknown_3_6",1],["unknown_3_7",1],
+    ["unknown_4_0",1],["unknown_4_1",1],["e_gearbox_fault_repair_needed",1],["unknown_4_3",1],["unknown_4_4",1],["unknown_4_5",1],["unknown_4_6",1],["unknown_4_7",1],
+    ["unknown_5_0",1],["unknown_5_1",1],["e_engine_fault_repair_needed",1],["unknown_5_3",1],["e_tyre_pressures_too_low",1],["unknown_5_5",1],["e_anti_wander_system_lane_crossing_warning_device_faulty",1],["unknown_5_7",1],
+    ["i_rear_lh_tyre_not_monitored",1],["i_rear_rh_tyre_not_monitored",1],["i_front_rh_tyre_not_monitored",1],["i_front_lh_tyre_not_monitored",1],["unknown_6_4",1],["unknown_6_5",1],["unknown_6_6",1],["unknown_6_7",1],
+    ["unknown_7_0",1],["unknown_7_1",1],["e_engine_fault_stop_the_vehicle",1],["inter_vehicles_time_measuring_fault",1],["unknown_7_4",1],["unknown_7_5",1],["e_power_steering_faulty",1],["e_suspension_faulty",1],
+    ["refill_emissions_additive_starting_prevented",1],["refill_emissions_additive1",1],["refill_emissions_additive2",1],["unknown_8_3",1],
+    ["left_hand_front_tyre_under_inflated_adjust_tyre_pressures_then_reinitialise",1],["right_hand_front_tyre_under_inflated_adjust_tyre_pressures_then_reinitialise",1],
+    ["left_hand_rear_tyre_under_inflated_adjust_tyre_pressures_then_reinitialise",1],["right_hand_rear_tyre_under_inflated_adjust_tyre_pressures_then_reinitialise",1]]),
+  SteeringStatus:[["sensor_ok",1,"Sensor OK"],["calibrated",1,"Calibrated"],["adjusted",1,"Trimmed"],
+    ["fault_code",4,"Fault code",{0:"No fault",1:"ESP: wheel speed inconsistent",2:"ESP: angle inconsistent",3:"ESP: speed and angle inconsistent",4:"Angle inconsistent"}],
+    ["rotation_direction",1,"Rotation direction",{0:"Counterclockwise",1:"Clockwise"}]],
+  // GCC packing: FanSpeed and Direction start on a new byte; Temperature is byte 5.
+  AirConditionerStatus:[["IsHeatingPanelOn",1,"Heating panel"],["IsRecyclingOn",1,"Recycling"],["IsAirConEnabled",1,"A/C enabled"],["IsACCompressorOn",1,"Compressor"],
+    ["IsWindowHeatingOn",1,"Window heating"],["pad_5",3],["FanSpeed",8,"Fan speed"],["pad_16",8],["Direction",8,"Direction"],["Temperature",8,"Temperature"]],
+  CarSettings:[["profile_number",2,"Profile number"],["data_valid",1],["menu_visible",1],["unknown47",4],
+    ["automatic_parking_brake",1],["driver_welcome",1],["partial_window_drop",1],["locking_mode",1],["automatic_door_lock_when_leave_the_car",1],["trunk_is_closed_until_directly_opened",1],["unused_2_6",1],["selective_opening_key",1],
+    ["follow_me_home_time",4,"Follow-me-home time",{0:"0 s",1:"15 s",2:"30 s",3:"45 s",4:"60 s"}],["automatic_headlights_enabled",1],["follow_me_home_enabled",1],["unused_3_6",1],["adaptive_lights",1],
+    ["highway_beam_enabled",1],["driver_welcome_exterior",1],["unused_4_2",4],["daylight_running_light_enabled",1],["ambience_light",1],
+    ["unused_5",8],
+    ["unused_6_0",4],["auto_rear_wiper_enabled",1],["unused_6_5",1],["aas_status",2,"Parking aid",{0:"None",1:"Sound",2:"Visual",3:"Sound and visual"}],
+    ["unused_7_0",5],["blind_spot_monitoring_type",2,"Blind spot monitoring",{0:"None",1:"Audio",2:"Visual",3:"Visual and audio"}],["securoscope",1,"Securoscope"],
+    ["unused_8_0",3],["dsg_enabled",1],["configurable_button_function",4,"Configurable button (AEE2004)",E_BUTTON_2004]],
+  AvailableOptions:[["drl_present",1],["auto_lighting",1],["ambient_lighting",1],["blindspot_monitoring",1],["adaptive_lighting_present",1],["unlock_lighting_customizable",1],["highway_lighting_present",1],["setting_menu_available",1,"Settings menu available (DISPO_INFO_MENU)"],
+    ["cab_hinged_panel_select",1],["hinge_panel_select",1],["rr_hinged_panel_select",1],["rear_flap_motorized",1],["welcome_function_present",1,"Welcome function"],["follow_me_home",1],["rear_wiper_option",1],["aas_disable",1],
+    ["ppc_present",1],["etsr_present",1],["rear_driving_index_present",1],["sound_harmony_menu_present",1],["automatic_electric_brake",1],["config_of_key_enabled",1],["xvv_stops_present",1],["tnb_present",1],
+    ["tpms_present",3,"TPMS present"],["irc_present",1],["xvv_speed_menu",1],["arc_sensitivity_menu",1],["braking_on_alarm_risk",1],["tpms_reset_present",1],
+    ["access_arm_lock",1],["user_profil_present",1],["access_arm_present",1],["ilv_present",1],["radiator_grill_lighting_present",1],["charge_low_current",1],["pad_38",2],
+    ["irv_menu_enabled",1],["ppc_block_enabled",1],["ppc_anim_enabled",1],["dae_4wd_present",1],["dae_present",1],["cafr_enabled",1],["see_menu_enabled",1],["driver_alert_assist_enabled",1],
+    ["pad_48",1],["rtab_enabled",1],["ac_menu_enabled",1],["amla_enabled",1],["adsd_enabled",1],["privacy_mode_enabled",1],["ars_settings_enabled",1],["afs_settings_enabled",1]],
+  OdometerStates:[["airbag_disabled",2,"Airbag disabled"],["reset_maintenance",1],["black_panel",1],["brightness",4,"Brightness"],
+    ["distance_unit",1,"Distance unit",{0:"km",1:"miles"}],["reset_trip",1],["reset_trip_1",1],["cmb_fault",1],["auto_check",1],["check",1],["airbag_fault",2,"Airbag fault"],
+    ["unused_3_0",2],["partial_filtered_odometer",1],["matt_check_request",1],["sport_push",1],["child_lock_pushed",1],["esp_pushed",1],["aas_pushed",1],
+    ["reset_trip_2",1],["compressor_displacement_req",1],["mpd_push",1],["blindspot_monitor_push",1],["rear_window_heating_pushed",1],["ac_on_pushed",1],["stl_pushed",1],["cafr_pushed",1],
+    ["scp_state_change",1],["media_fault",1],["artiv_minus",1],["artiv_plus",1],["reset_maintenance_matt",1],["artiv_push",1],["ctp_request",1],["dsgi_push",1],
+    ["SpeedDisplayedOnCmb",8,"Speed displayed on CMB"],
+    ["ambience_level",3,"Ambience level"],["ambience_lighting_push",1],["media_display_fault",1],["dynamic_mode_request",1],["eco_push",1],["stt_push",1]],
+  // GCC packing: cmb_overflow does not fit byte 3 and takes byte 4 alone.
+  SteeringWheelRemote:[["NavMenuScroll",8,"Nav scroll counter"],
+    ["voice_command",1,"Voice"],["left_push",1,"Left push"],["mode_button",1,"Mode"],["menu_button",1,"Menu"],["escape_button",1,"Escape"],["validation_button",1,"OK"],["scroll_underflow",1,"Scroll underflow"],["scroll_overflow",1,"Scroll overflow"],
+    ["telephone_command",1,"Phone"],["volume_knob_underflow",1,"Volume underflow"],["volume_knob_overflow",1,"Volume overflow"],["pad_19",1],["ac_recycling_command",1,"A/C recycling"],["cmb_escape_button",1,"CMB escape"],["cmb_validation",1,"CMB OK"],["cmb_underflow",1,"CMB underflow"],
+    ["cmb_overflow",1,"CMB overflow"],["pad_25",7],["CmbNavMenuCounter",8,"CMB scroll counter"],["VolumeCounter",8,"Volume counter"]],
+  CarLedStatusByte1:[["amvar_sport_led",2,"Sport / AMVAR",E_LED],["child_lock_led",2,"Child lock",E_LED],["esp_led",2,"ESP",E_LED],["aas_led",2,"Parking aid",E_LED]],
+  CarLedStatusByte2:[["ac_on_led",2,"A/C on",E_LED],["rear_window_heating_led",2,"Rear window heating",E_LED],["stl_led",2,"Side trajectory",E_LED],["secondary_electric_brake_led",2,"Auxiliary electric brake",E_LED]],
+  CarLedStatusByte3:[["blind_spot_monitoring_led",2,"Blind spot",E_LED],["ac_airflow_type",2,"A/C airflow type"],["fuel_info",2,"Fuel info"],["stop_start_led",2,"Stop & Start",E_LED]],
+  CarLedStatusByte4:[["dynamic_led",2,"Dynamic pack",E_LED],["stt_led",2,"STT",E_LED],["cafr_led",1,"CAFR"],["artiv_led",2,"ARTIV",E_LED],["ac_airflow_recycling",1,"A/C recycling"]],
+  DisplayMessage:[["Field1",8,"Byte 1 (toggle, id)"],["Field2",8,"Byte 2 (id)"],["Field3",8,"Byte 3"],["Field4",8,"Byte 4"],["Field5",8,"Byte 5"],["Field6",8,"Byte 6"],["Field7",8,"Byte 7"],["Field8",8,"Byte 8"]],
+  // ParkingAidStatusStruct: "pad_" entries are the gaps GCC leaves so no uint8_t field straddles a byte.
+  ParkingAidStatus:[["RearStatus",3,"Rear status",E_PA_STATUS],["FrontStatus",3,"Front status",E_PA_STATUS],["SoundEnabled",1,"Sound enabled"],["pad_7",1],
+    ["Channel",2,"Channel",{0:"None",1:"Left",2:"Right",3:"Both"}],["RearDistance",3,"Rear centre",E_ZONE],["RearLeftDistance",3,"Rear left",E_ZONE],
+    ["RearRightDistance",3,"Rear right",E_ZONE],["FrontDistance",3,"Front centre",E_ZONE],["pad_22",2],
+    ["FrontLeftDistance",3,"Front left",E_ZONE],["FrontRightDistance",3,"Front right",E_ZONE],["BeepDirection",2,"Beep direction",{0:"No beep",1:"Left",2:"Right",3:"Left and right"}],
+    ["BeepDuration",2,"Beep duration",{0:"Duration 1",1:"Duration 2",2:"Duration 3",3:"Duration 4"}],["BeepLocation",1,"Beep location",{0:"Rear",1:"Front"}],["pad_35",5],
+    ["BeepDelay",8,"Beep interval (0-62, 63 = no beep)"],
+    ["VanParsingCanStart",1,"VAN parsing can start (bridge)"],["Show",1,"Display request"],["MeasurementSide",2,"Measurement side",{0:"Inactive",1:"Left",2:"Right",3:"Not used"}],
+    ["WhichSideWasMeasured",1,"Measured side",{0:"Left",1:"Right"}],["ShowMeasuredSpaceOnDisplay",1,"Show measured space"],["MeasuredFreeSpace",2,"Measured space",{0:"Insufficient",1:"Small",2:"Medium",3:"Large"}],
+    ["MeasurementStatus",3,"Space measurement status",{0:"Undefined",1:"Fault",2:"Off",3:"Trailer inhibit",4:"Active",5:"Waiting",6:"Out of service",7:"Not defined"}]]
 };
+const AMBER = /alert|fault|warning|low|forgot|open|punct|mil|seatbelt|clogged|water|^e_|^s_|^i_/;
+const nice = n => n.replace(/^(e|s|i)_/, "").replace(/_/g, " ");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"})[c]);
 
-// --------------- HELPERS ------------------
-const B1 = BigInt(1);
-function maskFor(length, bitpos, useBigInt) {
-  if (useBigInt) {
-    return ((B1 << BigInt(length)) - B1) << BigInt(bitpos);
-  } else {
-    return (((1 << length) - 1) << bitpos) >>> 0;
+// ---------------- state ----------------
+let live = null;          // last car state read from the bridge (raw JSON values)
+let edits = {};           // key -> raw value waiting for Apply
+let sel = null;           // "Speed" | "bf:Key" | "sub:Key:Field"
+let lastJson = { title: "", text: "" };
+const cur = k => (k in edits ? edits[k] : live ? live[k] : undefined);
+const has = k => live && k in live;
+
+function big(v) { try { return BigInt(v == null || v === "" ? 0 : v); } catch (e) { return 0n; } }
+function toDisp(f, raw) {
+  const na = naOf(f);
+  if (na != null && Number(raw) === na) return null;
+  const n = f.signed && Number(raw) >= 32768 ? Number(raw) - 65536 : Number(raw);
+  const v = n * (f.s || 1) + (f.o || 0);
+  return f.d != null ? Math.round(v * Math.pow(10, f.d)) / Math.pow(10, f.d) : Math.round(v * 1000) / 1000;
+}
+function toRaw(f, disp) {
+  const n = Math.round((Number(disp) - (f.o || 0)) / (f.s || 1));
+  return f.signed ? (n < 0 ? n + 65536 : n) & 0xFFFF : Math.max(0, n);
+}
+function fmt(f, raw) {
+  if (raw === undefined) return "Unavailable";
+  if (f.t === "enum") { const e = enumOf(f); return e[raw] != null ? e[raw] : "? raw " + raw; }
+  if (f.t === "bool") return Number(raw) ? "On" : "Off";
+  if (f.t === "bf") {
+    if (!BF[f.k]) { const n = big(raw); return n === 0n ? "0" : "0x" + n.toString(16).toUpperCase(); }
+    const set = layout(f.k).filter(b => !b.n.startsWith("pad_") && bitsOf(raw, b));
+    return set.length ? set.length + " set" : "none set";
   }
+  const d = toDisp(f, raw);
+  return d == null ? "Unavailable" : d + (f.u ? " " + f.u : "");
 }
-function toBigIntSafe(v) {
-  if (typeof v === "bigint") return v;
-  if (typeof v === "number") return BigInt(v);
-  if (typeof v === "string" && v !== "") return BigInt(v);
-  return BigInt(0);
+function layout(key) { let p = 0; return BF[key].map(([n, len, label, e]) => { const r = {n, len, pos: p, label: label || nice(n), e}; p += len; return r; }); }
+const sub = (key, name) => layout(key).find(b => b.n === name);
+const bitsOf = (raw, b) => Number((big(raw) >> BigInt(b.pos)) & ((1n << BigInt(b.len)) - 1n));
+const bfGet = (key, b) => bitsOf(cur(key), b);
+// Wide bitfields travel as decimal strings so all 64 bits survive JSON; DoorStatus is a byte.
+const bfRaw = (key, n) => FK[key].small ? Number(n) : n.toString();
+function bfSetMany(key, pairs) {
+  let n = big(cur(key));
+  pairs.forEach(([b, v]) => { const m = ((1n << BigInt(b.len)) - 1n) << BigInt(b.pos); n = (n & ~m) | ((BigInt(v) << BigInt(b.pos)) & m); });
+  setRaw(key, bfRaw(key, n));
 }
-function roundTo(n, decimals) {
-  if (decimals == null) return n;
-  const f = Math.pow(10, decimals);
-  return Math.round(n * f) / f;
-}
-function formatDisplayValue(raw, map) {
-  if (!map) return raw;
-  const display = (Number(raw) * map.scale) + map.offset;
-  return (map.decimals != null) ? roundTo(display, map.decimals) : display;
-}
-function computeRawFromDisplay(display, map) {
-  if (!map) return display;
-  const raw = (Number(display) - map.offset) / map.scale;
-  if (map.integer) return Math.round(raw);
-  return raw;
-}
+const bfSet = (key, b, v) => bfSetMany(key, [[b, v]]);
+const subChanged = (key, b) => key in edits && bitsOf(edits[key], b) !== bitsOf(live[key], b);
+function setRaw(key, raw) { if (String(raw) === String(live[key])) delete edits[key]; else edits[key] = raw; render(true); }
 
-// --------------- FETCH + RENDER ------------------
-async function fetchJson() {
+// ---------------- bridge I/O ----------------
+const $ = id => document.getElementById(id);
+const now = () => new Date().toTimeString().slice(0, 8);
+// Messages stay readable for a while; routine "updated" lines from polling do not replace them.
+let statusHoldUntil = 0;
+function status(text, isError, routine) {
+  if (routine && Date.now() < statusHoldUntil) return;
+  if (!routine) statusHoldUntil = Date.now() + 6000;
+  $("status").textContent = text; $("status").classList.toggle("err", !!isError); $("live").classList.toggle("err", !!isError);
+}
+function showJson(title, text) { lastJson = { title, text }; if ($("drawer").classList.contains("open")) drawerPre(); }
+
+let reading = false;
+async function readState() {
+  const res = await fetch(API_ENDPOINT + "carstate.json", { cache: "no-store" });
+  if (!res.ok) throw new Error(res.status + " " + res.statusText);
+  return res.json();
+}
+async function poll(manual) {
+  if (reading) return;
+  reading = true;
   try {
-    setStatus("Fetching...");
-    const res = await fetch(API_ENDPOINT + "carstate.json");
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-    const json = await res.json();
-    setStatus("Fetched");
-    document.getElementById("preview").textContent = JSON.stringify(json, null, 2);
-    return json;
+    const json = await readState();
+    const changed = !live || JSON.stringify(json) !== JSON.stringify(live);
+    live = json;
+    // Edits that now match the bridge are no longer pending.
+    for (const k in edits) if (String(edits[k]) === String(live[k])) delete edits[k];
+    if (!$("drawer").classList.contains("open") || lastJson.title.startsWith("GET")) showJson("GET api/carstate.json " + now(), JSON.stringify(json, null, 2));
+    status(($("live").classList.contains("on") ? "Live · " : "") + "updated " + now(), false, true);
+    if (changed || manual) render(false);
+    renderReplay();
   } catch (err) {
-    setStatus("Fetch error: " + err.message);
-    console.error(err);
-    return null;
-  }
-}
-
-function clearEditor(){ document.getElementById("editor").innerHTML = ""; }
-
-function renderEditor(json) {
-  clearEditor();
-  const container = document.getElementById("editor");
-
-  Object.entries(json).forEach(([key, value]) => {
-    const isBitfield = !!bitfields[key];
-    const div = document.createElement("div");
-    div.className = isBitfield ? "card mb-2 carstate-bitfield-card" : "card mb-2 carstate-scalar-card";
-
-    const body = document.createElement("div");
-    body.className = "card-body zone-card-body";
-
-    const label = document.createElement("label");
-    label.className = "form-label";
-    label.textContent = key;
-    label.title = key;
-    body.appendChild(label);
-
-    if (isBitfield) {
-      // bitfield editor (keeps BigInt handling)
-      body.appendChild(renderBitfield(key, value, bitfields[key]));
-    } else {
-      // numeric or mapped field
-      const map = valueMaps[key];
-      const displayValue = map ? formatDisplayValue(value, map) : value;
-
-      const inputRow = document.createElement("div");
-      inputRow.className = "control-row";
-
-      const inp = document.createElement("input");
-      inp.type = "number";
-      inp.className = "form-control form-control-sm";
-      inp.id = key;
-      // show display-friendly value
-      inp.value = (displayValue === null || displayValue === undefined) ? "" : displayValue;
-      if (map && map.decimals != null) inp.step = (1 / Math.pow(10, map.decimals)).toString();
-      inp.dataset.mapped = map ? "1" : "0";
-      inputRow.appendChild(inp);
-
-      // show the raw value small note for reference (optional)
-      const rawNote = document.createElement("span");
-      rawNote.className = "setup-tip";
-      rawNote.textContent = "(raw: " + String(value) + ")";
-      inputRow.appendChild(rawNote);
-
-      body.appendChild(inputRow);
-    }
-
-    div.appendChild(body);
-    container.appendChild(div);
-  });
-}
-
-// --------------- Bitfield render & compute (same BigInt-aware implementation) ------------------
-function renderBitfield(name, incomingValue, def) {
-  const wrapper = document.createElement("div");
-  wrapper.className = "carstate-bitfield-bytes mb-2";
-
-  let valueIsBigInt = !!def.isBigInt;
-  let value;
-  try {
-    if (valueIsBigInt) value = toBigIntSafe(incomingValue || 0);
-    else value = Number(incomingValue) || 0;
-  } catch (e) {
-    value = valueIsBigInt ? BigInt(0) : 0;
-  }
-
-  let bitPos = 0;
-  let bitsInCurrentByte = 0;
-  let currentByteRow = document.createElement("div");
-  currentByteRow.className = "carstate-byte-row";
-
-  const flushCurrentByteRow = () => {
-    if (currentByteRow.children.length > 0) {
-      wrapper.appendChild(currentByteRow);
-      currentByteRow = document.createElement("div");
-      currentByteRow.className = "carstate-byte-row";
-    }
-  };
-
-  def.fields.forEach(([fieldName, length]) => {
-    // Safety for malformed definitions: if a field would cross byte boundary,
-    // start it on a new row so each visual row still represents one byte.
-    if (bitsInCurrentByte > 0 && bitsInCurrentByte + length > 8) {
-      flushCurrentByteRow();
-      bitsInCurrentByte = 0;
-    }
-
-    const bitDiv = document.createElement("div");
-    bitDiv.className = "control-row";
-    bitDiv.style.gridColumn = `span ${length}`;
-
-    const label = document.createElement("label");
-    label.textContent = `${fieldName} (${length} bit${length>1 ? "s":""})`;
-    label.title = fieldName;
-    label.className = "carstate-bitfield-label";
-    bitDiv.appendChild(label);
-
-    if (length === 1) {
-      let checked = false;
-      if (valueIsBigInt) {
-        const m = maskFor(1, bitPos, true);
-        checked = (value & m) !== BigInt(0);
-      } else {
-        const m = maskFor(1, bitPos, false);
-        checked = (value & m) !== 0;
-      }
-      const cb = document.createElement("input");
-      cb.id = `bf-${name}-${fieldName}-${bitPos}`;
-      cb.type = "checkbox";
-      cb.className = "form-check-input";
-      cb.checked = !!checked;
-      cb.dataset.bf = name;
-      cb.dataset.field = fieldName;
-      cb.dataset.length = "1";
-      cb.dataset.bitpos = String(bitPos);
-      if (valueIsBigInt) cb.dataset.bigint = "1";
-      label.htmlFor = cb.id;
-      bitDiv.appendChild(cb);
-    } else {
-      const inp = document.createElement("input");
-      inp.type = "number";
-      inp.className = "form-control form-control-sm";
-      inp.min = 0;
-      inp.max = (1 << length) - 1;
-      let fieldValue;
-      if (valueIsBigInt) {
-        const m = maskFor(length, bitPos, true);
-        fieldValue = Number((value & m) >> BigInt(bitPos));
-      } else {
-        const m = maskFor(length, bitPos, false);
-        fieldValue = (value & m) >>> bitPos;
-      }
-      inp.value = fieldValue;
-      inp.dataset.bf = name;
-      inp.dataset.field = fieldName;
-      inp.dataset.length = String(length);
-      inp.dataset.bitpos = String(bitPos);
-      if (valueIsBigInt) inp.dataset.bigint = "1";
-      bitDiv.appendChild(inp);
-    }
-
-    currentByteRow.appendChild(bitDiv);
-    bitPos += length;
-    bitsInCurrentByte += length;
-
-    if (bitsInCurrentByte === 8) {
-      flushCurrentByteRow();
-      bitsInCurrentByte = 0;
-    }
-  });
-
-  flushCurrentByteRow();
-
-  const totalLine = document.createElement("div");
-  totalLine.className = "setup-status";
-  totalLine.textContent = "Value: " + (def.isBigInt ? (value.toString() + " (decimal)") : String(value));
-  wrapper.appendChild(totalLine);
-
-  wrapper.addEventListener("input", () => {
-    const newVal = computeBitfieldValue(name, def);
-    totalLine.textContent = "Value: " + (def.isBigInt ? (newVal.toString() + " (decimal)") : String(newVal));
-  });
-
-  return wrapper;
-}
-
-function computeBitfieldValue(bfName, def) {
-  let useBigInt = !!def.isBigInt;
-  let value = useBigInt ? BigInt(0) : 0;
-  const elems = document.querySelectorAll(`*[data-bf="${bfName}"]`);
-  elems.forEach(el => {
-    const length = Number(el.dataset.length);
-    const bitpos = Number(el.dataset.bitpos);
-    if (length === 1) {
-      const v = el.checked ? 1 : 0;
-      if (useBigInt) value |= (BigInt(v) << BigInt(bitpos));
-      else value |= (v << bitpos);
-    } else {
-      const raw = el.value === "" ? 0 : Number(el.value);
-      const v = raw >>> 0;
-      if (useBigInt) value |= (BigInt(v) << BigInt(bitpos));
-      else value |= (v << bitpos);
-    }
-  });
-  return value;
-}
-
-// --------------- Collect JSON (DISPLAY->RAW conversion here) ------------------
-function collectJSON() {
-  const result = {};
-
-  // simple numeric fields (inputs with id)
-  document.querySelectorAll("input[type=number]").forEach(inp => {
-    const key = inp.id;
-    if (!key) return; // skip bitfield internal numeric inputs (they have no id)
-
-    // If mapped, convert from display -> raw
-    const isMapped = inp.dataset.mapped === "1";
-    if (isMapped) {
-      const map = valueMaps[key];
-      const displayVal = inp.value === "" ? 0 : Number(inp.value);
-      const rawVal = computeRawFromDisplay(displayVal, map);
-      // If map.integer true, round
-      result[key] = map && map.integer ? Math.round(rawVal) : rawVal;
-    } else {
-      // not mapped: send numeric raw directly
-      result[key] = inp.value === "" ? 0 : Number(inp.value);
-    }
-  });
-
-  // bitfields: reconstruct values; if BigInt -> string decimal
-  for (const bfName in bitfields) {
-    const def = bitfields[bfName];
-    const val = computeBitfieldValue(bfName, def);
-    if (def.isBigInt)
-    {
-        result[bfName] = val.toString(); // decimal string (preserve full 64-bit)
-    }
-    else
-    {
-        result[bfName] = Number(val);
-    }
-  }
-
-  return result;
-}
-
-function updatePreviewFromEditor() {
-  const obj = collectJSON();
-  document.getElementById("preview").textContent = JSON.stringify(obj, null, 2);
-}
-
-// --------------- POST ------------------
-async function postJson(obj, options = {}) {
-  const showAlert = options.showAlert !== false;
-  const updatePreview = options.updatePreview !== false;
-  const statusPrefix = options.statusPrefix || "Saving...";
-  const loadingButtonId = options.loadingButtonId;
-  const loadingText = options.loadingText || "Saving...";
-  const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : 1000;
-
-  let loadingButton = null;
-  let originalButtonText = "";
-  const abortController = new AbortController();
-  const timeoutHandle = setTimeout(() => {
-    abortController.abort();
-  }, timeoutMs);
-
-  if (loadingButtonId) {
-    loadingButton = document.getElementById(loadingButtonId);
-    if (loadingButton) {
-      originalButtonText = loadingButton.textContent;
-      loadingButton.disabled = true;
-      loadingButton.textContent = loadingText;
-    }
-  }
-
-  try {
-    setStatus(statusPrefix);
-    const res = await fetch(API_ENDPOINT + "carstate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(obj),
-      signal: abortController.signal
-    });
-    const text = await res.text();
-    setStatus("Saved: " + (res.ok ? `${res.status}` : `Error ${res.status}`));
-    if (updatePreview) {
-      document.getElementById("preview").textContent = `Request body:\n${JSON.stringify(obj, null, 2)}\n\nServer response:\n${text}`;
-    }
-    if (showAlert) {
-      alert("Server responded: " + (text || res.statusText));
-    }
-  } catch (err) {
-    if (err && err.name === "AbortError") {
-      setStatus("Save timeout after " + timeoutMs + " ms");
-    } else {
-      setStatus("Save error: " + err.message);
-    }
-    console.error(err);
-    if (showAlert) {
-      if (err && err.name === "AbortError") {
-        alert("Save timed out after " + timeoutMs + " ms");
-      } else {
-        alert("Save failed: " + err.message);
-      }
-    }
+    status("Read failed: " + err.message, true);
   } finally {
-    clearTimeout(timeoutHandle);
-    if (loadingButton) {
-      loadingButton.disabled = false;
-      loadingButton.textContent = originalButtonText;
+    reading = false;
+  }
+}
+async function post(body, label, path = "carstate") {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), POST_TIMEOUT_MS);
+  try {
+    const res = await fetch(API_ENDPOINT + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: abort.signal });
+    const text = await res.text();
+    showJson("POST api/" + path + " " + now(), "Request body:\n" + JSON.stringify(body, null, 2) + "\n\nServer response (" + res.status + "):\n" + text);
+    if (!res.ok) throw new Error(res.status + " " + (text || res.statusText));
+    return true;
+  } catch (err) {
+    status(label + " failed: " + (err.name === "AbortError" ? "timeout after " + POST_TIMEOUT_MS + " ms" : err.message), true);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+// The firmware writes every writable field and sets missing ones to 0, so always send a
+// complete snapshot, read just before posting so values the bridge changed meanwhile survive.
+async function sendWith(changes, label, button) {
+  button.disabled = true;
+  try {
+    let fresh;
+    try { fresh = await readState(); } catch (err) { status(label + " failed: cannot read state first (" + err.message + ")", true); return false; }
+    const ok = await post(Object.assign({}, fresh, changes), label);
+    if (ok) status(label + " sent " + now());
+    return ok;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// ---------------- chrome ----------------
+let pollTimer = setInterval(() => poll(false), POLL_MS);
+$("live").onclick = () => {
+  const on = !$("live").classList.contains("on");
+  $("live").classList.toggle("on", on);
+  clearInterval(pollTimer); pollTimer = on ? setInterval(() => poll(false), POLL_MS) : null;
+  status(on ? "Live" : "Paused");
+};
+$("refresh").onclick = () => poll(true);
+$("trip").onclick = () => remote({ target: "trip" }, "Trip button press", $("trip"));
+$("json").onclick = () => { drawerPre(); $("drawer").classList.add("open"); };
+$("drawerClose").onclick = () => $("drawer").classList.remove("open");
+$("discardBtn").onclick = () => { edits = {}; render(true); };
+$("applyBtn").onclick = async () => {
+  const changes = Object.assign({}, edits);
+  if (await sendWith(changes, "Apply " + Object.keys(changes).length + " change(s)", $("applyBtn"))) {
+    for (const k in changes) if (String(edits[k]) === String(changes[k])) delete edits[k];
+    await poll(true);
+  }
+};
+// ---------------- import / export ----------------
+// Fields the firmware ignores on POST.
+const IMPORT_SKIP = new Set(F.filter(f => f.ro).map(f => f.k));
+function parseSaved(text) {
+  try { return JSON.parse(text); } catch (e) { }
+  // Also accepts a copy of the JSON drawer: the first complete {...} object, e.g. after "Request body:".
+  const start = text.indexOf("{");
+  let depth = 0;
+  for (let i = start; start >= 0 && i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return JSON.parse(text.slice(start, i + 1));
+  }
+  throw new Error("no JSON object found");
+}
+function importState(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("expected a JSON object");
+  const applied = [], skipped = [], invalid = [];
+  for (const k in obj) {
+    if (!has(k) || IMPORT_SKIP.has(k)) { skipped.push(k); continue; }
+    const v = obj[k];
+    let raw;
+    try {
+      const n = BigInt(typeof v === "boolean" ? Number(v) : v);
+      if (n < 0n || n >= (1n << 64n)) throw new Error();
+      raw = FK[k] && FK[k].t === "bf" && !FK[k].small ? n.toString() : Number(n);
+    } catch (e) { invalid.push(k); continue; }
+    if (String(raw) === String(live[k])) delete edits[k]; else edits[k] = raw;
+    applied.push(k);
+  }
+  render(true);
+  const changed = applied.filter(k => k in edits).length;
+  status(`Imported: ${changed} change(s) pending` + (skipped.length ? `, skipped ${skipped.length} (${skipped.join(", ")})` : "") + (invalid.length ? `, invalid ${invalid.join(", ")}` : "") + ". Review, then Apply.", invalid.length > 0);
+}
+$("import").onclick = () => { if (!live) { status("Import needs a car state read first", true); return; } $("importFile").value = ""; $("importFile").click(); };
+$("importFile").onchange = () => {
+  const file = $("importFile").files[0];
+  if (!file) return;
+  file.text().then(text => importState(parseSaved(text))).catch(err => status("Import failed: " + err.message, true));
+};
+$("export").onclick = () => {
+  if (!live) return;
+  const blob = new Blob([JSON.stringify(Object.assign({}, live, edits), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "carstate-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ---------------- capture replay ----------------
+// The bridge queues the lines (POST api/inject) and its source output task takes each frame when it is due,
+// as if the source bus received it: it is forwarded, parsed and answered, so the bridge transmits.
+// This page only keeps the bridge queue topped up a little ahead of the capture clock.
+const REPLAY_TICK_MS = 100, REPLAY_AHEAD_MS = 300, REPLAY_MAX_LINES = 100, REPLAY_MAX_CHARS = 9000;
+const PROTOCOLS = {AEE2001: 1, AEE2004: 2, AEE2010: 3};
+const rp = {frames: [], idx: 0, protocol: 0, running: false, restart: true, wall0: 0, cap0: 0, busy: false, free: 128, queued: 0, skipped: 0, error: ""};
+const CAPTURE_LINE = /^\s*\[?(\d+)(?::(\d+):(\d+)(?:\.(\d+))?)?\]?\s+[0-9A-Fa-f]+(\s+[0-9A-Fa-f]{1,2})*\s*$/;
+const fmtMs = ms => { const t = Math.max(0, Math.round(ms)), p = (n, w) => String(n).padStart(w, "0");
+  return p(Math.floor(t / 3600000) % 24, 2) + ":" + p(Math.floor(t / 60000) % 60, 2) + ":" + p(Math.floor(t / 1000) % 60, 2) + "." + p(t % 1000, 3); };
+function loadReplay(name, text) {
+  const frames = [];
+  let skipped = 0, prev = -1, day = 0;
+  for (const line of text.split(/\r?\n/)) {
+    const m = CAPTURE_LINE.exec(line);
+    if (!m) { if (line.trim() && !line.trim().startsWith("#")) skipped++; continue; }
+    let t = m[2] === undefined ? Number(m[1]) : ((Number(m[1]) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number((m[4] || "0").padEnd(3, "0").slice(0, 3));
+    if (m[2] !== undefined && prev >= 0 && t + day + 43200000 < prev) day += 86400000;   // midnight
+    t += day; prev = t;
+    frames.push({t, s: line.trim()});
+  }
+  const fm = /^(AEE2001|AEE2004|AEE2010)_(src|dest)_(in|out)_/.exec(name);
+  Object.assign(rp, {frames, idx: 0, running: false, restart: true, queued: 0, skipped: 0, error: "", name, fileSkipped: skipped,
+                     protocol: fm ? PROTOCOLS[fm[1]] : Number(live && live.SOURCE_PROTOCOL), network: fm ? fm[2] : "", direction: fm ? fm[3] : ""});
+  $("replay").classList.add("show");
+  renderReplay();
+}
+function replayProblem() {
+  if (!rp.frames.length) return "No capture lines found in this file.";
+  if (!live) return "Waiting for the first car state read.";
+  if (rp.protocol !== Number(live.SOURCE_PROTOCOL)) return `The capture is ${Object.keys(PROTOCOLS).find(k => PROTOCOLS[k] === rp.protocol) || "unknown"}, the bridge source is ${Object.keys(PROTOCOLS).find(k => PROTOCOLS[k] === Number(live.SOURCE_PROTOCOL)) || "unknown"}.`;
+  if (rp.network === "dest") return "This is a destination-bus capture; only source captures can be replayed.";
+  return "";
+}
+function renderReplay() {
+  if (!$("replay").classList.contains("show")) return;
+  const n = rp.frames.length, dur = n ? rp.frames[n - 1].t - rp.frames[0].t : 0, problem = replayProblem();
+  $("replayName").textContent = rp.name;
+  $("replayInfo").textContent = `${n} frames · ${fmtMs(dur)} long` + (rp.fileSkipped ? ` · ${rp.fileSkipped} unreadable lines` : "") + " · the bridge transmits as if the source bus sent them";
+  $("replayWarn").textContent = rp.error || problem || (rp.direction === "out" ? "This is an outgoing capture (what the bridge sent); replaying it is rarely meaningful." : "");
+  $("replayProg").style.width = (n ? 100 * rp.idx / n : 0) + "%";
+  const at = rp.frames[Math.min(rp.idx, n - 1)];
+  $("replayPos").textContent = n ? `${rp.idx} / ${n} sent · capture ${fmtMs(at.t)} (+${fmtMs(at.t - rp.frames[0].t)})` + (rp.skipped ? ` · ${rp.skipped} skipped by the bridge` : "") + (rp.idx >= n ? " · done" : "") : "";
+  $("replayPlay").textContent = rp.running ? "Pause" : rp.idx > 0 && rp.idx < n ? "Resume" : "Start";
+  $("replayPlay").disabled = !!problem;
+}
+async function injectPost(body) {
+  const abort = new AbortController(), timer = setTimeout(() => abort.abort(), POST_TIMEOUT_MS);
+  try {
+    const res = await fetch(API_ENDPOINT + "inject", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), signal: abort.signal});
+    const text = await res.text();
+    if (!res.ok) throw new Error(res.status + " " + (text || res.statusText));
+    return JSON.parse(text);
+  } catch (err) {
+    throw new Error(err.name === "AbortError" ? "timeout after " + POST_TIMEOUT_MS + " ms" : err.message);
+  } finally { clearTimeout(timer); }
+}
+async function replayTick() {
+  if (!rp.running || rp.busy) return;
+  if (rp.idx >= rp.frames.length) { rp.running = false; status("Replay finished " + now()); renderReplay(); return; }
+  const speed = Number($("replaySpeed").value);
+  if (rp.restart) { rp.wall0 = Date.now(); rp.cap0 = rp.frames[rp.idx].t; }
+  const limit = speed === 0 ? Infinity : rp.cap0 + (Date.now() - rp.wall0 + REPLAY_AHEAD_MS) * speed;
+  const lines = [];
+  let chars = 0;
+  for (let k = rp.idx; k < rp.frames.length && lines.length < Math.min(REPLAY_MAX_LINES, rp.free) && rp.frames[k].t <= limit && chars < REPLAY_MAX_CHARS; k++) {
+    lines.push(rp.frames[k].s); chars += rp.frames[k].s.length + 1;
+  }
+  if (!lines.length) { if (rp.free === 0) rp.free = REPLAY_MAX_LINES; return; }
+  rp.busy = true;
+  try {
+    const r = await injectPost({protocol: rp.protocol, speed, restart: rp.restart, lines: lines.join("\n")});
+    if (r.consumed > 0) rp.restart = false;
+    rp.idx += r.consumed; rp.queued += r.queued; rp.skipped += r.skipped; rp.free = r.free;
+  } catch (err) {
+    rp.running = false; rp.restart = true; rp.error = "Replay stopped: " + err.message; status(rp.error, true);
+  } finally { rp.busy = false; renderReplay(); }
+}
+setInterval(replayTick, REPLAY_TICK_MS);
+$("replayBtn").onclick = () => { $("replayFile").value = ""; $("replayFile").click(); };
+$("replayFile").onchange = () => {
+  const file = $("replayFile").files[0];
+  if (file) file.text().then(text => loadReplay(file.name, text)).catch(err => status("Cannot read capture: " + err.message, true));
+};
+$("replayPlay").onclick = () => {
+  if (rp.running) { rp.running = false; rp.restart = true; }
+  else { if (rp.idx >= rp.frames.length) rp.idx = 0; rp.error = ""; rp.restart = true; rp.free = REPLAY_MAX_LINES; rp.running = true; }
+  renderReplay();
+};
+$("replaySpeed").onchange = () => { rp.restart = true; };
+async function stopReplay() {
+  const wasActive = rp.running || rp.idx > 0;
+  rp.running = false; rp.restart = true; rp.idx = 0;
+  renderReplay();
+  if (wasActive) { try { await injectPost({clear: true}); status("Replay stopped " + now()); } catch (err) { status("Replay stop failed: " + err.message, true); } }
+}
+$("replayStop").onclick = stopReplay;
+$("replayClose").onclick = () => { stopReplay(); $("replay").classList.remove("show"); };
+
+function drawerPre() {
+  $("drawerTitle").textContent = lastJson.title;
+  const pending = Object.keys(edits).length ? "Pending changes:\n" + JSON.stringify(edits, null, 2) + "\n\n" : "";
+  $("drawerPre").textContent = pending + lastJson.text;
+}
+
+// Rebuilding the DOM under the pointer swallows clicks, and rebuilding the inspector while an
+// input has focus loses typing, so poll-driven renders wait for those to finish.
+let pointerDown = false, renderPending = false;
+document.addEventListener("pointerdown", () => pointerDown = true, true);
+document.addEventListener("pointerup", () => { pointerDown = false; if (renderPending) setTimeout(() => render(false), 0); }, true);
+const inspFocused = () => { const a = document.activeElement; return a && $("insp").contains(a) && /INPUT|SELECT/.test(a.tagName); };
+
+// ---------------- controls ----------------
+function btn(text, fn, cls) { const b = document.createElement("button"); b.className = "btn sm" + (cls ? " " + cls : ""); b.textContent = text; b.onclick = fn; return b; }
+function optionList(e, value, onPick) {
+  const d = document.createElement("div"); d.className = "opts";
+  Object.entries(e).forEach(([v, t]) => {
+    const o = document.createElement("div"); o.className = "opt" + (String(v) === String(value) ? " on" : "") + (/^unused|^Invalid/.test(t) ? " unused" : "");
+    o.innerHTML = `<code>${v}</code>${esc(t)}`; o.onclick = () => onPick(Number(v)); d.appendChild(o);
+  });
+  return d;
+}
+function chips(key) {
+  const div = document.createElement("div");
+  let byte = -1, host = null;
+  layout(key).forEach(b => {
+    if (b.n.startsWith("pad_")) return;
+    const by = Math.floor(b.pos / 8);
+    if (by !== byte) { byte = by; const row = document.createElement("div"); row.className = "byte"; row.innerHTML = `<span>byte ${by + 1}</span>`; host = document.createElement("div"); row.appendChild(host); div.appendChild(row); }
+    const v = bfGet(key, b), dirty = subChanged(key, b) ? " dirty" : "";
+    if (b.len === 1 && !b.e) {
+      const c = document.createElement("span");
+      c.className = "chip" + (v ? " on" : "") + (v && AMBER.test(b.n) ? " amber" : "") + dirty;
+      c.innerHTML = `<span class="bit">${b.pos}</span>${esc(b.label)}`; c.title = b.n;
+      c.onclick = () => bfSet(key, b, v ? 0 : 1); host.appendChild(c);
+    } else if (b.len > 4 && !b.e) {
+      const c = document.createElement("span"); c.className = "chip multi" + (v ? " on" : "") + dirty; c.title = b.n;
+      c.innerHTML = `<span class="bit">${b.pos}–${b.pos + b.len - 1}</span>${esc(b.label)}`;
+      const inp = document.createElement("input"); inp.type = "number"; inp.min = 0; inp.max = (1 << b.len) - 1; inp.value = v;
+      inp.className = "num"; inp.style.width = "70px"; inp.style.padding = "0 4px";
+      inp.onchange = () => { const x = Math.max(0, Math.min((1 << b.len) - 1, Math.round(Number(inp.value) || 0))); bfSet(key, b, x); };
+      c.appendChild(inp); host.appendChild(c);
+    } else {
+      const c = document.createElement("span"); c.className = "chip multi" + (v ? " on" : "") + dirty; c.title = b.n;
+      c.innerHTML = `<span class="bit">${b.pos}–${b.pos + b.len - 1}</span>${esc(b.label)}`;
+      const s = document.createElement("select");
+      for (let i = 0; i < (1 << b.len); i++) s.insertAdjacentHTML("beforeend", `<option value="${i}" ${i === v ? "selected" : ""}>${b.e && b.e[i] != null ? i + " · " + esc(b.e[i]) : i}</option>`);
+      s.onchange = () => bfSet(key, b, Number(s.value)); c.appendChild(s); host.appendChild(c);
     }
-  }
+  });
+  return div;
 }
 
-async function sendRightStickPulse() {
-  const baseState = collectJSON();
-  const lowState = { ...baseState, RightStickButtonPushed: 0 };
-  const highState = { ...baseState, EmulateTripButtonPress: 1 };
+// ---------------- main view ----------------
+function tile(k) {
+  const f = FK[k] || {k, l:k, t:"num"}, raw = cur(k), t = document.createElement("div");
+  t.className = "tile" + (sel === k || sel === "bf:" + k ? " sel" : "") + (k in edits ? " dirty" : "");
+  let v = fmt(f, raw), u = "";
+  if (f.t === "num" && toDisp(f, raw) != null) { v = toDisp(f, raw); u = f.u || ""; }
+  const long = typeof v === "string" && v.length > 7;
+  t.innerHTML = `${f.ro ? '<span class="ro">RO</span>' : ""}<div class="l">${esc(f.l)}</div><div class="v ${v === "Unavailable" ? "na" : ""} ${long ? "txt" : ""}" title="${esc(v)}">${esc(v)}${u ? ` <small>${esc(u)}</small>` : ""}</div><div class="r">${esc(k)} = ${esc(raw)}</div>`;
+  t.onclick = () => { sel = f.t === "bf" ? "bf:" + k : k; render(true); };
+  return t;
+}
+function section(main, title, keys, extra) {
+  keys = keys.filter(has);
+  if (!keys.length) return;
+  const h = document.createElement("div"); h.className = "h"; h.textContent = title; if (extra) h.appendChild(extra); main.appendChild(h);
+  const g = document.createElement("div"); g.className = "tiles"; keys.forEach(k => g.appendChild(tile(k))); main.appendChild(g);
+}
 
-  await postJson(highState, {
-    showAlert: false,
-    updatePreview: true,
-    statusPrefix: "Sending Right Stick pulse low"
-  });
-/*
-  await new Promise(resolve => setTimeout(resolve, 50));
+function render(force) {
+  if (!live) return;
+  if (!force && pointerDown) { renderPending = true; return; }
+  renderPending = false;
+  const main = $("main"), scroll = window.scrollY;
+  main.innerHTML = "";
+  section(main, "Ignition & power", ["Ignition", "IgnitionMode", "KeyPosition", "EngineRunning", "EngineStatus", "NightMode", "DashboardBrightness", "BlackPanelStatus", "EconomyMode", "FactoryMode", "SOURCE_PROTOCOL", "DESTINATION_PROTOCOL"]);
+  section(main, "Drive", ["Speed", "Rpm", "InstantConsumption", "ExternalTemperature", "Odometer", "IsReverseEngaged", "IsReverseCameraOn", "WiperStatus", "SpeedInKmh", "SpeedDisplayedOnCmb", "DistanceUnit", "DistanceForCMB", "RearLeftWheelCounter", "RearRightWheelCounter", "SpeedValidationInfo"]);
+  section(main, "Gearbox", ["GearBoxSelection", "GearBoxMode", "GearPositionCmb", "GearPositionInDriving", "GearBlinking", "RecommendedGearDirection", "RecommendedGearBlinking", "ManualGearRatio"]);
+  section(main, "Engine & service", ["CoolantTemperature", "EngineOilTemperature", "FuelLevel", "FuelTankCapacity", "EngineOilLevel", "OilLevelRestart", "MaintenanceKilometers", "MaintenanceSignKm", "MaintenanceSignKmBlinking", "MaintenanceTime", "MaintenanceSignTime", "MaintenanceSignTimeBlinking", "IsMaintenanceDue", "WrenchIcon", "ResetMaintenance", "ConsumptionForCMB", "UreaRemaining", "ShowUreaRemaining"]);
+  section(main, "Brakes & safety", ["ABRFault", "ABSInProgess", "BrakeFluidLevelAlert", "BrakePadsWorn", "EspDeactivated", "AirbagDisabled", "PassengerAirbag"]);
+  section(main, "Steering", ["SteeringAngle", "SteeringSpeed", "SteeringStatus"]);
+  if (has("SteeringWheelRemote")) renderRemote(main);
+  if (has("DESTINATION_PROTOCOL")) renderFrontPanel(main);
+  section(main, "Air conditioning", ["AirConditionerStatus", "AirConEvaporatorTemperature1", "AirConEvaporatorTemperature2", "AirConLeftTemperature", "AirConRightTemperature", "AirConMonoMode", "AirConDirectionLeft", "AirConDirectionRight"]);
+  section(main, "Navigation (NAC)", ["AdvisedSpeedFromNacInKmh", "SpeedLimitFromNacAuthorized"]);
+  section(main, "Cruise control", ["CruiseControlSelectedFunction", "CruiseControlStatusOfSelectedFunction", "CruiseControlSpeed", "CruiseControlActivateFunction"]);
+  section(main, "Trip computer", ["RemainingRange", "TotalRange", "Trip1Distance", "Trip1Speed", "Trip1Consumption", "Trip2Distance", "Trip2Speed", "Trip2Consumption", "Trip1LastResetSince", "Trip2LastResetSince", "TripOnCMB", "InvalidConsumption", "InvalidRemainingRange", "CurrentEmfMode", "ResetTotals", "ResetCumulative"]);
+  section(main, "Clock", ["Hour", "Minute", "Second", "MDay", "Month", "Year"]);
+  section(main, "Body functions", ["DeadlockActive", "AutoWipingActive", "AutoHeadlampActive", "State_AutoLockEnabled", "State_AutoLightsEnabled", "State_AutoWipeEnabled"]);
+  section(main, "Cluster LEDs & display", ["CarLedStatusByte1", "CarLedStatusByte2", "CarLedStatusByte3", "CarLedStatusByte4", "DisplayMessage"]);
+  if (has("DoorStatus") && has("CarSignalLights") && has("CarIndicatorLights")) renderCar(main);
+  if (has("ParkingAidStatus")) renderParking(main);
+  section(main, "Car settings & options", ["CarSettings", "CarSettingsProfileNumber2010", "CarSettingsFollowMeHomeTime2010", "CarSettingsConfigurableButtonFunction2010", "ActiveProfile", "AvailableOptions", "OdometerStates"]);
+  section(main, "Alerts & buttons", ["AlertHistory1", "AlertHistory2", "AlertHistory3", "RadioRemote", "LeftStickButtonPushed", "RightStickButtonPushed", "KeepWebServerAlive"]);
+  // Fields the firmware added after this page was written still show up, as raw numbers.
+  section(main, "Other fields", Object.keys(live).filter(k => !FK[k]));
+  window.scrollTo(0, scroll);
+  if (force || !inspFocused()) renderInsp();
+  const n = Object.keys(edits).length;
+  $("dirtyCount").textContent = n; $("applybar").classList.toggle("show", n > 0);
+  if ($("drawer").classList.contains("open")) drawerPre();
+}
 
-  await postJson(highState, {
-      showAlert: false,
-      updatePreview: true,
-      statusPrefix: "Sending Right Stick pulse high"
+function renderCar(main) {
+  const h = document.createElement("div"); h.className = "h"; h.textContent = "Car · click doors and lamps"; main.appendChild(h);
+  const box = document.createElement("div"); box.className = "panel";
+  const car = document.createElement("div"); car.className = "car";
+  car.innerHTML = `<div class="body"></div><div class="glass" style="top:88px;height:40px;border-radius:12px 12px 4px 4px"></div><div class="glass" style="top:236px;height:26px;border-radius:4px 4px 10px 10px"></div>`;
+  const door = (n, label, css) => { const b = sub("DoorStatus", n), on = bfGet("DoorStatus", b), p = document.createElement("div");
+    p.className = "part" + (on ? " open" : "") + (subChanged("DoorStatus", b) ? " dirty" : ""); p.style.cssText = css; p.textContent = label; p.title = n;
+    p.onclick = () => bfSet("DoorStatus", b, on ? 0 : 1); car.appendChild(p); };
+  door("hood_open", "bonnet", "left:72px;top:34px;width:96px;height:48px;border-radius:30px 30px 6px 6px");
+  door("front_left_door_open", "FL", "left:44px;top:132px;width:26px;height:56px");
+  door("front_right_door_open", "FR", "left:170px;top:132px;width:26px;height:56px");
+  door("rear_left_door_open", "RL", "left:44px;top:192px;width:26px;height:50px");
+  door("rear_right_door_open", "RR", "left:170px;top:192px;width:26px;height:50px");
+  door("trunk_open", "boot", "left:72px;top:266px;width:96px;height:30px;border-radius:4px 4px 18px 18px");
+  door("rear_window_open", "rear win", "left:86px;top:238px;width:68px;height:22px");
+  door("fuel_flap_open", "fuel", "left:196px;top:222px;width:26px;height:20px");
+  const lamp = (n, cls, css) => { const b = sub("CarSignalLights", n), on = bfGet("CarSignalLights", b), l = document.createElement("div");
+    l.className = "lamp " + cls + (on ? " on" : "") + (subChanged("CarSignalLights", b) ? " dirty" : ""); l.style.cssText = css; l.title = n;
+    l.onclick = () => bfSet("CarSignalLights", b, on ? 0 : 1); car.appendChild(l); };
+  lamp("low_beam_on", "", "left:66px;top:22px"); lamp("high_beam_on", "", "left:148px;top:22px");
+  lamp("left_turn_indicator", "ind", "left:40px;top:44px;width:14px"); lamp("right_turn_indicator", "ind", "left:186px;top:44px;width:14px");
+  lamp("parking_light_indicator", "tail", "left:66px;top:300px"); lamp("rear_foglight", "tail", "left:148px;top:300px");
+  box.appendChild(car);
+  const right = document.createElement("div"); right.className = "lamps";
+  const mk = (title, key, filter) => {
+    right.insertAdjacentHTML("beforeend", `<div class="h" style="margin-top:4px">${title}</div>`);
+    const d = document.createElement("div");
+    layout(key).filter(b => b.len === 1 && filter(b.n)).forEach(b => {
+      const v = bfGet(key, b), c = document.createElement("span");
+      c.className = "chip" + (v ? " on" : "") + (v && AMBER.test(b.n) ? (/fault|alert|mil/.test(b.n) ? " red" : " amber") : "") + (subChanged(key, b) ? " dirty" : "");
+      c.textContent = nice(b.n); c.title = key + "." + b.n; c.onclick = () => bfSet(key, b, v ? 0 : 1); d.appendChild(c);
     });
-
-  await new Promise(resolve => setTimeout(resolve, 50));
-
-  await postJson(lowState, {
-    showAlert: false,
-    updatePreview: true,
-    statusPrefix: "Sending Right Stick pulse low"
-  });
-*/
-  setStatus("Right Stick pulse sent");
+    right.appendChild(d);
+  };
+  mk("Exterior lamps", "CarSignalLights", n => /drl|turn|fog|beam|parking|stop_light/.test(n));
+  mk("Warnings (signal)", "CarSignalLights", n => /handbrake|seatbelt_warning$|fuel_level_low|door_open|diesel|service|esp_inact/.test(n));
+  mk("Warning lamps (indicator)", "CarIndicatorLights", n => !/unused|reserved|update|number_of|command_plus|authorize|ack_emf/.test(n));
+  const more = document.createElement("div");
+  more.append(btn("All signal light bits…", () => { sel = "bf:CarSignalLights"; render(true); }), " ",
+              btn("All indicator bits…", () => { sel = "bf:CarIndicatorLights"; render(true); }), " ",
+              btn("Door bits…", () => { sel = "bf:DoorStatus"; render(true); }));
+  right.appendChild(more);
+  box.appendChild(right); main.appendChild(box);
 }
 
-// --------------- UI helpers ------------------
-function setStatus(s) { document.getElementById("status").textContent = s; }
+// ---------------- emulated remote buttons ----------------
+// POST api/remotebutton: the firmware holds the button 150 ms (0A2), 250 ms (122) or 300 ms (221 trip) in the frames
+// it sends; a scroll / knob step stays added to that counter. CarState itself does not change.
+const SW_BUTTONS = [["menu", "Menu"], ["mode", "Mode"], ["escape", "Escape"], ["validation", "OK"], ["voice", "Voice"], ["leftPush", "Left push"], ["telephone", "Phone"],
+                    ["cmbEscape", "CMB escape", 1], ["cmbValidation", "CMB OK", 1], ["acRecycling", "A/C recycling", 1]];
+const SW_FLAGS = [["scrollUnderflow", "Scroll underflow"], ["scrollOverflow", "Scroll overflow"], ["cmbScrollUnderflow", "CMB underflow", 1], ["cmbScrollOverflow", "CMB overflow", 1],
+                  ["volumeKnobUnderflow", "Volume underflow", 1], ["volumeKnobOverflow", "Volume overflow", 1]];
+const SW_SCROLLS = [["nav", "Nav scroll"], ["cmb", "CMB scroll", 1], ["volume", "Volume", 1]];
+const destProtocol = () => Number(cur("DESTINATION_PROTOCOL"));
+async function remote(body, label, button) {
+  button.disabled = true; button.classList.add("hit");
+  try { if (await post(body, label, "remotebutton")) status(label + " sent " + now()); }
+  finally { setTimeout(() => { button.disabled = false; button.classList.remove("hit"); }, 300); }
+}
+function remoteBtn(text, body, label, enabled, cls) {
+  const b = btn(text, () => remote(body, label, b), cls); b.disabled = !enabled; return b;
+}
+function padRow(box, title, items) {
+  const r = document.createElement("div"); r.className = "row2"; r.insertAdjacentHTML("beforeend", `<span>${esc(title)}</span>`);
+  items.forEach(i => r.append(i)); box.appendChild(r);
+}
+function renderRemote(main) {
+  section(main, "Steering wheel remote (0A2)", ["SteeringWheelRemote"]);
+  const d = destProtocol(), any = d === 2 || d === 3, box = document.createElement("div"); box.className = "remote";
+  box.insertAdjacentHTML("beforeend", `<div class="muted" style="font-size:12px">${any
+    ? `Emulated presses in the 0A2 the bridge sends to the ${d === 3 ? "AEE2010" : "AEE2004"} head unit: a tap holds the button 150 ms, a step moves the counter for good.${d === 2 ? " The AEE2004 frame has no CMB, A/C or volume controls." : ""}`
+    : "Emulated presses need an AEE2004 or AEE2010 destination."}</div>`);
+  const ok = only2010 => any && (!only2010 || d === 3);
+  padRow(box, "Buttons", SW_BUTTONS.map(([n, t, o]) => remoteBtn(t, {target: "steeringWheel", button: n}, "Steering wheel " + t, ok(o))));
+  padRow(box, "Scroll", SW_SCROLLS.map(([n, t, o]) => {
+    const k = document.createElement("span"); k.className = "knob"; k.append(t + " ",
+      remoteBtn("−", {target: "steeringWheel", scroll: n, step: -1}, t + " −1", ok(o)),
+      remoteBtn("+", {target: "steeringWheel", scroll: n, step: 1}, t + " +1", ok(o)));
+    return k;
+  }));
+  padRow(box, "Overflow flags", SW_FLAGS.map(([n, t, o]) => remoteBtn(t, {target: "steeringWheel", button: n}, "Steering wheel " + t, ok(o))));
+  main.appendChild(box);
+}
+function renderFrontPanel(main) {
+  const h = document.createElement("div"); h.className = "h"; h.textContent = "FMUX front panel (122)"; main.appendChild(h);
+  const ok = destProtocol() === 3, box = document.createElement("div"); box.className = "remote";
+  box.insertAdjacentHTML("beforeend", `<div class="muted" style="font-size:12px">${ok
+    ? "Emulated keys in 122 MULTIPLEXED_BUTTONS_STATUS_2: a tap holds the key 250 ms, a step moves the knob counter for good. PSA-RE numbers the keys without naming them; what each does depends on the panel the head unit expects."
+    : "The FMUX panel frame is sent only to an AEE2010 destination."}</div>`);
+  const keys = document.createElement("div"); keys.className = "keys";
+  for (let n = 1; n <= 45; n++) keys.appendChild(remoteBtn(String(n), {target: "frontPanel", key: n}, "FMUX key " + n, ok));
+  keys.appendChild(remoteBtn("BP", {target: "frontPanel", key: "bp"}, "FMUX BP key", ok));
+  box.appendChild(keys);
+  padRow(box, "Knobs", [1, 2].map(n => {
+    const k = document.createElement("span"); k.className = "knob"; k.append("Knob " + n + " ",
+      remoteBtn("−", {target: "frontPanel", knob: n, step: -1}, "FMUX knob " + n + " −1", ok),
+      remoteBtn("+", {target: "frontPanel", knob: n, step: 1}, "FMUX knob " + n + " +1", ok));
+    return k;
+  }));
+  main.appendChild(box);
+}
 
-// --------------- Buttons ------------------
-document.getElementById("saveBtn").addEventListener("click", () => {
-  const obj = collectJSON();
-  postJson(obj, {
-    showAlert: false,
-    loadingButtonId: "saveBtn",
-    loadingText: "Saving..."
+// ---------------- parking aid ----------------
+const ZONES = [["FrontLeftDistance", "front", 3], ["FrontDistance", "front", 4], ["FrontRightDistance", "front", 3],
+               ["RearLeftDistance", "rear", 3], ["RearDistance", "rear", 4], ["RearRightDistance", "rear", 3]];
+// Zone code -> lit bars, as the NAC webapp Dashboard draws them (centre 4 bars, corners 3).
+const LEVELS = {4: [4, 3, 3, 2, 2, 1, 1, 0], 3: [3, 2, 2, 1, 0, 0, 0, 0]};
+const PA = name => sub("ParkingAidStatus", name);
+const paGet = name => bfGet("ParkingAidStatus", PA(name));
+const paSetMany = vals => bfSetMany("ParkingAidStatus", Object.keys(vals).map(n => [PA(n), vals[n]]));
+const ALLFAR = {RearDistance: 7, RearLeftDistance: 7, RearRightDistance: 7, FrontDistance: 7, FrontLeftDistance: 7, FrontRightDistance: 7};
+const PA_SCEN = [
+  ["Out of service", Object.assign({RearStatus: 6, FrontStatus: 6, Show: 0, SoundEnabled: 0, BeepDelay: 63, BeepDirection: 0}, ALLFAR)],
+  ["Waiting", Object.assign({RearStatus: 5, FrontStatus: 5, Show: 0, SoundEnabled: 0, BeepDelay: 63}, ALLFAR)],
+  ["Reversing, clear", Object.assign({RearStatus: 4, FrontStatus: 4, Show: 1, SoundEnabled: 0, BeepDelay: 63}, ALLFAR)],
+  ["Obstacle rear centre", Object.assign({}, ALLFAR, {RearStatus: 4, FrontStatus: 4, Show: 1, SoundEnabled: 1, RearDistance: 2, BeepLocation: 0, BeepDirection: 3, BeepDelay: 20})],
+  ["Very close rear left", Object.assign({}, ALLFAR, {RearStatus: 4, FrontStatus: 4, Show: 1, SoundEnabled: 1, RearLeftDistance: 0, RearDistance: 3, BeepLocation: 0, BeepDirection: 1, BeepDelay: 0})],
+  ["Front obstacle", Object.assign({}, ALLFAR, {RearStatus: 4, FrontStatus: 4, Show: 1, SoundEnabled: 1, FrontDistance: 1, FrontRightDistance: 3, BeepLocation: 1, BeepDirection: 3, BeepDelay: 10})],
+  ["Rear fault", {RearStatus: 1}]
+];
+const beepText = v => v >= 63 ? "No beep" : v * 8 + " ms";
+function renderParking(main) {
+  const h = document.createElement("div"); h.className = "h"; h.textContent = "Parking aid · click a zone or field";
+  h.appendChild(btn("All parking fields…", () => { sel = "bf:ParkingAidStatus"; render(true); }));
+  main.appendChild(h);
+  const box = document.createElement("div"); box.className = "panel";
+  const pc = document.createElement("div"); pc.className = "pcar";
+  pc.innerHTML = `<div class="body"></div>`;
+  const shown = paGet("Show") === 1;
+  const stat = (name, top) => { const d = document.createElement("div"); d.className = "stat" + (subChanged("ParkingAidStatus", PA(name)) ? " dirty" : ""); d.style.top = top + "px";
+    d.innerHTML = `${PA(name).label}: <b>${E_PA_STATUS[paGet(name)]}</b>`; d.onclick = () => { sel = "sub:ParkingAidStatus:" + name; render(true); }; pc.appendChild(d); };
+  stat("FrontStatus", 0); stat("RearStatus", 340);
+  ZONES.forEach(([name, side, max], i) => {
+    const code = paGet(name), lit = LEVELS[max][code], b = PA(name), z = document.createElement("div");
+    z.className = "zone " + side + (shown ? "" : " off") + (sel === "sub:ParkingAidStatus:" + name ? " sel" : "") + (subChanged("ParkingAidStatus", b) ? " dirty" : "");
+    z.style.left = [6, 87, 168][i % 3] + "px"; z.style.top = side === "front" ? "18px" : "270px";
+    let bars = "";
+    for (let j = 0; j < max; j++) bars += `<i class="${j < lit ? "on" : ""} ${j < lit && code < 3 ? "close" : ""}"></i>`;
+    z.innerHTML = bars + `<span>${b.label.replace("Front ", "F ").replace("Rear ", "R ")} z${code + 1}</span>`;
+    z.title = b.label + ": " + E_ZONE[code];
+    z.onclick = () => { sel = "sub:ParkingAidStatus:" + name; render(true); };
+    pc.appendChild(z);
   });
-});
+  box.appendChild(pc);
 
-document.getElementById("refreshBtn").addEventListener("click", async () => {
-  const json = await fetchJson();
-  if (json) renderEditor(json);
-});
+  const right = document.createElement("div");
+  right.insertAdjacentHTML("beforeend", `<div class="muted" style="font-size:12px">Bars as the NAC Dashboard draws them; they are dimmed while <b>Display request</b> is off. Zone 1 is the closest.</div>`);
+  const sc = document.createElement("div"); sc.className = "scen";
+  PA_SCEN.forEach(([t, v]) => sc.appendChild(btn(t, () => paSetMany(v))));
+  sc.appendChild(btn("Clear all (0)", () => setRaw("ParkingAidStatus", "0")));
+  right.appendChild(sc);
+  const grid = document.createElement("div"); grid.className = "pfields";
+  layout("ParkingAidStatus").filter(b => !b.n.startsWith("pad_") && !/Distance$/.test(b.n)).forEach(b => {
+    const v = bfGet("ParkingAidStatus", b), d = document.createElement("div");
+    d.className = "pf" + (sel === "sub:ParkingAidStatus:" + b.n ? " sel" : "") + (subChanged("ParkingAidStatus", b) ? " dirty" : "");
+    const txt = b.n === "BeepDelay" ? beepText(v) : b.e ? b.e[v] : (b.len === 1 ? (v ? "On" : "Off") : v);
+    d.innerHTML = `<span title="${b.n}">${esc(b.label)}</span><b>${esc(txt)}</b>`;
+    d.onclick = () => { if (b.len === 1 && !b.e) bfSet("ParkingAidStatus", b, v ? 0 : 1); else { sel = "sub:ParkingAidStatus:" + b.n; render(true); } };
+    grid.appendChild(d);
+  });
+  right.appendChild(grid);
+  const raw = cur("ParkingAidStatus");
+  right.insertAdjacentHTML("beforeend", `<div class="mono dim" style="font-size:11px;margin-top:8px">ParkingAidStatus = ${esc(raw)} (0x${big(raw).toString(16).toUpperCase()})${"ParkingAidStatus" in edits ? ` <span style="color:var(--amber)">bridge ${esc(live.ParkingAidStatus)}</span>` : ""}</div>`);
+  box.appendChild(right);
+  main.appendChild(box);
+}
 
-document.getElementById("rightStickPulseBtn").addEventListener("click", async () => {
-  await sendRightStickPulse();
-});
+// ---------------- inspector ----------------
+function renderInsp() {
+  const p = $("insp");
+  if (!sel) { p.innerHTML = '<div class="empty">Click a tile, door, lamp or parking zone to edit it.<br><br>Pending edits are outlined in amber and sent together with <b>Apply to bridge</b>.</div>'; return; }
 
-document.getElementById("showPreviewBtn").addEventListener("click", () => {
-  const previewElement = document.getElementById("preview");
-  previewElement.scrollIntoView({ behavior: "smooth", block: "start" });
-});
-
-document.getElementById("editor").addEventListener("input", () => {
-  updatePreviewFromEditor();
-});
-
-document.getElementById("editor").addEventListener("change", () => {
-  updatePreviewFromEditor();
-});
-
-// --------------- init ------------------
-(async function init(){
-  const json = await fetchJson();
-  if (json) {
-    renderEditor(json);
-    updatePreviewFromEditor();
+  if (sel.startsWith("sub:")) {
+    const [, key, name] = sel.split(":"), b = sub(key, name), v = bfGet(key, b);
+    p.innerHTML = `<h3>${esc(b.label)}</h3><div class="key">${key}.${b.n} · bits ${b.pos}–${b.pos + b.len - 1}</div>`;
+    if (SRC[key]) p.insertAdjacentHTML("beforeend", `<div class="src">${SRC[key]}</div>`);
+    if (b.e) {
+      p.insertAdjacentHTML("beforeend", "<label>Value</label>");
+      p.appendChild(optionList(b.e, v, x => bfSet(key, b, x)));
+    } else {
+      p.insertAdjacentHTML("beforeend", `<label>Value (0–${(1 << b.len) - 1})</label>`);
+      const sl = document.createElement("input"); sl.type = "range"; sl.min = 0; sl.max = (1 << b.len) - 1; sl.value = v;
+      const label = x => x + (name === "BeepDelay" ? " · " + beepText(x) : "");
+      const out = document.createElement("div"); out.className = "mono"; out.textContent = label(v);
+      sl.oninput = () => out.textContent = label(Number(sl.value)); sl.onchange = () => bfSet(key, b, Number(sl.value));
+      p.append(sl, out);
+      if (name === "BeepDelay") { const pr = document.createElement("div"); pr.className = "presets"; pr.style.marginTop = "6px";
+        [["Continuous", 0], ["Fast", 10], ["Slow", 40], ["No beep", 63]].forEach(([t, x]) => pr.appendChild(btn(t, () => bfSet(key, b, x)))); p.appendChild(pr); }
+    }
+    if (/Distance$/.test(name)) {
+      p.insertAdjacentHTML("beforeend", "<label>Other zones</label>");
+      const pr = document.createElement("div"); pr.className = "presets";
+      ZONES.forEach(([n]) => pr.appendChild(btn(PA(n).label, () => { sel = "sub:ParkingAidStatus:" + n; render(true); }, n === name ? "primary" : "")));
+      p.appendChild(pr);
+    }
+    p.insertAdjacentHTML("beforeend", `<div class="kv"><span>field</span><span class="mono">${v}</span><span>bridge</span><span class="mono">${bitsOf(live[key], b)}</span><span>${key}</span><span class="mono">${esc(cur(key))}</span></div>`);
+    if (subChanged(key, b)) p.appendChild(btn("Reset field", () => bfSet(key, b, bitsOf(live[key], b)), "warn"));
+    p.appendChild(btn("All " + key + " fields", () => { sel = "bf:" + key; render(true); }));
+    return;
   }
-})();
+
+  const key = sel.startsWith("bf:") ? sel.slice(3) : sel, f = FK[key] || {k:key, l:key, t:"num"}, raw = cur(key);
+  p.innerHTML = `<h3>${esc(f.l)}</h3><div class="key">${esc(key)}${f.ro ? ' · <span class="ro">READ-ONLY</span>' : ""}</div>`;
+  if (SRC[key]) p.insertAdjacentHTML("beforeend", `<div class="src">${SRC[key]}</div>`);
+
+  if (f.t === "bf") {
+    p.insertAdjacentHTML("beforeend", `<div class="muted" style="font-size:12px;margin-bottom:8px">All fields, grouped by byte</div>`);
+    p.appendChild(chips(key));
+    p.appendChild(btn("Clear all", () => setRaw(key, bfRaw(key, 0n))));
+  } else if (f.ro) {
+    p.insertAdjacentHTML("beforeend", `<div style="font-size:22px;font-weight:700;margin:10px 0">${esc(fmt(f, raw))}</div><div class="muted" style="font-size:12px">Written by the bridge; saving does not change it.</div>`);
+    if (f.t === "enum") { p.insertAdjacentHTML("beforeend", "<label>Possible values</label>"); const o = optionList(enumOf(f), raw, () => {}); o.style.pointerEvents = "none"; p.appendChild(o); }
+  } else if (f.t === "enum") {
+    p.insertAdjacentHTML("beforeend", "<label>Value</label>");
+    if (enumOf(f)[raw] == null) p.insertAdjacentHTML("beforeend", `<div style="color:var(--amber);font-size:12px;margin-bottom:6px">Current raw value ${esc(raw)} has no name</div>`);
+    p.appendChild(optionList(enumOf(f), raw, v => setRaw(key, v)));
+  } else if (f.t === "bool") {
+    const s = document.createElement("span"); s.className = "switch" + (Number(raw) ? " on" : ""); s.onclick = () => setRaw(key, Number(raw) ? 0 : 1);
+    p.insertAdjacentHTML("beforeend", "<label>Value</label>"); p.appendChild(s);
+  } else {
+    const d = toDisp(f, raw), na = naOf(f);
+    p.insertAdjacentHTML("beforeend", `<label>Value${f.u ? " (" + esc(f.u) + ")" : ""}</label>`);
+    const row = document.createElement("div"); row.className = "row";
+    const inp = document.createElement("input"); inp.type = "number"; inp.className = "num"; inp.value = d == null ? "" : d; inp.placeholder = "Unavailable";
+    inp.step = f.d ? 1 / Math.pow(10, f.d) : (f.s || 1);
+    inp.onchange = () => { if (inp.value !== "") setRaw(key, toRaw(f, inp.value)); };
+    row.appendChild(inp);
+    if (f.u) row.insertAdjacentHTML("beforeend", `<span class="unit">${esc(f.u)}</span>`); p.appendChild(row);
+    if (f.slider) { const sl = document.createElement("input"); sl.type = "range"; sl.min = f.min || 0; sl.max = f.max; sl.step = f.d ? 0.1 : 1; sl.value = d == null ? 0 : d;
+      sl.oninput = () => inp.value = sl.value; sl.onchange = () => setRaw(key, toRaw(f, sl.value)); p.appendChild(sl); }
+    p.insertAdjacentHTML("beforeend", "<label>Raw value</label>");
+    const r = document.createElement("input"); r.type = "number"; r.min = 0; r.className = "num mono"; r.value = raw == null ? "" : raw;
+    r.onchange = () => { if (r.value !== "") setRaw(key, Number(r.value)); }; p.appendChild(r);
+    p.insertAdjacentHTML("beforeend", "<label>Presets</label>");
+    const pr = document.createElement("div"); pr.className = "presets";
+    pr.appendChild(btn("0", () => setRaw(key, toRaw(f, Math.max(0, f.min || 0)))));
+    if (f.max) { pr.appendChild(btn("½ max", () => setRaw(key, toRaw(f, Math.round(f.max / 2))))); pr.appendChild(btn("max", () => setRaw(key, toRaw(f, f.max)))); }
+    if (na != null) pr.appendChild(btn("Unavailable (" + na + ")", () => setRaw(key, na)));
+    p.appendChild(pr);
+  }
+  p.insertAdjacentHTML("beforeend", `<div class="kv"><span>raw</span><span class="mono">${esc(raw)}</span><span>hex</span><span class="mono">0x${big(raw).toString(16).toUpperCase()}</span><span>bridge</span><span class="mono">${esc(live[key])}</span><span>state</span><span>${key in edits ? '<span style="color:var(--amber)">pending</span>' : "in sync"}</span></div>`);
+  if (key in edits) p.appendChild(btn("Reset to bridge value", () => setRaw(key, live[key]), "warn"));
+}
+
+renderInsp();
+poll(true);
 </script>
 </body>
 </html>

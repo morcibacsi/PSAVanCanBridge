@@ -383,81 +383,6 @@ input[type="checkbox"] {
     cursor: pointer;
 }
 
-/* CarState page compact layout */
-body.carstate-page #editor {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 0.5rem;
-}
-
-body.carstate-page .carstate-toolbar {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    background: #1e1e1e;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-}
-
-body.carstate-page .carstate-bitfield-card {
-    grid-column: 1 / -1;
-}
-
-body.carstate-page .carstate-scalar-card .zone-card-body {
-    padding: 0.45rem 0.6rem;
-}
-
-body.carstate-page .carstate-scalar-card .form-label {
-    font-size: 0.78rem;
-    margin-bottom: 0.2rem;
-}
-
-body.carstate-page .carstate-scalar-card .control-row {
-    gap: 0.4rem;
-}
-
-body.carstate-page .carstate-scalar-card .control-row .form-control {
-    width: 5.6rem;
-    min-width: 5.6rem;
-    padding: 0.12rem 0.32rem;
-    font-size: 0.76rem !important;
-}
-
-body.carstate-page .carstate-scalar-card .setup-tip {
-    font-size: 0.7rem;
-    line-height: 1.15;
-}
-
-body.carstate-page .carstate-bitfield-card .controls-grid {
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 0.25rem 0.65rem;
-}
-
-body.carstate-page .carstate-bitfield-bytes {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-}
-
-body.carstate-page .carstate-byte-row {
-    display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 0.25rem 0.65rem;
-}
-
-body.carstate-page .carstate-bitfield-card .control-row .form-control,
-body.carstate-page .carstate-bitfield-card .control-row .form-select {
-    width: 4.8rem;
-    min-width: 4.8rem;
-}
-
-body.carstate-page .carstate-bitfield-card .control-row label {
-    font-size: 0.74rem !important;
-}
-
-body.carstate-page .carstate-bitfield-label {
-    cursor: pointer;
-}
-
 /* Monitor layout */
 body.monitor-page header {
     padding: 10px;
@@ -945,29 +870,6 @@ body.setup-page #confirmButtons .btn-secondary {
         margin-left: 0;
         width: 100%;
         text-align: center;
-    }
-
-    body.carstate-page #editor {
-        grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
-    }
-
-    body.carstate-page .carstate-scalar-card .control-row .form-control {
-        width: 4.8rem;
-        min-width: 4.8rem;
-    }
-
-    body.carstate-page .carstate-bitfield-card .controls-grid {
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    }
-
-    body.carstate-page .carstate-byte-row {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
-    body.carstate-page .carstate-bitfield-card .control-row .form-control,
-    body.carstate-page .carstate-bitfield-card .control-row .form-select {
-        width: 4.2rem;
-        min-width: 4.2rem;
     }
 }
 
