@@ -1410,42 +1410,96 @@ test('NAC loader retries failed, closed, silent and throwing attempts until the 
         }
         now = end;
     };
+    const LOCAL = 'ws://127.0.0.1:18300';
+    const BRIDGE = 'ws://0xc0a86401';
     require('node:vm').runInNewContext(LOADER_TEXT, context);
     assert.equal(sockets.length, 1);
-    assert.equal(sockets[0].url, 'ws://0xc0a86401');
+    assert.equal(sockets[0].url, LOCAL, 'the local app service is tried first');
     assert.match(context.document.body.innerHTML, /<div id=s><i><\/i><i><\/i><i><\/i><\/div>/);
 
-    // A failed connection retries after 2 s; the error and the following close count once.
+    // Nothing listens locally (a stock NAC): the bridge is tried at once, without a delay.
+    // The error and the following close count once.
     sockets[0].onerror();
     assert.equal(sockets[0].onclose, null);
-    advance(2000);
     assert.equal(sockets.length, 2);
+    assert.equal(sockets[1].url, BRIDGE);
 
-    // A half-open socket never fires anything: it is dropped after 10 s and replaced 2 s later.
-    sockets[1].onopen && sockets[1].onopen();
-    advance(9999);
-    assert.equal(sockets[1].closed, false);
-    advance(1);
-    assert.equal(sockets[1].closed, true);
-    assert.equal(sockets[1].onmessage, null);
+    // The bridge fails too: the round starts again with the local service 2 s later.
+    sockets[1].onerror();
     advance(1999);
     assert.equal(sockets.length, 2);
     advance(1);
     assert.equal(sockets.length, 3);
+    assert.equal(sockets[2].url, LOCAL);
+
+    // A local service with no app copy closes without a message: on to the bridge.
+    sockets[2].onclose();
+    assert.equal(sockets.length, 4);
+    assert.equal(sockets[3].url, BRIDGE);
+
+    // A half-open bridge socket never fires anything: it is dropped after 10 s, 2 s later the
+    // round starts again.
+    sockets[3].onopen && sockets[3].onopen();
+    advance(9999);
+    assert.equal(sockets[3].closed, false);
+    advance(1);
+    assert.equal(sockets[3].closed, true);
+    assert.equal(sockets[3].onmessage, null);
+    advance(1999);
+    assert.equal(sockets.length, 4);
+    advance(1);
+    assert.equal(sockets.length, 5);
+    assert.equal(sockets[4].url, LOCAL);
+
+    // A silent local service is given up after 2 s, and the bridge follows at once.
+    advance(1999);
+    assert.equal(sockets[4].closed, false);
+    advance(1);
+    assert.equal(sockets[4].closed, true);
+    assert.equal(sockets.length, 6);
+    assert.equal(sockets[5].url, BRIDGE);
 
     // A first message that throws is retried instead of leaving the dots up.
-    sockets[2].onmessage({data: 'throw new Error("broken bootloader");'});
-    assert.equal(sockets[2].closed, true);
+    sockets[5].onmessage({data: 'throw new Error("broken bootloader");'});
+    assert.equal(sockets[5].closed, true);
     advance(2000);
-    assert.equal(sockets.length, 4);
+    assert.equal(sockets.length, 7);
+    assert.equal(sockets[6].url, LOCAL);
 
     // The bootloader runs with the socket as `this`, after which nothing retries.
-    sockets[3].onmessage({data: 'ran.push(this.url);'});
-    assert.deepEqual(Array.from(context.ran), ['ws://0xc0a86401']);
-    sockets[3].onclose();
+    sockets[6].onmessage({data: 'ran.push(this.url);'});
+    assert.deepEqual(Array.from(context.ran), [LOCAL]);
+    sockets[6].onclose();
     advance(60000);
-    assert.equal(sockets.length, 4);
+    assert.equal(sockets.length, 7);
     assert.equal(timers.length, 0);
+});
+
+test('NAC loader without a bridge host keeps trying the local service', () => {
+    const {LOADER_TEXT} = loadSource('src/setup/loader.js');
+    let timers = [];
+    const sockets = [];
+    const context = {
+        document: {documentElement: {style: {}}, body: {style: {}, innerHTML: ''}},
+        setTimeout(fn, ms) { const t = {fn, ms}; timers.push(t); return t; },
+        clearTimeout(t) { timers = timers.filter(item => item !== t); },
+        WebSocket: function (url) {
+            if (url === 'ws://') { throw new SyntaxError('invalid url'); }
+            this.url = url;
+            this.close = () => {};
+            sockets.push(this);
+        }
+    };
+    require('node:vm').runInNewContext(LOADER_TEXT, context);
+    sockets[0].onerror();
+    // The bridge attempt throws (no H); the next round is scheduled instead of failing.
+    assert.equal(sockets.length, 1);
+    const next = timers.find(t => t.ms === 2000);
+    assert.ok(next, 'a new round is scheduled');
+    timers = timers.filter(t => t !== next);
+    next.fn();
+    assert.equal(sockets.length, 2);
+    assert.equal(sockets[1].url, 'ws://127.0.0.1:18300');
 });
 
 test('NAC start-up page loads the bootloader on a tap, tries again on later taps and then leaves taps to the app', async () => {
@@ -1658,8 +1712,8 @@ test('Setup NAC app With loader guides install, activate and remove on the NAC',
         await s.press(s.buttonIn(step(2), 'Install loader'));
         assert.equal(s.title(), 'Install the loader');
         await n.confirm('Install');
-        await until(() => /Installed \(v3\)/.test(b.text('nac-step-2-state')), 'installed loader');
-        assert.match(kv.L, /^\/\* NACL v3 \*\//);
+        await until(() => /Installed \(v4\)/.test(b.text('nac-step-2-state')), 'installed loader');
+        assert.match(kv.L, /^\/\* NACL v4 \*\//);
         // Activate -> writes the loader bootstrap with mode loader; the current URL becomes the loader.
         await s.press(s.buttonIn(step(3), 'Activate'));
         assert.equal(s.title(), 'Activate the loader');
@@ -1731,7 +1785,7 @@ test('On the NAC the app resumes the loader wizard from the bridge hint and comp
         await until(() => q('.st-title') && q('.st-title').textContent === 'NAC app', 'NAC app section opens');
         // It installs the loader into System.Settings without a tap.
         await until(() => Object.prototype.hasOwnProperty.call(kv, 'L'), 'loader installed');
-        assert.match(kv.L, /^\/\* NACL v3 \*\//);
+        assert.match(kv.L, /^\/\* NACL v4 \*\//);
         // Then it activates it (set with mode loader) for the step-1 address.
         await until(() => posts().some(r => r.data && r.data.mode === 'loader'), 'loader activated');
         assert.deepEqual(posts().find(r => r.data && r.data.mode === 'loader').data,

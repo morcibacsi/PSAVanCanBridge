@@ -414,7 +414,7 @@ This is available from aliexpress, but you can also make your own based on the p
 
 <table>
     <tr>
-        <td rowspan="10"><img align="left" width="300" src="../images/wiki/nac_connector.inkscape.svg"></td>
+        <td rowspan="12"><img align="left" width="300" src="../images/wiki/nac_connector.inkscape.svg"></td>
         <td></td>
         <td></td>
         <td></td>
@@ -436,6 +436,18 @@ This is available from aliexpress, but you can also make your own based on the p
         <td>Video 1 IN-</td>
         <td>17</td>
         <td>Video 1 IN+</td>
+    </tr>
+    <tr>
+        <td>23</td>
+        <td>UART1 TXD</td>
+        <td>24</td>
+        <td>UART1 RXD</td>
+    </tr>
+    <tr>
+        <td>29</td>
+        <td>UART2 TXD</td>
+        <td>30</td>
+        <td>UART2 RXD</td>
     </tr>
     <tr>
         <td></td>
