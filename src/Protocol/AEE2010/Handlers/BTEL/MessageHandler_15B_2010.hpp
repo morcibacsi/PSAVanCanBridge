@@ -4,6 +4,7 @@
     #define _MessageHandler_15B_2010_h
 
 #include <cstdint>
+#include <cstring>
 
 #include "../../../IMessageHandler.hpp"
 #include "../../Structs/CAN_15B_2010.h"
@@ -15,6 +16,29 @@ class MessageHandler_15B_2010 : public IMessageHandler<MessageHandler_15B_2010>
     private:
         ImmediateSignalCallback _immediateSignalCallback = nullptr;
         FeedbackSignalCallback _feedbackSignalCallback = nullptr;
+        // The last request sent to the BSI. The same request is not repeated within RepeatGuardMs, so a
+        // setting the BSI refuses is not requested again with every 0x15B the NAC sends,
+        // but the user can still retry it.
+        static constexpr uint64_t RepeatGuardMs = 2000;
+        uint8_t _lastRequest[8] = { 0 };
+        uint64_t _lastRequestTime = 0;
+        bool _requested = false;
+
+        void RequestFromBsi(CarState* carState, const uint8_t* request)
+        {
+            if (_requested && std::memcmp(request, _lastRequest, sizeof(_lastRequest)) == 0 &&
+                carState->CurrenTime - _lastRequestTime < RepeatGuardMs)
+            {
+                return;
+            }
+            std::memcpy(_lastRequest, request, sizeof(_lastRequest));
+            _lastRequestTime = carState->CurrenTime;
+            _requested = true;
+            std::memcpy(carState->CarSettingsRequest, request, sizeof(carState->CarSettingsRequest));
+            carState->CarSettingsRequestSet = true;
+            // Picked up by the source output task, which sends the AEE2004 0x15B to the BSI.
+            carState->CarSettingsChangeRequested.store(true);
+        }
 
         BusMessage message
         {
@@ -40,8 +64,19 @@ class MessageHandler_15B_2010 : public IMessageHandler<MessageHandler_15B_2010>
             return message;
         }
 
-        void Parse(CarState* carState, const BusMessage& message)
+        void Parse(CarState* carState, const BusMessage& received)
         {
+            if (received.dataLength < 2)
+            {
+                return;
+            }
+            // Lmin is 5: missing bytes read as 0.
+            BusMessage message = received;
+            if (message.dataLength < 8)
+            {
+                std::memset(message.data + message.dataLength, 0, 8 - message.dataLength);
+            }
+
             bool parametersChanged = false;
 
             CAN_15B_2010_Byte1Struct languageAndUnits{};
@@ -75,51 +110,67 @@ class MessageHandler_15B_2010 : public IMessageHandler<MessageHandler_15B_2010>
                 carState->SOUND_HARMONY    = configuration.data.sound_harmony;
             }
 
-            CAN_15B_2010_Byte3Struct byte3{};
-            byte3.asByte = message.data[2];
-
-            carState->CarSettings.Field4.data.ambience_light                 = byte3.data.ambience_light;
-            carState->CarSettings.Field4.data.daylight_running_light_enabled = byte3.data.daylight_running_light_enabled;
-            carState->CarSettings.Field3.data.adaptive_lights                = byte3.data.adaptive_lights;
-            carState->CarSettings.Field4.data.driver_welcome_exterior        = byte3.data.driver_welcome_interior;
-            carState->CarSettings.Field2.data.selective_opening_key          = byte3.data.selective_opening_key;
-            carState->CarSettings.Field2.data.automatic_parking_brake        = byte3.data.automatic_parking_brake;
-
-            CAN_15B_2010_Byte4Struct byte4{};
-            byte4.asByte = message.data[3];
-
-            carState->CarSettings.Field4.data.highway_beam_enabled         = byte4.data.highway_beam_enabled;
-            carState->CarSettings.Field3.data.automatic_headlights_enabled = byte4.data.automatic_headlights_enabled;
-            carState->CarSettings.Field3.data.follow_me_home_enabled       = byte4.data.follow_me_home_enabled;
-            carState->CarSettings.FollowMeHomeTime2010                     = byte4.data.follow_me_home_time; //will be converted when generating the appropriate message
-
-            CAN_15B_2010_Byte5Struct byte5{};
-            byte5.asByte = message.data[4];
-
-            carState->CarSettings.Field6.data.aas_status               = byte5.data.aas_enabled ? 3 : 0;
-            carState->CarSettings.Field6.data.auto_rear_wiper_enabled  = byte5.data.auto_rear_wiper_enabled;
-            carState->CarSettings.ConfigurableButtonFunction2010       = byte5.data.configurable_button_function; //will be converted when generating the appropriate message
-
-            CAN_15B_2010_Byte6Struct byte6{};
-            byte6.asByte = message.data[5];
-
-            carState->CarSettings.Field8.data.dsg_enabled = byte6.data.dsg_enabled;
-
-            CAN_15B_2010_Byte7Struct byte7{};
-            byte7.asByte = message.data[6];
-
-            carState->CarSettings.ProfileNumber2010      = byte7.data.profile_number; //will be converted when generating the appropriate message
-            carState->CarSettings.Field1.data.data_valid = configuration.data.data_valid;
-
             if (parametersChanged && _feedbackSignalCallback != nullptr)
             {
                 carState->SAVE_CONFIG = true;
                 _feedbackSignalCallback(FeedbackSignal::CarSettingsChanged);
             }
 
-            if (_immediateSignalCallback != nullptr)
+            // DISPO_PARAM: the NAC repeats 0x15B with the vehicle settings marked unavailable;
+            // only a frame marked available carries settings the user chose.
+            if (configuration.data.data_valid != 1)
             {
-                _immediateSignalCallback(ImmediateSignal::CarSettingsChanged);
+                return;
+            }
+
+            CAN_15B_2010_Byte3Struct byte3{};
+            byte3.asByte = message.data[2];
+            CAN_15B_2010_Byte4Struct byte4{};
+            byte4.asByte = message.data[3];
+            CAN_15B_2010_Byte5Struct byte5{};
+            byte5.asByte = message.data[4];
+            CAN_15B_2010_Byte6Struct byte6{};
+            byte6.asByte = message.data[5];
+            CAN_15B_2010_Byte7Struct byte7{};
+            byte7.asByte = message.data[6];
+
+            carState->CarSettings.ProfileNumber2010 = byte7.data.profile_number;
+
+            // The AEE2004 settings bytes are the master copy; the BSI's 0x260 confirms what it accepted.
+            CarSettings_Struct settings = carState->CarSettings;
+            settings.Field1.data.data_valid                     = 0; // AEE2004 VALID_INFO: 0 = valid
+            settings.Field2.data.automatic_parking_brake        = byte3.data.automatic_parking_brake;
+            settings.Field2.data.selective_opening_key          = byte3.data.selective_opening_key;
+            settings.Field2.data.driver_welcome                 = byte3.data.driver_welcome_interior;
+            settings.Field3.data.adaptive_lights                = byte3.data.adaptive_lights;
+            settings.Field4.data.daylight_running_light_enabled = byte3.data.daylight_running_light_enabled;
+            settings.Field4.data.ambience_light                 = byte3.data.ambience_light;
+
+            settings.Field3.data.automatic_headlights_enabled   = byte4.data.automatic_headlights_enabled;
+            settings.Field3.data.follow_me_home_enabled         = byte4.data.follow_me_home_enabled;
+            settings.Field3.data.follow_me_home_time            = CarSettingsConversion::FollowMeHome2010To2004(byte4.data.follow_me_home_time);
+            settings.Field4.data.highway_beam_enabled           = byte4.data.highway_beam_enabled;
+            // AEE2010 unlock lighting is the AEE2004 greeting light (ECL_ACCUEIL).
+            settings.Field4.data.driver_welcome_exterior        = byte4.data.unlock_light_enabled;
+
+            // On/off on AEE2010; keep the car's feedback type when it stays on.
+            settings.Field6.data.aas_status                     = byte5.data.aas_enabled ? (settings.Field6.data.aas_status ? settings.Field6.data.aas_status : 3) : 0;
+            settings.Field7.data.blind_spot_monitoring_type     = byte5.data.blind_spot_monitoring_enabled ? (settings.Field7.data.blind_spot_monitoring_type ? settings.Field7.data.blind_spot_monitoring_type : 3) : 0;
+            settings.Field6.data.auto_rear_wiper_enabled        = byte5.data.auto_rear_wiper_enabled;
+            settings.Field8.data.configurable_button_function   = CarSettingsConversion::ConfigurableButton2010To2004(byte5.data.configurable_button_function);
+            settings.Field8.data.dsg_enabled                    = byte6.data.dsg_enabled;
+
+            // The NAC's own codes, for the car state page.
+            settings.FollowMeHomeTime2010           = byte4.data.follow_me_home_time;
+            settings.ConfigurableButtonFunction2010 = byte5.data.configurable_button_function;
+
+            uint8_t request[8];
+            std::memcpy(request, &settings, sizeof(request));
+            const bool differs = std::memcmp(request, &carState->CarSettings, sizeof(request)) != 0;
+            carState->CarSettings = settings;
+            if (differs)
+            {
+                RequestFromBsi(carState, request);
             }
         }
 };

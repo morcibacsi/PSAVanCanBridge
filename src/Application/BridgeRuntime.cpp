@@ -159,6 +159,14 @@ void BridgeRuntime::ProcessDestinationOutputOnce()
 void BridgeRuntime::ProcessSourceOutputOnce()
 {
     ProcessInjectedSourceMessages();
+    // A vehicle setting changed on the head unit goes to the source BSI as a change request
+    // (AEE2004 0x15B). Single consumer, so a plain load/store is enough; a request raised in
+    // between is sent on the next pass, and every send carries the newest settings anyway.
+    if (_carState->CarSettingsChangeRequested.load())
+    {
+        _carState->CarSettingsChangeRequested.store(false);
+        _source->ProcessImmediateSignal(ImmediateSignal::CarSettingsChanged);
+    }
     _source->GenerateMessages(IProtocolHandler::MessageDirection::Source);
     _source->UpdateMessages(_carState->CurrenTime);
 }

@@ -32,7 +32,7 @@ union Can361_2010Byte2Struct {
         uint8_t hinge_panel_select       : 1; // bit 1
         uint8_t rr_hinged_panel_select   : 1; // bit 2
         uint8_t rear_flap_motorized      : 1; // bit 3
-        uint8_t permanent_rear_flap_lock : 1; // bit 4
+        uint8_t welcome_function_present : 1; // bit 4 (PRES_ACCUEIL)
         uint8_t follow_me_home           : 1; // bit 5
         uint8_t rear_wiper_option        : 1; // bit 6
         uint8_t aas_disable              : 1; // bit 7

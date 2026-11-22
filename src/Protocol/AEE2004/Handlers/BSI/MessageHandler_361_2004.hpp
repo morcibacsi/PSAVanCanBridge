@@ -31,10 +31,11 @@ class MessageHandler_361 : public IMessageHandler<MessageHandler_361>
         {
             Can361_2004Byte1Struct field1{};
             field1.data.profile_number           = 0;
-            field1.data.profil_change_disabled   = carState->AvailableOptions.data.setting_menu_available ? 0 : 1;
+            field1.data.profil_change_disabled   = carState->AvailableOptions.data.user_profil_present ? 0 : 1;
 
             Can361_2004Byte2Struct field2{};
-            field2.data.permanent_rear_flap_lock = carState->AvailableOptions.data.permanent_rear_flap_lock;
+            // AEE2010 has no permanent rear shutter lock option, so it stays absent.
+            field2.data.welcome_function         = carState->AvailableOptions.data.welcome_function_present;
             field2.data.config_of_key_enabled    = carState->AvailableOptions.data.config_of_key_enabled;
 
             Can361_2004Byte3Struct field3{};
@@ -47,6 +48,7 @@ class MessageHandler_361 : public IMessageHandler<MessageHandler_361>
             Can361_2004Byte4Struct field4{};
             field4.data.drl_present              = carState->AvailableOptions.data.drl_present;
             field4.data.rear_wiper_option        = carState->AvailableOptions.data.rear_wiper_option;
+            field4.data.adaptive_lighting        = carState->AvailableOptions.data.adaptive_lighting_present;
 
             Can361_2004Byte5Struct field5{};
             field5.data.aas_disable              = carState->AvailableOptions.data.aas_disable;
@@ -80,10 +82,14 @@ class MessageHandler_361 : public IMessageHandler<MessageHandler_361>
             carState->AvailableOptions.data.ambient_lighting         = packet.Field5.data.ambient_lighting;
             carState->AvailableOptions.data.blindspot_monitoring     = packet.Field5.data.blindspot_monitoring;
             carState->AvailableOptions.data.highway_lighting_present = packet.Field5.data.highway_lighting_present;
-            carState->AvailableOptions.data.setting_menu_available   = packet.Field1.data.profil_change_disabled == 0 ? 1 : 0;
+            // A BSI that sends 361 has a settings menu. AUTO_MENU only forbids changing the profile,
+            // which AEE2010 expresses as the user profile item (PRES_USER_PROFIL).
+            carState->AvailableOptions.data.setting_menu_available   = 1;
+            carState->AvailableOptions.data.user_profil_present      = packet.Field1.data.profil_change_disabled == 0 ? 1 : 0;
+            carState->AvailableOptions.data.adaptive_lighting_present = packet.Field4.data.adaptive_lighting;
+            carState->AvailableOptions.data.welcome_function_present = packet.Field2.data.welcome_function;
 
             carState->AvailableOptions.data.hinge_panel_select       = packet.Field3.data.hinge_panel_select;
-            carState->AvailableOptions.data.permanent_rear_flap_lock = packet.Field2.data.permanent_rear_flap_lock;
             carState->AvailableOptions.data.follow_me_home           = packet.Field3.data.follow_me_home;
             carState->AvailableOptions.data.rear_wiper_option        = packet.Field4.data.rear_wiper_option;
             carState->AvailableOptions.data.aas_disable              = packet.Field5.data.aas_disable;

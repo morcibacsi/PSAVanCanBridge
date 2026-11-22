@@ -38,25 +38,36 @@ class MessageHandler_260_2010 : public IMessageHandler<MessageHandler_260_2010>
             byte2.data.temperature_unit = carState->TEMPERATURE_UNIT;
             byte2.data.ambience_level   = carState->AMBIENCE_LEVEL;
             byte2.data.sound_harmony    = carState->SOUND_HARMONY;
-            byte2.data.data_valid       = carState->CarSettings.Field1.data.data_valid;
+            // DISPO_PARAM is 1 when available; the AEE2004 VALID_INFO it comes from is 0 when valid.
+            byte2.data.data_valid       = carState->CarSettings.Field1.data.data_valid == 0 ? 1 : 0;
 
+            // CarSettings holds the AEE2004 INFOS_PROFILS bytes; bytes 3-6 here follow ID_BSI_INF_PROFILS.
+            const CarSettings_Struct& settings = carState->CarSettings;
             CAN_260_2010_Byte3Struct byte3{};
-            byte3.data.ambience_lighting        = carState->CarSettings.Field4.data.ambience_light;
-            byte3.data.drl                      = carState->CarSettings.Field4.data.daylight_running_light_enabled;
-            byte3.data.automatic_electric_brake = carState->CarSettings.Field2.data.automatic_parking_brake;
+            byte3.data.ambience_lighting        = settings.Field4.data.ambience_light;
+            byte3.data.drl                      = settings.Field4.data.daylight_running_light_enabled;
+            byte3.data.adaptive_lighting        = settings.Field3.data.adaptive_lights;
+            byte3.data.welcome                  = settings.Field2.data.driver_welcome;
+            byte3.data.selective_openings_key   = settings.Field2.data.selective_opening_key;
+            byte3.data.automatic_electric_brake = settings.Field2.data.automatic_parking_brake;
 
             CAN_260_2010_Byte4Struct byte4{};
-            byte4.data.automatic_lights         = carState->CarSettings.Field3.data.automatic_headlights_enabled;
-            byte4.data.follow_me_home           = carState->CarSettings.Field3.data.follow_me_home_enabled;
-            byte4.data.follow_me_home_duration  = carState->CarSettings.Field3.data.follow_me_home_time;
-            byte4.data.highway_lighting         = carState->CarSettings.Field4.data.highway_beam_enabled;
+            byte4.data.automatic_lights         = settings.Field3.data.automatic_headlights_enabled;
+            byte4.data.unlock_lighting          = settings.Field4.data.driver_welcome_exterior; // AEE2004 greeting light
+            byte4.data.highway_lighting         = settings.Field4.data.highway_beam_enabled;
+            byte4.data.follow_me_home           = settings.Field3.data.follow_me_home_enabled;
+            byte4.data.follow_me_home_duration  = CarSettingsConversion::FollowMeHome2004To2010(settings.Field3.data.follow_me_home_time);
 
             CAN_260_2010_Byte5Struct byte5{};
-            byte5.data.configurable_button   = carState->CarSettings.ConfigurableButtonFunction2010;
-            byte5.data.auto_wiper_in_reverse = carState->CarSettings.Field6.data.auto_rear_wiper_enabled;
+            byte5.data.configurable_button           = CarSettingsConversion::ConfigurableButton2004To2010(settings.Field8.data.configurable_button_function);
+            byte5.data.auto_wiper_in_reverse         = settings.Field6.data.auto_rear_wiper_enabled;
+            byte5.data.blindspot_monitoring_feedback = settings.Field7.data.blind_spot_monitoring_type != 0;
+            byte5.data.aas_user_return_type          = settings.Field6.data.aas_status != 0;
 
             CAN_260_2010_Byte6Struct byte6{};
-            byte6.data.braking_on_alarm_risk = 0;
+            byte6.data.user_profile              = CarSettingsConversion::Profile2004To2010(settings.Field1.data.profile_number);
+            byte6.data.dsg_initialization_status = settings.Field8.data.dsg_enabled;
+            byte6.data.braking_on_alarm_risk     = 0;
 
             message.data[0] = byte1.asByte;
             message.data[1] = byte2.asByte;

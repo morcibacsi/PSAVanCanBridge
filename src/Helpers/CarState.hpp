@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <atomic>
 #include "IntUnions.h"
 #include "CarLedStates.h"
 #include "CarIndicatorLights.h"
@@ -179,6 +180,11 @@ struct CarState
 
     //15B, 260, 1DB AEE2004
     CarSettings_Struct CarSettings{};
+    // Change request for the BSI (AEE2004 0x15B bytes), built from the head unit's settings change.
+    // Written before CarSettingsChangeRequested is set; sent by the source output task.
+    uint8_t CarSettingsRequest[8]{};
+    bool CarSettingsRequestSet = false;
+    std::atomic<bool> CarSettingsChangeRequested{false};
 
     //276
     uint8_t Hour = 0;

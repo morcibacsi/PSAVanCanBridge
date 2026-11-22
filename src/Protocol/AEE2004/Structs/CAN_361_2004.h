@@ -14,7 +14,7 @@ const uint16_t CAN_ID_361_2004 = 0x361;
 union Can361_2004Byte1Struct {
     struct {
         uint8_t profile_number         : 3; // bit 0-1
-        uint8_t profil_change_disabled : 1; // bit 3
+        uint8_t profil_change_disabled : 1; // bit 3 (AUTO_MENU: 1 = profile change forbidden)
         uint8_t                        : 4; // bit 4-7
     }data;
   uint8_t asByte;
@@ -39,7 +39,7 @@ union Can361_2004Byte3Struct {
         uint8_t auto_lighting                 : 1; // bit 0
         uint8_t irc_present                   : 1; // bit 1
         uint8_t automatic_electric_brake      : 1; // bit 2
-        uint8_t motorway_lighting             : 1; // bit 3
+        uint8_t greeting_lighting             : 1; // bit 3 (PRES_ECL_ACC; motorway lighting is byte 5 bit 3)
         uint8_t follow_me_home                : 1; // bit 4
         uint8_t lock_on_coe                   : 1; // bit 5
         uint8_t auto_distance_closure_option  : 1; // bit 6
@@ -51,10 +51,10 @@ union Can361_2004Byte3Struct {
 // Read right to left in documentation
 union Can361_2004Byte4Struct {
     struct {
-        uint8_t                   : 1; // bit 0-4
-        uint8_t rear_wiper_option : 1; // bit 5
-        uint8_t drl_present       : 1; // bit 6
-        uint8_t code_virage       : 1; // bit 7
+        uint8_t                   : 5; // bit 0-4
+        uint8_t rear_wiper_option : 1; // bit 5 (ESSUI_MAR)
+        uint8_t drl_present       : 1; // bit 6 (FEUX_DIURNES)
+        uint8_t adaptive_lighting : 1; // bit 7 (ECL_ADAPT_OPT)
     }data;
   uint8_t asByte;
 };
