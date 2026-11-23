@@ -125,12 +125,7 @@ class MessageHandler_128_2010 : public IMessageHandler<MessageHandler_128_2010>
             field6.data.row1_rc_seatbelt_forgotten          = carState->CarSignalLights.data.row1_rc_seatbelt_forgotten;
             field6.data.row1_rl_seatbelt_forgotten_blinking = carState->CarSignalLights.data.row1_rl_seatbelt_forgotten_blinking;
 
-            field6.data.cmb_active = 1;
-
-            if (carState->USE_IGNITION_SIGNAL_FROM_SOURCE_BUS)
-            {
-                field6.data.cmb_active = carState->CarSignalLights.data.cmb_active;
-            }
+            field6.data.cmb_active = carState->CarSignalLights.data.cmb_active;  // 1 while the key is emulated
 
             /*
             field6.data.activate_front_passenger_protection = _dataBroker->ActivatePassengerProtection;

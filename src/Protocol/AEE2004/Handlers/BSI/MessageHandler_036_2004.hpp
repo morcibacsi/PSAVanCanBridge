@@ -55,11 +55,7 @@ class MessageHandler_036 : public IMessageHandler<MessageHandler_036>
                 rearCamField.data.activate_rear_camera = carState->IsReverseCameraOn;
             }
 
-            ignitionField.data.ignition_mode = 1;
-            if (carState->USE_IGNITION_SIGNAL_FROM_SOURCE_BUS)
-            {
-                ignitionField.data.ignition_mode = carState->IgnitionMode;
-            }
+            ignitionField.data.ignition_mode = carState->IgnitionMode;  // 1 while the key is emulated (IgnitionEmulation.hpp)
 
 
 

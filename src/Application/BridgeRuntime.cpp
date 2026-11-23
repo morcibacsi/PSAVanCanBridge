@@ -1,5 +1,7 @@
 #include "BridgeRuntime.hpp"
 
+#include "Helpers/IgnitionEmulation.hpp"
+
 BridgeRuntime* BridgeRuntime::_instance = nullptr;
 
 BridgeRuntime::BridgeRuntime(
@@ -89,6 +91,8 @@ void BridgeRuntime::HandleSourceMessage(const BusMessage& message)
     else if (_source->CanParseMessage(message))
     {
         _source->ParseMessage(message);
+        // the emulated key wins over the source bus's (USE_IGNITION_SIGNAL_FROM_SOURCE_BUS off)
+        ApplyIgnitionEmulation(_carState);
     }
 }
 
@@ -134,6 +138,7 @@ void BridgeRuntime::ProcessDestinationOutputOnce()
     {
         _hooks.periodic(_hooks.context, _carState->CurrenTime);
     }
+    ApplyIgnitionEmulation(_carState);  // also with a silent source bus
     _destination->GenerateMessages(IProtocolHandler::MessageDirection::Destination);
     if ((_carState->DESTINATION_PROTOCOL == static_cast<uint8_t>(ProtocolType::AEE2004) ||
          _carState->DESTINATION_PROTOCOL == static_cast<uint8_t>(ProtocolType::AEE2010)) &&

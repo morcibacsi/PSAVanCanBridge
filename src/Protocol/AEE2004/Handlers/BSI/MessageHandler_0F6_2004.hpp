@@ -28,11 +28,7 @@ class MessageHandler_0F6 : public IMessageHandler<MessageHandler_0F6>
         BusMessage Generate(CarState* carState)
         {
             CanDash1Byte1Struct field1{};
-            field1.data.key_position = KEY_POSITION_2004_CONTACT;
-            if (carState->USE_IGNITION_SIGNAL_FROM_SOURCE_BUS)
-            {
-                field1.data.key_position = carState->KeyPosition;
-            }
+            field1.data.key_position = carState->KeyPosition;  // contact while the key is emulated (IgnitionEmulation.hpp)
 
             field1.data.engine_status    = carState->EngineStatus;
             field1.data.generator_status = carState->EngineRunning;

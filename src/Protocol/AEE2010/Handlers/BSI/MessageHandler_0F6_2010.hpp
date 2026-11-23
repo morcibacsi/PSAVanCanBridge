@@ -28,11 +28,7 @@ class MessageHandler_0F6_2010 : public IMessageHandler<MessageHandler_0F6_2010>
         {
             CanDash1_2010_Byte1Struct field1{};
 
-            field1.data.key_position = KEY_POSITION_2010_CONTACT;
-            if (carState->USE_IGNITION_SIGNAL_FROM_SOURCE_BUS)
-            {
-                field1.data.key_position = carState->KeyPosition;
-            }
+            field1.data.key_position = carState->KeyPosition;  // contact while the key is emulated (IgnitionEmulation.hpp)
 
             field1.data.engine_status    = carState->EngineStatus;
             field1.data.generator_status = carState->EngineRunning;
@@ -59,8 +55,7 @@ class MessageHandler_0F6_2010 : public IMessageHandler<MessageHandler_0F6_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
-            // The inverse of Generate(). The key position is taken as sent, whatever
-            // USE_IGNITION_SIGNAL_FROM_SOURCE_BUS says; config_mode follows factory_mode.
+            // The inverse of Generate(); config_mode follows factory_mode.
             if (message.dataLength < 8)
             {
                 return;

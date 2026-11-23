@@ -43,13 +43,9 @@ class MessageHandler_036_2010 : public IMessageHandler<MessageHandler_036_2010>
             byte4.data.black_panel_status = carState->BlackPanelStatus;
 
             CAN_036_2010_Byte5Struct byte5{};
-            byte5.data.ignition_mode = 1;
             byte5.data.network_supervision_enabled = carState->DiagConnected;
 
-            if (carState->USE_IGNITION_SIGNAL_FROM_SOURCE_BUS)
-            {
-                byte5.data.ignition_mode = carState->IgnitionMode;
-            }
+            byte5.data.ignition_mode = carState->IgnitionMode;  // 1 while the key is emulated (IgnitionEmulation.hpp)
 
             CAN_036_2010_Byte7Struct rearCamField{};
 
