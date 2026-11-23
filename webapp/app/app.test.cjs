@@ -2344,7 +2344,9 @@ test('Car status isolates absent, failing and invalid APIs without displaying mi
     b.w.Car = {GetFuelLevel: () => null, GetBatteryLevel: () => 101,
         GetFuelAutonomy: () => { throw new Error('Native read error'); }, GetMileage: () => -1,
         GetVINCode: () => 'short'};
-    Object.defineProperty(b.w, 'Device', {get: () => { throw new Error('Bridge unavailable'); }});
+    // A Device bridge that throws when touched. (A throwing getter defined on the window has no
+    // effect in jsdom 26: the page would just see no Device.)
+    b.w.Device = new Proxy({}, {get() { throw new Error('Bridge unavailable'); }});
     try {
         await b.start(); await b.click('Car status'); await b.click('Refresh status');
         assert.equal(b.text('car-fuelLevel'), 'Invalid response');
