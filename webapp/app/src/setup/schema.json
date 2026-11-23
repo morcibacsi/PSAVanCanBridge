@@ -223,8 +223,8 @@
         ],
         "ENABLE_PARKING_AID_SOUND_FROM_SPEAKER": "Enable Parking Aid Sound from Speaker",
         "ENABLE_REVERSE_CAMERA_ON_RTX": [
-            "Enable reverse camera on RT6",
-            "When enabled the reverse camera is activated if you have an RT6 headunit"
+            "Show reverse camera on the head unit",
+            "Asks the head unit to show the reverse camera picture while reversing. For head units with a camera input (RT6, SMEG, NAC…); leave it off if no camera is fitted."
         ],
         "SEND_AC_CHANGES_TO_DISPLAY": [
             "Send AC changes to display",
