@@ -31,15 +31,28 @@ export default function App({platform}) {
     // false while the bridge can't be reached (setup/bridgeStatus.js); the demo bridge has no status
     const [online, setOnline] = useState(() => (bridge.online ? bridge.online() : null));
     useEffect(() => (bridge.onStatus ? bridge.onStatus(setOnline) : undefined), []);
-    // Offline on Home: ask again now and then, so the tiles come back when the bridge does.
+    // Offline on Home: ask again now and then, so the tiles come back when the bridge does. A
+    // failed check changes nothing, so it bumps `recheck` to schedule the next one.
+    const [recheck, setRecheck] = useState(0);
     useEffect(() => {
         if (online !== false || page !== 'home') { return undefined; }
         let cancel = null;
         const timer = setTimeout(() => {
-            cancel = bridge.request('GET', 'nacUrl', null, () => { cancel = null; });
+            cancel = bridge.request('GET', 'nacUrl', null, () => { cancel = null; setRecheck(n => n + 1); });
         }, BRIDGE_RECHECK_MS);
         return () => { clearTimeout(timer); if (cancel) { cancel(); } };
-    }, [online, page]);
+    }, [online, page, recheck]);
+    // Back on Home from another page: ask the bridge once, so a bridge that went away while that
+    // page made no calls (Telecoding, Car status, Diagnostics) is seen before a tile is tapped.
+    // Not at start-up, where the GET nacUrl below already asks.
+    const lastPage = useRef(page);
+    useEffect(() => {
+        const from = lastPage.current;
+        lastPage.current = page;
+        if (page !== 'home' || from === 'home' || !bridge.onStatus || online === false) { return undefined; }
+        const cancel = bridge.request('GET', 'nacUrl', null, () => {});
+        return () => cancel();
+    }, [page]);
     // On the NAC, ask the bridge once whether a loader setup is in progress: if so, open Setup
     // and resume the wizard where it left off after the step-1 restart. Otherwise, if the loader
     // this NAC already uses is an older version of ours, update it in place (a cheap native read,

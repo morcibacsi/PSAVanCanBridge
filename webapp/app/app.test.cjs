@@ -2094,8 +2094,9 @@ test('Multimedia on the NAC reads only the documented Media and Radio getters an
         await new Promise(resolve => setTimeout(resolve, 3200));
         assert.equal(calls.length, closed);
         assert.ok(calls.every(call => /^(Media\.(Get\w+)|Radio\.(GetBand|GetFrequency|GetPreset|PSName|Text|RDS|TA|PTY))$/.test(call)));
-        // The only traffic is the bridge read for the call banner, volume and mute.
-        assert.ok(b.state.firmware.requests.every(r => r.method === 'GET' && r.path === 'multimedia'));
+        // The only traffic is the bridge read for the call banner, volume and mute, plus Home's
+        // bridge check each time Back returns there.
+        assert.ok(b.state.firmware.requests.every(r => r.method === 'GET' && (r.path === 'multimedia' || r.path === 'nacUrl')));
         assert.ok(b.sockets.length > sockets);
         assert.equal(b.reports.length, 0);
     } finally { b.close(); }
@@ -2698,17 +2699,26 @@ test('Home disables the tools that need the bridge while it is unreachable, and 
         await b.start();
         // nothing known yet: every tool is available
         assert.deepEqual(keys.map(k => tile(k).disabled), [false, false, false, false]);
+        // the bridge goes away while a page makes no calls: back on Home, one check finds it
+        await b.click('Telecoding');
         b.state.firmware.offline = true;
-        await b.click('Dashboard');
-        await until(() => /bridge-offline/.test(b.text('dashboard-status')), 'dashboard offline');
         await b.click('Back');
+        await until(() => tile('setup').disabled, 'Home check on return');
+        assert.deepEqual(b.state.firmware.requests.map(r => r.method + ' ' + r.path), ['GET nacUrl']);
         assert.deepEqual(keys.map(k => tile(k).disabled), [false, false, true, true]);
         assert.match(tile('setup').textContent, /Needs the bridge, which can.t be reached/);
         assert.match(tile('dashboard').textContent, /Live car state/);
         assert.match(status(), /Bridge not reachable/);
-        // back: Home asks again (GET nacUrl) and the tools return
+        // still offline at the next check: the tools stay disabled, and Home keeps asking
+        const asked = () => b.state.firmware.requests.filter(r => r.method === 'GET' && r.path === 'nacUrl').length;
+        let end = Date.now() + 8000;
+        while (asked() < 2 && Date.now() < end) { await tick(); }
+        assert.equal(asked(), 2);  // the check on return, then the first timed check
+        await tick();
+        assert.equal(tile('setup').disabled, true);
+        // back: the next check (GET nacUrl) answers and the tools return
         b.state.firmware.offline = false;
-        const end = Date.now() + 8000;
+        end = Date.now() + 8000;
         while (tile('setup').disabled && Date.now() < end) { await tick(); }
         assert.deepEqual(keys.map(k => tile(k).disabled), [false, false, false, false]);
         assert.equal(status(), 'Choose a tool');
