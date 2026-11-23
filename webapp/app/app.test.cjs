@@ -234,7 +234,8 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
             reconnectTimers.set(id, {fn, delay});
             return id;
         }
-        if (delay !== 15000) { return setTimer(fn, delay); }
+        // 15 s (transfer and request timeouts) and 30 s (the NAC app service status) run on b.expire().
+        if (delay !== 15000 && delay !== 30000) { return setTimer(fn, delay); }
         const id = ++timerId + 100000;
         timers.set(id, fn);
         return id;
@@ -261,11 +262,17 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
                 if (socket.onopen) { socket.onopen({}); }
             } else if (url.endsWith('?report=1')) {
                 if (socket.onopen) { socket.onopen({}); }
+            } else if (url.endsWith('?status=1')) {
+                state.statuses = (state.statuses || 0) + 1;
+                if (socket.onopen) { socket.onopen({}); }
+                const reply = state.refreshReply || {ok: true, result: 'app is up to date', copy: 'a1', served: 'a1'};
+                setTimeout(() => deliver(socket, 'success', JSON.stringify({ok: true, copy: reply.copy, served: reply.served})), 0);
             } else if (url.endsWith('?refresh=1&wait=1')) {
                 // The NAC app service: answers once its check of the bridge has run.
                 state.refreshes = (state.refreshes || 0) + 1;
                 if (socket.onopen) { socket.onopen({}); }
-                setTimeout(() => deliver(socket, 'success', JSON.stringify({ok: true, result: 'app is up to date'})), 300);
+                setTimeout(() => deliver(socket, 'success', JSON.stringify(state.refreshReply ||
+                    {ok: true, result: 'app is up to date', copy: 'a1', served: 'a1'})), 300);
             } else if (url.endsWith('?api=1')) {
                 assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?api=1');
                 socket.api = true;
@@ -405,7 +412,8 @@ test('Home navigates to Preact pages and resets page state on returning', async 
         assert.ok(b.w.document.querySelector('[aria-label="Car status page"]'));
         await b.click('Back'); await b.click('Back');
         assert.ok(b.w.document.querySelector('.hm'));
-        assert.equal(b.timers.size, 0);
+        // nothing keeps running (Home's bridge check on return settles first)
+        await until(() => b.timers.size === 0, 'no timers left');
     } finally { b.close(); }
 });
 
@@ -2774,8 +2782,7 @@ test('Setup NAC app served by the NAC itself preselects the bridge from the star
             await s.open('NAC app');
             await until(() => n.posts().length, 'automatic read');
             await n.finished('read');
-            await tick();
-            assert.equal(s.buttonIn(s.row('nac.address'), choice).getAttribute('aria-pressed'), 'true', ip);
+            await until(() => s.buttonIn(s.row('nac.address'), choice).getAttribute('aria-pressed') === 'true', ip);
             if (custom) { assert.equal(s.row('nac.custom').querySelector('input').value, custom); }
             assert.doesNotMatch(s.row('nac.address').textContent + (s.row('nac.custom') ? s.row('nac.custom').querySelector('input').value : ''),
                 /127\.0\.0\.1/);
@@ -2787,11 +2794,14 @@ test('Reload from the NAC app service first lets it check the bridge for a newer
     const b = browser('ws://127.0.0.1:18300');
     try {
         await b.start();
+        // the app's own check at start (checkForUpdate) comes first
+        await until(() => b.state.refreshes === 1 && b.sockets.filter(socket => socket.readyState === 3 &&
+            /refresh=1/.test(socket.url)).length === 1, 'start-up check');
         await b.click('Reload app');
         const before = b.sockets.length;
         await b.click('Load latest app');
         assert.match(b.text('reload-status'), /Checking the bridge for a newer app/);
-        assert.equal(b.state.refreshes, 1);
+        assert.equal(b.state.refreshes, 2);
         // the refresh socket comes first, the app download only after its answer
         assert.ok(b.sockets[before].url.endsWith('?refresh=1&wait=1'));
         assert.equal(b.sockets.length, before + 1);
@@ -2808,4 +2818,48 @@ test('Reload from the bridge itself asks for no refresh', async () => {
         await until(() => b.sockets.some(socket => /resource=app-bundle/.test(socket.url)), 'download');
         assert.equal(b.state.refreshes, undefined);
     } finally { b.close(); }
+});
+
+test('Served by the NAC app service: a newer app from the bridge is offered once it has arrived', async () => {
+    // the service's copy is no longer the bundle this app came from
+    const b = browser('ws://127.0.0.1:18300');
+    b.state.refreshReply = {ok: true, result: 'downloaded app b2', copy: 'b2', served: 'a1'};
+    try {
+        await b.start();
+        await until(() => b.w.document.querySelector('[data-testid="newer-app"]'), 'newer app notice');
+        assert.match(b.text('newer-app'), /A newer app has arrived from the bridge/);
+        b.state.refreshReply = null;
+        const before = b.sockets.length;
+        b.button('Reload now').click(); await tick();
+        await until(() => b.sockets.slice(before).some(socket => /resource=app-bundle/.test(socket.url)), 'reload');
+        assert.equal(b.state.refreshes, 2);
+    } finally { b.close(); }
+    // nothing newer at start: no notice; the service fetches it later: the status poll finds it
+    const arrives = browser('ws://127.0.0.1:18300');
+    try {
+        await arrives.start();
+        await until(() => arrives.state.refreshes === 1 && arrives.timers.size > 0, 'start-up check, status timer');
+        assert.equal(arrives.w.document.querySelector('[data-testid="newer-app"]'), null);
+        arrives.state.refreshReply = {ok: true, result: 'downloaded app b2', copy: 'b2', served: 'a1'};
+        await arrives.expire();
+        await until(() => arrives.w.document.querySelector('[data-testid="newer-app"]'), 'notice after the status poll');
+        assert.equal(arrives.state.statuses, 1);
+        assert.equal(arrives.state.refreshes, 1);
+    } finally { arrives.close(); }
+    // nothing newer: no notice, and Later hides it
+    const same = browser('ws://127.0.0.1:18300');
+    try {
+        await same.start();
+        await until(() => same.state.refreshes === 1, 'start-up check');
+        await new Promise(resolve => setTimeout(resolve, 500));
+        assert.equal(same.w.document.querySelector('[data-testid="newer-app"]'), null);
+    } finally { same.close(); }
+    const later = browser('ws://127.0.0.1:18300');
+    later.state.refreshReply = {ok: true, result: 'downloaded app b2', copy: 'b2', served: 'a1'};
+    try {
+        await later.start();
+        await until(() => later.w.document.querySelector('[data-testid="newer-app"]'), 'newer app notice');
+        later.button('Later').click(); await tick();
+        assert.equal(later.w.document.querySelector('[data-testid="newer-app"]'), null);
+    } finally { later.close(); }
 });

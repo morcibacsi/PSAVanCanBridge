@@ -18,9 +18,11 @@
 // was switched off or on since. Only the NAC's key positions are compared, not
 // the bridge's: they come from different buses and needn't be encoded alike.
 //
-// Without the service (the app loaded from the bridge itself, or the PC preview)
-// canframes.json fails too: then only the old values are left, or the original
-// error is passed on.
+// Only an app served by the service asks for canframes.json (options.frames; the
+// platform sets it from where the app came from). Loaded from the bridge itself (a
+// NAC without the service, or the PC preview), there is nothing to ask: the
+// request would go to the same unreachable bridge. Then only the old values are
+// left, or the original error is passed on.
 import table from './aee2010.js';
 import {createCanDecoder} from './canDecoder.js';
 
@@ -36,6 +38,8 @@ export const SLOW = ['Odometer', 'FuelLevel', 'EngineOilLevel', 'MaintenanceKilo
 export function withNacCarState(bridge, options) {
     const settings = options || {};
     const now = settings.now || (() => new Date().getTime());
+    // false: no NAC app service to ask for the NAC's own frames (default: ask)
+    const frames = settings.frames !== false;
     let decoder = null;
     let run = null;
     let seq = null;
@@ -108,13 +112,16 @@ export function withNacCarState(bridge, options) {
                 done(error, value);
                 return;
             }
-            const since = run === null ? null : {since: seq, run: run};
-            cancel = bridge.request('GET', 'canframes.json', since, (frameError, reply) => {
-                if (cancelled) { return; }
-                const values = withOld(frameError ? null : decode(reply));
+            function answer(values) {
                 if (!values) { done(error, null); return; }
                 source = 'nac';
                 done(null, values);
+            }
+            if (!frames) { answer(withOld(null)); return; }
+            const since = run === null ? null : {since: seq, run: run};
+            cancel = bridge.request('GET', 'canframes.json', since, (frameError, reply) => {
+                if (cancelled) { return; }
+                answer(withOld(frameError ? null : decode(reply)));
             });
         });
         return () => {

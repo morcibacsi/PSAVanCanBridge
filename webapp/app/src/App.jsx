@@ -25,6 +25,18 @@ export default function App({platform}) {
     const [page, setPage] = useState('home');
     const [resume, setResume] = useState(null);
     const [loaderUpdated, setLoaderUpdated] = useState(null);
+    // A newer app arrived from the bridge after this one was loaded (platform.checkForUpdate).
+    const [newerApp, setNewerApp] = useState(false);
+    const [reloading, setReloading] = useState(false);
+    useEffect(() => {
+        if (!platform.checkForUpdate) { return; }
+        platform.checkForUpdate(() => setNewerApp(true));
+    }, []);
+    function reloadNewer() {
+        if (reloading) { return; }
+        setReloading(true);
+        platform.reload(error => { setReloading(false); if (error) { setNewerApp(true); } });
+    }
     // One bridge per app run, so demo settings survive leaving and reopening Setup.
     // The NAC platform supplies the WebSocket bridge; the PC preview uses the demo bridge.
     const [bridge] = useState(() => platform.bridge || createDemoBridge());
@@ -90,6 +102,11 @@ export default function App({platform}) {
     }, []);
     const Page = PAGES[page];
     return <div className="app-shell">
+        {newerApp && loaderUpdated === null ? <div className="app-toast" role="status" data-testid="newer-app">
+            {reloading ? 'Loading the newer app...' : 'A newer app has arrived from the bridge.'}
+            <button type="button" disabled={reloading} onClick={reloadNewer}>Reload now</button>
+            <button type="button" disabled={reloading} onClick={() => setNewerApp(false)}>Later</button>
+        </div> : null}
         {loaderUpdated !== null ? <div className="app-toast" role="status" data-testid="loader-updated">
             NAC loader updated to v{loaderUpdated}. It takes effect after the next NAC restart.
             <button type="button" onClick={() => setLoaderUpdated(null)}>Dismiss</button>

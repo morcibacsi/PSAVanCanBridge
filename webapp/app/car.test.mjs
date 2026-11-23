@@ -153,3 +153,16 @@ test('No service (app from the bridge, Wi-Fi gone): only the old values, else th
         'canframes.json': [['Cannot connect to the bridge.', null]]}));
     assert.deepEqual(await read(fresh), ['Cannot connect to the bridge.', null]);
 });
+
+test('Loaded from the bridge itself (no NAC app service): canframes.json is never asked', async () => {
+    const bridge = fakeBridge({
+        'carstate.json': [[null, {FuelLevel: 40, Speed: 5000}], ['Cannot connect to the bridge.', null]]
+    });
+    const nac = withNacCarState(bridge, {now: () => 1000, frames: false});
+    await read(nac);
+    assert.deepEqual(await read(nac), [null, {FuelLevel: 40}]);   // only the old slow values
+    assert.deepEqual(bridge.calls.map(c => c[1]), ['carstate.json', 'carstate.json']);
+    const fresh = fakeBridge({'carstate.json': [['Cannot connect to the bridge.', null]]});
+    assert.deepEqual(await read(withNacCarState(fresh, {frames: false})), ['Cannot connect to the bridge.', null]);
+    assert.deepEqual(fresh.calls.map(c => c[1]), ['carstate.json']);
+});
