@@ -77,7 +77,39 @@ class MessageHandler_350_2010 : public IMessageHandler<MessageHandler_350_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(). ac_request 0b10 means the heating panel is off; the
+            // fan speed is sent one higher (FanSpeed 0x0F, unknown, goes out as 1 and reads
+            // back as 0); the right distribution is a copy of the left one.
+            if (message.dataLength < 7)
+            {
+                return;
+            }
+            Can350_2010Byte1Struct byte1{};
+            byte1.asByte = message.data[0];
+            carState->AirConditionerStatus.data.IsHeatingPanelOn = byte1.data.ac_request == 0b10 ? 0 : 1;
 
+            carState->AirConEvaporatorTemperature1 = message.data[1];
+            carState->AirConEvaporatorTemperature2 = message.data[2];
+
+            Can350_2010Byte4Struct byte4{};
+            byte4.asByte = message.data[3];
+            carState->AirConMonoMode        = byte4.data.mono_mode_active;
+            carState->AirConLeftTemperature = byte4.data.front_left_temperature;
+
+            Can350_2010Byte5Struct byte5{};
+            byte5.asByte = message.data[4];
+            carState->AirConRightTemperature = byte5.data.front_right_temperature;
+
+            Can350_2010Byte6Struct byte6{};
+            byte6.asByte = message.data[5];
+            if (byte6.data.fan_speed > 0)
+            {
+                carState->AirConditionerStatus.data.FanSpeed = byte6.data.fan_speed - 1;
+            }
+
+            Can350_2010Byte7Struct byte7{};
+            byte7.asByte = message.data[6];
+            carState->AirConditionerStatus.data.Direction = byte7.data.front_left_distribution;
         }
 };
 #endif

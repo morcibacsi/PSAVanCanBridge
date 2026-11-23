@@ -123,7 +123,64 @@ class MessageHandler_168_2010 : public IMessageHandler<MessageHandler_168_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(): the instrument cluster's indicator lamps.
+            // auto_wiping_active is read into the lamp; AutoWipingActive comes from 0x2E1.
+            if (message.dataLength < 7)
+            {
+                return;
+            }
+            CarIndicatorLightsStruct& lamps = carState->CarIndicatorLights;
 
+            CanDash3Byte1_2010_Struct field1{};
+            field1.asByte = message.data[0];
+            lamps.data.coolant_temp_max    = field1.data.coolant_temp_max;
+            lamps.data.number_of_gears     = field1.data.number_of_gears;
+            lamps.data.coolant_level_alert = field1.data.coolant_level_alert;
+            lamps.data.oil_level_alert     = field1.data.oil_level_alert;
+            lamps.data.oil_pressure_alert  = field1.data.oil_pressure_alert;
+            lamps.data.break_fluid_alert   = field1.data.break_fluid_alert;
+            lamps.data.engine_cold         = field1.data.engine_cold;
+            lamps.data.dsg_fault           = field1.data.dsg_fault;
+
+            CanDash3Byte2_2010_Struct field2{};
+            field2.asByte = message.data[1];
+            lamps.data.antipollution_fault = field2.data.antipollution_fault;
+            lamps.data.auto_wiping_active  = field2.data.auto_wiping_active;
+            lamps.data.max_rpm_1           = field2.data.max_rpm_1;
+            lamps.data.max_rpm_2           = field2.data.max_rpm_2;
+            lamps.data.tyre_punctured      = field2.data.tyre_punctured;
+            lamps.data.fap_clogged         = field2.data.fap_clogged;
+            lamps.data.tyre_pressure_low   = field2.data.tyre_pressure_low;
+
+            CanDash3Byte3_2010_Struct field3{};
+            field3.asByte = message.data[2];
+            lamps.data.generator_fault          = field3.data.generator_fault;
+            lamps.data.battery_charge_fault     = field3.data.battery_charge_fault;
+            lamps.data.serious_suspension_fault = field3.data.serious_suspension_fault;
+            lamps.data.serious_ref_ehb_fault    = field3.data.serious_ref_ehb_fault;
+
+            CanDash3Byte4_2010_Struct field4{};
+            field4.asByte = message.data[3];
+            lamps.data.mil                  = field4.data.mil;
+            lamps.data.brake_pad_fault      = field4.data.brake_pad_fault;
+            lamps.data.gearbox_fault        = field4.data.gearbox_fault;
+            lamps.data.esp_fault            = field4.data.esp_fault;
+            lamps.data.abs_fault            = field4.data.abs_fault;
+            lamps.data.fse_tightening_fault = field4.data.fse_tightening_fault;
+            lamps.data.fse_system_fault     = field4.data.fse_system_fault;
+
+            CanDash3Byte5_2010_Struct field5{};
+            field5.asByte = message.data[4];
+            lamps.data.stt_lamp_status      = field5.data.stt_lamp_status;
+            lamps.data.power_steering_fault = field5.data.power_steering_fault;
+            lamps.data.caar_lamp_status     = field5.data.caar_lamp_status;
+            lamps.data.curve_code_fault     = field5.data.curve_code_fault;
+            lamps.data.water_in_diesel      = field5.data.water_in_diesel;
+
+            CanDash3Byte7_2010_Struct field7{};
+            field7.asByte = message.data[6];
+            lamps.data.gearbox_position = field7.data.gearbox_position;
+            lamps.data.authorize_vth    = field7.data.authorize_vth;
         }
 };
 #endif

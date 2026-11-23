@@ -59,7 +59,32 @@ class MessageHandler_0F6_2010 : public IMessageHandler<MessageHandler_0F6_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(). The key position is taken as sent, whatever
+            // USE_IGNITION_SIGNAL_FROM_SOURCE_BUS says; config_mode follows factory_mode.
+            if (message.dataLength < 8)
+            {
+                return;
+            }
+            CanDash1_2010_Byte1Struct field1{};
+            field1.asByte = message.data[0];
+            carState->KeyPosition   = field1.data.key_position;
+            carState->Ignition      = field1.data.key_position > 0;  // as the AEE2004 0x0F6 Parse()
+            carState->EngineStatus  = field1.data.engine_status;
+            carState->EngineRunning = field1.data.generator_status;
+            carState->FactoryMode   = field1.data.factory_mode;
 
+            carState->CoolantTemperature       = message.data[1];
+            carState->Odometer.data.leftByte   = message.data[2];
+            carState->Odometer.data.middleByte = message.data[3];
+            carState->Odometer.data.rightByte  = message.data[4];
+            carState->ExternalTemperature      = message.data[5];
+
+            CanDash1_2010_Byte8Struct field8{};
+            field8.asByte = message.data[7];
+            carState->IsReverseEngaged                         = field8.data.reverse_gear_light;
+            carState->WiperStatus                              = field8.data.wiper_status;
+            carState->CarSignalLights.data.left_turn_indicator  = field8.data.turn_left_light;
+            carState->CarSignalLights.data.right_turn_indicator = field8.data.turn_right_light;
         }
 };
 #endif

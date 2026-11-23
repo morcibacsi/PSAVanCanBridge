@@ -38,7 +38,15 @@ class MessageHandler_336_2010 : public IMessageHandler<MessageHandler_336_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
-
+            // The inverse of Generate(): VIN characters 1-3.
+            if (message.dataLength < 3)
+            {
+                return;
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                carState->VIN_FOR_HEADUNIT[i] = message.data[i];
+            }
         }
 };
 #endif

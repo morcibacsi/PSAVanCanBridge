@@ -51,7 +51,18 @@ class MessageHandler_228_2010 : public IMessageHandler<MessageHandler_228_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
-
+            // The inverse of Generate(): the cruise control speed and function state.
+            if (message.dataLength < 3)
+            {
+                return;
+            }
+            carState->CruiseControlSpeed.data.leftByte  = message.data[0];
+            carState->CruiseControlSpeed.data.rightByte = message.data[1];
+            CAN_228_2010_Byte3Struct byte2{};
+            byte2.asByte = message.data[2];
+            carState->CruiseControlActivateFunction         = byte2.data.activate_function;
+            carState->CruiseControlSelectedFunction         = byte2.data.selected_function;
+            carState->CruiseControlStatusOfSelectedFunction = byte2.data.status_of_selected_function;
         }
 };
 #endif

@@ -94,7 +94,23 @@ class MessageHandler_0E6_2010 : public IMessageHandler<MessageHandler_0E6_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(): brake status bits and the rear wheel counters
+            // (Generate() sends DistanceForCMB instead when both counters are unknown, 0xFFFF).
+            if (message.dataLength < 5)
+            {
+                return;
+            }
+            CAN_0E6_2010_Byte1Struct byte1{};
+            byte1.asByte = message.data[0];
+            carState->ABRFault             = byte1.data.abr_fault;
+            carState->BrakeFluidLevelAlert = byte1.data.brake_fluid_level_alert;
+            carState->BrakePadsWorn        = byte1.data.brake_pads_worn;
+            carState->ABSInProgess         = byte1.data.abs_in_progress;
 
+            carState->RearLeftWheelCounter.data.leftByte   = message.data[1];
+            carState->RearLeftWheelCounter.data.rightByte  = message.data[2];
+            carState->RearRightWheelCounter.data.leftByte  = message.data[3];
+            carState->RearRightWheelCounter.data.rightByte = message.data[4];
         }
 };
 #endif

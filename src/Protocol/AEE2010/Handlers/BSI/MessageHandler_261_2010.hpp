@@ -39,7 +39,18 @@ class MessageHandler_261_2010 : public IMessageHandler<MessageHandler_261_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
-
+            // The inverse of Generate(): trip computer 2.
+            if (message.dataLength < 7)
+            {
+                return;
+            }
+            carState->Trip2Speed                         = message.data[0];
+            carState->Trip2Distance.data.leftByte        = message.data[1];
+            carState->Trip2Distance.data.rightByte       = message.data[2];
+            carState->Trip2Consumption.data.leftByte     = message.data[3];
+            carState->Trip2Consumption.data.rightByte    = message.data[4];
+            carState->Trip2LastResetSince.data.leftByte  = message.data[5];
+            carState->Trip2LastResetSince.data.rightByte = message.data[6];
         }
 };
 #endif

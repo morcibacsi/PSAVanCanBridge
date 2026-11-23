@@ -279,7 +279,26 @@ class MessageHandler_120_2010 : public IMessageHandler<MessageHandler_120_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
-
+            // The inverse of Generate(), as the AEE2004 0x120 Parse(): the AlertHistory
+            // structs mirror the three blocks bit for bit, status byte included.
+            if (message.dataLength < 8)
+            {
+                return;
+            }
+            uint64_t block = 0;
+            for (int i = 7; i >= 0; i--)
+            {
+                block = block << 8 | message.data[i];
+            }
+            CAN_120_2004_Byte1Struct status{};
+            status.asByte = message.data[0];
+            switch (status.data.block_number)
+            {
+                case 1: carState->AlertHistory1.asUint64 = block; break;
+                case 2: carState->AlertHistory2.asUint64 = block; break;
+                case 3: carState->AlertHistory3.asUint64 = block; break;
+                default: break;
+            }
         }
 };
 #endif

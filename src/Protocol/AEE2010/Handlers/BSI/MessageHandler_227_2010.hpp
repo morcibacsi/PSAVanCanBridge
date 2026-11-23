@@ -40,7 +40,15 @@ class MessageHandler_227_2010 : public IMessageHandler<MessageHandler_227_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
-
+            // The inverse of Generate(): the four LED status bytes.
+            if (message.dataLength < 4)
+            {
+                return;
+            }
+            carState->CarLedStatusByte1.asByte = message.data[0];
+            carState->CarLedStatusByte2.asByte = message.data[1];
+            carState->CarLedStatusByte3.asByte = message.data[2];
+            carState->CarLedStatusByte4.asByte = message.data[3];
         }
 };
 #endif

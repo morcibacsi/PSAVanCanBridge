@@ -42,7 +42,19 @@ class MessageHandler_161_2010 : public IMessageHandler<MessageHandler_161_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
-
+            // The inverse of Generate(): oil temperature, fuel level, tank capacity, oil level.
+            if (message.dataLength < 7)
+            {
+                return;
+            }
+            carState->EngineOilTemperature = message.data[2];
+            carState->FuelLevel            = message.data[3];
+            CAN_161_2010_Byte5Struct byte5{};
+            byte5.asByte = message.data[4];
+            // Generate() sends the configured capacity; read back, it is the car's.
+            carState->FuelTankCapacity             = byte5.data.fuel_tank_capacity_in_liters;
+            carState->FUEL_TANK_CAPACITY_IN_LITERS = byte5.data.fuel_tank_capacity_in_liters;
+            carState->EngineOilLevel   = message.data[6];
         }
 };
 #endif

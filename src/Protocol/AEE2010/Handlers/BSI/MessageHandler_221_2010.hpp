@@ -49,7 +49,24 @@ class MessageHandler_221_2010 : public IMessageHandler<MessageHandler_221_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(): validity flags, stick buttons, consumption and ranges.
+            if (message.dataLength < 7)
+            {
+                return;
+            }
+            CAN_221_2010_Byte1Struct byte1{};
+            byte1.asByte = message.data[0];
+            carState->InvalidConsumption     = byte1.data.consumption_invalid;
+            carState->InvalidRemainingRange  = byte1.data.remaining_range_invalid;
+            carState->LeftStickButtonPushed  = byte1.data.left_stick_button_pushed;
+            carState->RightStickButtonPushed = byte1.data.right_stick_button_pushed;
 
+            carState->InstantConsumption.data.leftByte  = message.data[1];
+            carState->InstantConsumption.data.rightByte = message.data[2];
+            carState->RemainingRange.data.leftByte      = message.data[3];
+            carState->RemainingRange.data.rightByte     = message.data[4];
+            carState->TotalRange.data.leftByte          = message.data[5];
+            carState->TotalRange.data.rightByte         = message.data[6];
         }
 };
 #endif

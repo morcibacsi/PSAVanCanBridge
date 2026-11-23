@@ -41,7 +41,15 @@ class MessageHandler_10B_2010 : public IMessageHandler<MessageHandler_10B_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
-
+            // The inverse of Generate(): steering angle, speed and status.
+            if (message.dataLength < 4)
+            {
+                return;
+            }
+            carState->SteeringAngle.data.leftByte  = message.data[0];
+            carState->SteeringAngle.data.rightByte = message.data[1];
+            carState->SteeringSpeed                = message.data[2];
+            carState->SteeringStatus               = message.data[3];
         }
 };
 #endif

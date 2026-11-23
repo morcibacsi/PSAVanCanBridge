@@ -50,7 +50,22 @@ class MessageHandler_2E1_2010 : public IMessageHandler<MessageHandler_2E1_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(): the "activated" states of the driver aids. The child
+            // safety status in byte 3 is a copy of the passenger airbag state.
+            if (message.dataLength < 2)
+            {
+                return;
+            }
+            CAN_2E1_2010_Byte1Struct field1{};
+            field1.asByte = message.data[0];
+            carState->DeadlockActive     = field1.data.automatic_door_locking_status == AUTO_DOOR_LOCKING_STATUS_ACTIVATED_2010;
+            carState->AutoHeadlampActive = field1.data.auto_headlight_status == AUTO_HEADLIGHT_STATUS_ACTIVATED_2010;
+            carState->PassengerAirbag    = field1.data.passenger_airbag_status == PASSENGER_AIRBAG_STATUS_NOT_ACTIVATED_2010;
 
+            CAN_2E1_2010_Byte2Struct field2{};
+            field2.asByte = message.data[1];
+            carState->AutoWipingActive = field2.data.auto_wiper_status == AUTO_WIPER_STATUS_ACTIVATED_2010;
+            carState->EspDeactivated   = field2.data.esp_status == ESP_STATUS_NOT_ACTIVATED_2010;
         }
 };
 #endif

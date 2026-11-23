@@ -40,8 +40,16 @@ class MessageHandler_126_2010 : public IMessageHandler<MessageHandler_126_2010>
             return message;
         }
 
-        void Parse(CarState* carState, const BusMessage& msg)
+        void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(): the gearbox selection.
+            if (message.dataLength < 2)
+            {
+                return;
+            }
+            CAN_126_2010_Byte2Struct field2{};
+            field2.asByte = message.data[1];
+            carState->GearBoxSelection = field2.data.gearbox_selection;
         }
 };
 #endif

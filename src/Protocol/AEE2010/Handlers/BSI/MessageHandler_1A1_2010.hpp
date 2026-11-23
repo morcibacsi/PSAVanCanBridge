@@ -99,7 +99,38 @@ class MessageHandler_1A1_2010 : public IMessageHandler<MessageHandler_1A1_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(): the pop-up as it is shown. When it is the doors
+            // pop-up, its door bits also give the doors (bonnet and fuel flap included,
+            // which 0x236 doesn't carry).
+            if (message.dataLength < 8)
+            {
+                return;
+            }
+            carState->DisplayMessage.data.Field1 = message.data[0];
+            carState->DisplayMessage.data.Field2 = message.data[1];
+            carState->DisplayMessage.data.Field3 = message.data[2];
+            carState->DisplayMessage.data.Field4 = message.data[3];
+            carState->DisplayMessage.data.Field5 = message.data[4];
+            carState->DisplayMessage.data.Field6 = message.data[5];
+            carState->DisplayMessage.data.Field7 = message.data[6];
+            carState->DisplayMessage.data.Field8 = message.data[7];
 
+            if (message.data[0] == CAN_POPUP_MSG_SHOW_CATEGORY1 &&
+                message.data[1] == CAN_POPUP_MSG_DOORS_BOOT_BONNET_REAR_SCREEN_AND_FUEL_TANK_OPEN_2)
+            {
+                CanDisplayDoorStatus1Struct doorStatus{};
+                doorStatus.asByte = message.data[3];
+                carState->DoorStatus.data.front_left_door_open  = doorStatus.data.is_front_left_open;
+                carState->DoorStatus.data.front_right_door_open = doorStatus.data.is_front_right_open;
+                carState->DoorStatus.data.rear_left_door_open   = doorStatus.data.is_rear_left_open;
+                carState->DoorStatus.data.rear_right_door_open  = doorStatus.data.is_rear_right_open;
+                carState->DoorStatus.data.trunk_open            = doorStatus.data.is_boot_open;
+                carState->DoorStatus.data.hood_open             = doorStatus.data.is_bonnet_open;
+
+                CanDisplayDoorStatus2Struct doorStatus2{};
+                doorStatus2.asByte = message.data[4];
+                carState->DoorStatus.data.fuel_flap_open = doorStatus2.data.is_fuel_flap_open;
+            }
         }
 };
 #endif

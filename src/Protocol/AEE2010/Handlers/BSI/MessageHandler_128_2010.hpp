@@ -171,7 +171,85 @@ class MessageHandler_128_2010 : public IMessageHandler<MessageHandler_128_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(): lamps, gear display and warning lights. door_open
+            // ("any door") can't say which door; the doors come from 0x236.
+            if (message.dataLength < 8)
+            {
+                return;
+            }
+            CarSignalLightsStruct& lights = carState->CarSignalLights;
 
+            Can2010CombineLightsByte1 field0{};
+            field0.asByte = message.data[0];
+            lights.data.right_turn_indicator    = field0.data.right_turn_indicator;
+            lights.data.left_turn_indicator     = field0.data.left_turn_indicator;
+            lights.data.front_foglight          = field0.data.front_foglight;
+            lights.data.rear_foglight           = field0.data.rear_foglight;
+            lights.data.low_beam_on             = field0.data.low_beam_on;
+            lights.data.high_beam_on            = field0.data.high_beam_on;
+            lights.data.parking_light_indicator = field0.data.parking_light_indicator;
+            lights.data.drl                     = field0.data.drl;
+
+            Can2010CombineLightsByte2 field1{};
+            field1.asByte = message.data[1];
+            carState->GearBlinking          = field1.data.display_blinking;
+            carState->GearPositionInDriving = field1.data.gear_position_in_driving;
+            carState->GearPositionCmb       = field1.data.gear_position;
+
+            Can2010CombineLightsByte3 field2{};
+            field2.asByte = message.data[2];
+            carState->GearBoxSelection         = field2.data.auto_gearbox_selection;
+            carState->RecommendedGearDirection = field2.data.recommended_gear_direction;
+            carState->GearBoxMode              = field2.data.auto_gearbox_mode;
+            carState->RecommendedGearBlinking  = field2.data.recommended_gear_blinking;
+
+            Can2010CombineLightsByte4 field3{};
+            field3.asByte = message.data[3];
+            lights.data.fse_inhibited                 = field3.data.fse_inhibited;
+            lights.data.handbrake_signal              = field3.data.handbrake_signal;
+            lights.data.foot_on_break_indicator       = field3.data.foot_on_break_indicator;
+            lights.data.passenger_airbag_activated    = field3.data.passenger_airbag_activated;
+            lights.data.child_security_active         = field3.data.child_security_active;
+            lights.data.stop_light                    = field3.data.stop_light;
+            lights.data.service_indicator_exclamation = field3.data.service_indicator_exclamation;
+
+            Can2010CombineLightsByte5 field4{};
+            field4.asByte = message.data[4];
+            lights.data.suspension_status                  = field4.data.suspension_status;
+            lights.data.esp_in_progress                    = field4.data.esp_in_progress;
+            lights.data.esp_inactivated                    = field4.data.esp_inactivated;
+            lights.data.operation_indicator_light_blinking = field4.data.operation_indicator_light_blinking;
+            lights.data.operation_indicator_light_on       = field4.data.operation_indicator_light_on;
+            lights.data.diesel_pre_heating                 = field4.data.diesel_pre_heating;
+
+            Can2010CombineLightsByte6 field5{};
+            field5.asByte = message.data[5];
+            lights.data.row1_rl_seatbelt_forgotten          = field5.data.row1_rl_seatbelt_forgotten;
+            lights.data.scr_indicator                       = field5.data.scr_indicator;
+            lights.data.passenger_seatbelt_warning_blinking = field5.data.passenger_seatbelt_warning_blinking;
+            lights.data.passenger_seatbelt_warning          = field5.data.passenger_seatbelt_warning;
+            lights.data.driver_seatbelt_warning             = field5.data.driver_seatbelt_warning;
+            lights.data.driver_seatbelt_warning_blinking    = field5.data.driver_seatbelt_warning_blinking;
+            lights.data.fuel_level_low                      = field5.data.fuel_level_low;
+
+            Can2010CombineLightsByte7 field6{};
+            field6.asByte = message.data[6];
+            lights.data.activate_front_passenger_protection = field6.data.activate_front_passenger_protection;
+            lights.data.warning_light_active                = field6.data.warning_light_active;
+            lights.data.row1_rr_seatbelt_forgotten_blinking = field6.data.row1_rr_seatbelt_forgotten_blinking;
+            lights.data.row1_rr_seatbelt_forgotten          = field6.data.row1_rr_seatbelt_forgotten;
+            lights.data.row1_rc_seatbelt_forgotten_blinking = field6.data.row1_rc_seatbelt_forgotten_blinking;
+            lights.data.row1_rc_seatbelt_forgotten          = field6.data.row1_rc_seatbelt_forgotten;
+            lights.data.row1_rl_seatbelt_forgotten_blinking = field6.data.row1_rl_seatbelt_forgotten_blinking;
+            lights.data.cmb_active                          = field6.data.cmb_active;
+
+            Can2010CombineLightsByte8 field7{};
+            field7.asByte = message.data[7];
+            lights.data.change_personalization = field7.data.change_personalization;
+            lights.data.change_color           = field7.data.change_color;
+            lights.data.ready_lamp             = field7.data.ready_lamp;
+            lights.data.minc_blinking          = field7.data.minc_blinking;
+            lights.data.foot_on_clutch         = field7.data.foot_on_clutch;
         }
 };
 #endif

@@ -72,7 +72,33 @@ class MessageHandler_036_2010 : public IMessageHandler<MessageHandler_036_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(). network_supervision_enabled is the bridge's own
+            // DiagConnected and isn't read back.
+            if (message.dataLength < 7)
+            {
+                return;
+            }
+            CAN_036_2010_Byte1Struct byte1{};
+            byte1.asByte = message.data[0];
+            carState->IsReverseEngaged = byte1.data.driving_direction == DRIVING_DIRECTION_REVERSE;
 
+            CAN_036_2010_Byte3Struct byte3{};
+            byte3.asByte = message.data[2];
+            carState->EconomyMode = byte3.data.economy_mode_active;
+
+            CAN_036_2010_Byte4Struct byte4{};
+            byte4.asByte = message.data[3];
+            carState->NightMode           = byte4.data.night_mode;
+            carState->DashboardBrightness = byte4.data.dashboard_brightness;
+            carState->BlackPanelStatus    = byte4.data.black_panel_status;
+
+            CAN_036_2010_Byte5Struct byte5{};
+            byte5.asByte = message.data[4];
+            carState->IgnitionMode = byte5.data.ignition_mode;
+
+            CAN_036_2010_Byte7Struct rearCamField{};
+            rearCamField.asByte = message.data[6];
+            carState->IsReverseCameraOn = rearCamField.data.activate_rear_camera;
         }
 };
 #endif

@@ -44,7 +44,25 @@ class MessageHandler_3E7_2010 : public IMessageHandler<MessageHandler_3E7_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
+            // The inverse of Generate(). The frame has one blinking bit for both signs; it is
+            // read into MaintenanceSignKmBlinking.
+            if (message.dataLength < 5)
+            {
+                return;
+            }
+            CAN_3E7_2010Byte1Struct field1{};
+            field1.asByte = message.data[0];
+            carState->IsMaintenanceDue            = field1.data.maintenance_type_km;
+            carState->WrenchIcon                  = field1.data.wrench_icon;
+            carState->MaintenanceSignKm           = field1.data.maintenance_sign_km;
+            carState->MaintenanceSignTime         = field1.data.maintenance_sign_time;
+            carState->MaintenanceSignKmBlinking   = field1.data.km_blinking;
+            carState->MaintenanceSignTimeBlinking = 0;
 
+            carState->MaintenanceTime.data.leftByte        = message.data[1];
+            carState->MaintenanceTime.data.rightByte       = message.data[2];
+            carState->MaintenanceKilometers.data.leftByte  = message.data[3];
+            carState->MaintenanceKilometers.data.rightByte = message.data[4];
         }
 };
 #endif
