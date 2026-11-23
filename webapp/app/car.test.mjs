@@ -96,3 +96,60 @@ test('Periodic frames older than 5 s drop out; other calls pass through; cancel 
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(answered, false);
 });
+
+test('Bridge offline: its last slow values fill in as old, fast ones stay missing', async () => {
+    const bridge = fakeBridge({
+        'carstate.json': [[null, {Speed: 5000, Rpm: 800, FuelLevel: 40, Odometer: 123456, DoorStatus: 0, KeyPosition: 1}],
+            ['bridge-offline', null]],
+        'canframes.json': [[null, FRAMES]]
+    });
+    const nac = withNacCarState(bridge, {now: () => 1000});
+    assert.equal(nac.carStateOld(), null);
+    await read(nac);
+    const [error, data] = await read(nac);
+    assert.equal(error, null);
+    assert.equal(data.Rpm, 3000);                 // the NAC's own frame wins
+    assert.equal(data.Odometer, 0x1D96D7);        // ... for the odometer too (0x0F6)
+    assert.equal(data.FuelLevel, 40);             // not from the NAC: the bridge's, old
+    assert.equal(data.DoorStatus, 0);
+    assert.deepEqual(nac.carStateOld(), {fields: {FuelLevel: true, DoorStatus: true}, at: 1000});
+    assert.equal(nac.carStateSource(), 'nac');
+});
+
+test("The bridge's own key position may differ from the NAC's: old values are kept", async () => {
+    const bridge = fakeBridge({
+        'carstate.json': [[null, {FuelLevel: 40, KeyPosition: 0}], ['bridge-offline', null]],
+        'canframes.json': [[null, FRAMES]]
+    });
+    const nac = withNacCarState(bridge, {now: () => 1000});
+    await read(nac);
+    assert.equal((await read(nac))[1].FuelLevel, 40);   // the NAC's 0x0F6 says 1: not a change
+});
+
+test('Old values are dropped when the NAC sees the key position change', async () => {
+    const off = {protocol: 'AEE2010', run: 7, seq: 4, snapshot: false, frames: [['0F6', '0663' + '1D96D75F5F00', 0]]};
+    const bridge = fakeBridge({
+        'carstate.json': [[null, {FuelLevel: 40, KeyPosition: 1}], ['bridge-offline', null]],
+        'canframes.json': [[null, FRAMES], [null, off]]
+    });
+    const nac = withNacCarState(bridge, {now: () => 1000});
+    await read(nac);
+    assert.equal((await read(nac))[1].FuelLevel, 40);       // key still 1 (0x4E): kept
+    const [, after] = await read(nac);                       // key 0 now (0x06): switched off
+    assert.equal(after.KeyPosition, 0);
+    assert.equal(after.FuelLevel, undefined);
+    assert.equal(nac.carStateOld(), null);
+});
+
+test('No service (app from the bridge, Wi-Fi gone): only the old values, else the error', async () => {
+    const bridge = fakeBridge({
+        'carstate.json': [[null, {FuelLevel: 40, Speed: 5000}], ['Cannot connect to the bridge.', null]],
+        'canframes.json': [['Cannot connect to the bridge.', null]]
+    });
+    const nac = withNacCarState(bridge, {now: () => 1000});
+    await read(nac);
+    assert.deepEqual(await read(nac), [null, {FuelLevel: 40}]);
+    const fresh = withNacCarState(fakeBridge({'carstate.json': [['Cannot connect to the bridge.', null]],
+        'canframes.json': [['Cannot connect to the bridge.', null]]}));
+    assert.deepEqual(await read(fresh), ['Cannot connect to the bridge.', null]);
+});

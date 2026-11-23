@@ -2725,3 +2725,26 @@ test('Home disables the tools that need the bridge while it is unreachable, and 
         assert.ok(b.state.firmware.requests.some(r => r.method === 'GET' && r.path === 'nacUrl'));
     } finally { b.close(); }
 });
+
+test('Dashboard greys the bridge last slow values once the bridge drops, and shows no old fast ones', async () => {
+    const b = browser();
+    const q = selector => b.w.document.querySelector(selector);
+    try {
+        await b.start();
+        await b.click('Dashboard');
+        await until(() => /Read at/.test(b.text('dashboard-status')), 'first read');
+        assert.equal(q('[data-testid="dashboard-FuelLevel"]').className, 'db-v');
+        assert.doesNotMatch(b.text('dashboard-status'), /Grey/);
+        b.state.firmware.offline = true;
+        await until(() => /Grey: bridge values from \d\d:\d\d:\d\d/.test(b.text('dashboard-status')), 'old values shown');
+        assert.equal(q('[data-testid="dashboard-FuelLevel"]').className, 'db-v db-old');
+        assert.match(q('[data-testid="dashboard-FuelLevel"]').textContent, /64/);
+        assert.match(q('[data-testid="dashboard-Speed"]').textContent, /Unavailable/);
+        assert.ok(q('.st-dot.db-dold'), 'a grey dot on a section with old values');
+        // the bridge is back: current values, nothing grey
+        b.state.firmware.offline = false;
+        await until(() => !/Grey/.test(b.text('dashboard-status')), 'bridge values again');
+        assert.equal(q('[data-testid="dashboard-FuelLevel"]').className, 'db-v');
+        assert.equal(q('.st-dot.db-dold'), null);
+    } finally { b.close(); }
+});

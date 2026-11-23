@@ -40,6 +40,8 @@ function worst(items) {
 export default function DashboardPage({bridge, onExit}) {
     const [section, setSection] = useState(null);
     const [car, setCar] = useState(null);
+    // {fields, at}: values in car that are the bridge's last ones (car/nacCarState.js), shown grey
+    const [old, setOld] = useState(null);
     const [fuel, setFuel] = useState(null);
     const [read, setRead] = useState(null);
     const [live, setLive] = useState(true);
@@ -64,7 +66,7 @@ export default function DashboardPage({bridge, onExit}) {
                 setNotice({kind: 'error', source: 'car', text: 'Car state not read: ' + (error ? error.message : 'invalid reply')});
                 return;
             }
-            setCar(data); setRead(new Date());
+            setCar(data); setRead(new Date()); setOld(bridge.carStateOld ? bridge.carStateOld() : null);
             setNotice(current => current && current.source === 'car' ? null : current);
         });
     }
@@ -99,7 +101,7 @@ export default function DashboardPage({bridge, onExit}) {
         return () => clearInterval(timer);
     }, [live]);
 
-    const model = dashboard(car || {}, fuel);
+    const model = dashboard(car || {}, fuel, old && old.fields);
     const all = {};
     model.sections.forEach(group => group.cards.forEach(item => { all[item.key] = item; }));
     const cardsOf = key => model.sections.filter(group => group.key === key)[0].cards;
@@ -114,7 +116,7 @@ export default function DashboardPage({bridge, onExit}) {
         if (active && !wide) { setSection(null); } else { onExit(); }
     }
     function value(item, unit) {
-        return ok(item) ? <span className="db-v" data-testid={'dashboard-' + item.key}>{item.value}
+        return ok(item) ? <span className={'db-v' + (item.old ? ' db-old' : '')} data-testid={'dashboard-' + item.key}>{item.value}
             {unit ? <span className="db-unit">{' ' + unit}</span> : null}</span> :
             <span className="db-v db-na" data-testid={'dashboard-' + item.key}>{NA}</span>;
     }
@@ -319,7 +321,10 @@ export default function DashboardPage({bridge, onExit}) {
         const items = {drive: cardsOf('drive'), car: cardsOf('car').filter(item => item.value === 'Open' || lit(item)),
             alerts: alertList}[key];
         const flagged = items ? items.filter(item => item.state === 'warning' || item.state === 'critical') : [];
-        return flagged.length ? <Dot kind={'db-d' + worst(flagged)}>{flagged.length}</Dot> : null;
+        // a small grey dot: the section shows old bridge values
+        const stale = key !== 'fuel' && cardsOf(key).some(item => item.old) ? <Dot kind="db-dold" /> : null;
+        const count = flagged.length ? <Dot kind={'db-d' + worst(flagged)}>{flagged.length}</Dot> : null;
+        return count || stale ? <span>{count}{stale}</span> : null;
     }
     function nav() {
         return <Nav label="Dashboard sections" grid={!wide} active={active && active.key} onOpen={setSection}
@@ -334,7 +339,8 @@ export default function DashboardPage({bridge, onExit}) {
     }
 
     const views = {drive, trips, car: carView, alerts, fuel: fuelView};
-    const state = read ? 'Read at ' + time(read) + (live ? ' · Live every ' + LIVE_INTERVAL / 1000 + ' s' : '') : 'Reading...';
+    const state = read ? 'Read at ' + time(read) + (live ? ' · Live every ' + LIVE_INTERVAL / 1000 + ' s' : '') +
+        (old ? ' · Grey: bridge values from ' + time(new Date(old.at)) : '') : 'Reading...';
     return <Frame root={root} wide={wide} mods="db" label="Bridge dashboard"
         title={confirming ? 'Delete fuel history' : active ? active.title : 'Dashboard'}
         statusId="dashboard-status" onBack={confirming ? () => setConfirming(false) : back} backDisabled={!!busy} nav={nav()}

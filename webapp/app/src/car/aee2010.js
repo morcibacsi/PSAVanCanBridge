@@ -813,15 +813,7 @@ export default {
                     "state": "KeyPosition",
                     "byte": 0,
                     "bits": "3-4",
-                    "generate": {
-                        "select": "USE_IGNITION_SIGNAL_FROM_SOURCE_BUS",
-                        "true": {
-                            "state": "KeyPosition"
-                        },
-                        "false": {
-                            "const": 1
-                        }
-                    }
+                    "note": "contact while the bridge emulates the key (USE_IGNITION_SIGNAL_FROM_SOURCE_BUS off): in the car state, see IgnitionEmulation.hpp"
                 },
                 {
                     "state": "Ignition",

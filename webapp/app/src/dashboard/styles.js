@@ -39,6 +39,10 @@ export default css([
     ['.db-big .db-v', 'font-size:34px;line-height:42px;'],
     ['.db-unit', 'font-size:14px;font-weight:normal;color:#9fb2c3;'],
     ['.db .db-na', 'font-size:17px;font-weight:normal;color:#6f8294;'],
+    // the bridge's last value while it is offline (car/nacCarState.js)
+    ['.db .db-v.db-old', 'color:#8293a3;'],
+    ['.db .db-old .db-unit', 'color:#6f8294;'],
+    ['.db .st-dot.db-dold', 'min-width:10px;width:10px;height:10px;padding:0;border-radius:5px;background:#6f8294;vertical-align:4px;'],
     ['.db-tsub', 'display:block;font-size:13px;line-height:18px;color:#cfe0ee;'],
     ['.db-meter', 'display:block;height:6px;margin:6px 0 4px;border-radius:3px;background:#2c3e4f;overflow:hidden;'],
     ['.db-fill', 'display:block;float:left;height:6px;background:#4aa3f0;'],

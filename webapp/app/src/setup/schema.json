@@ -207,7 +207,7 @@
         "DESTINATION_PROTOCOL": "Destination protocol",
         "USE_IGNITION_SIGNAL_FROM_SOURCE_BUS": [
             "Use ignition signal from source bus",
-            "It should be enabled in cars (disabled state meant only for testing)"
+            "Enable it in cars. Off (testing without a car): the bridge emulates a car with the key turned to contact"
         ],
         "EMULATE_DISPLAY_ON_SOURCE": [
             "Emulate display on source bus",

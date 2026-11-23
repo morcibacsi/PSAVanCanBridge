@@ -167,7 +167,17 @@ function cruise(value, selected) {
         '', status ? status[1] : '');
 }
 
-export function dashboard(data = {}, tracker = null) {
+// The carstate.json fields a card shows, when they aren't its key (metric, percent and
+// temperature cards are keyed by their field).
+function sourcesOf(item) {
+    if (item.key === 'maintenance') { return ['MaintenanceKilometers', 'MaintenanceSignKm']; }
+    if (metadata.DOOR_FIELDS.indexOf(item.key) >= 0) { return ['DoorStatus']; }
+    return [item.key];
+}
+
+// old: {Field: true} for fields that are the bridge's last values, not current ones (the NAC's
+// own car data while the bridge is offline, car/nacCarState.js); their cards get old: true.
+export function dashboard(data = {}, tracker = null, old = null) {
     const drive = [
         metric(data, 'Speed', 'Speed', 'km/h', 65535, 0.01), card('gearbox', 'Gear', gearbox(data)),
         metric(data, 'Rpm', 'Engine speed', 'rpm', 65535, 0.125),
@@ -196,10 +206,17 @@ export function dashboard(data = {}, tracker = null) {
     const car = metadata.DOOR_FIELDS.map((field, index) => card(field, doorLabels[index], doors ? flag(doors[field], 'Open', 'Closed') : 'Unavailable', '', doors && doors[field] ? 'warning' : ''));
     car.push.apply(car, parking(data.ParkingAidStatus) || ['Front left', 'Front centre', 'Front right', 'Rear left', 'Rear centre', 'Rear right'].map((name, index) => card('parking-' + index, 'Parking: ' + name, 'Unavailable')));
     car.push.apply(car, lights(data));
+    const alertCards = alerts(data);
+    if (old) {
+        drive.concat(trips, car).forEach(item => {
+            if (item.value !== 'Unavailable' && sourcesOf(item).some(field => old[field])) { item.old = true; }
+        });
+        if (old.AlertHistory1 || old.AlertHistory2 || old.AlertHistory3) { alertCards.forEach(item => { item.old = true; }); }
+    }
     return {
         sections: [
             {key: 'drive', title: 'Drive', cards: drive}, {key: 'trips', title: 'Trips', cards: trips},
-            {key: 'car', title: 'Car', cards: car}, {key: 'alerts', title: 'Alerts', cards: alerts(data)},
+            {key: 'car', title: 'Car', cards: car}, {key: 'alerts', title: 'Alerts', cards: alertCards},
             {key: 'fuel', title: 'Fuel tracker', cards: trackerCards(tracker)}
         ]
     };
