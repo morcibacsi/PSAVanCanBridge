@@ -1,5 +1,6 @@
 import {createSocketBridge} from './setup/socketBridge';
 import {withNacCarState} from './car/nacCarState';
+import {withBridgeStatus} from './setup/bridgeStatus';
 
 // App-owned WebSocket transport. There is no page registry or loader context.
 export function createPlatform(boot) {
@@ -57,8 +58,9 @@ export function createPlatform(boot) {
     return {
         endpoint: boot.endpoint,
         // Setup commands over short-lived <endpoint>?api=1 sockets (see setup/socketBridge.js);
-        // car data from the NAC's own CAN while the bridge is offline (car/nacCarState.js).
-        bridge: withNacCarState(createSocketBridge(boot.endpoint)),
+        // car data from the NAC's own CAN while the bridge is offline (car/nacCarState.js);
+        // whether the bridge can be reached, from the replies (setup/bridgeStatus.js).
+        bridge: withNacCarState(withBridgeStatus(createSocketBridge(boot.endpoint))),
         sendReport: sendReport,
         reload: function (callback) {
             boot.reload(function (error) { if (!disposed) { callback(error); } });

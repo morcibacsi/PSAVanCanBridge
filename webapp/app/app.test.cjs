@@ -139,6 +139,8 @@ function fakeFirmware() {
     function handle(request) {
         requests.push(request);
         const data = request.data;
+        // As the NAC app service answers while it can't reach the bridge.
+        if (firmware.offline) { return {ok: false, error: 'bridge-offline'}; }
         switch (request.method + ' ' + request.path) {
         case 'POST multimediaControl':
             if (firmware.mediaError) { return {ok: false, error: firmware.mediaError}; }
@@ -2684,5 +2686,32 @@ test('Replaying the same prefix from an older server does not reset the no-progr
         assert.equal(b.button('Retry').disabled, false);
         assert.equal(b.sockets.length, 6);
         assert.equal(b.timers.size + b.reconnectTimers.size, 0);
+    } finally { b.close(); }
+});
+
+test('Home disables the tools that need the bridge while it is unreachable, and re-enables them', async () => {
+    const b = browser();
+    const tile = key => b.w.document.querySelector('.hm-tile[data-key="' + key + '"]');
+    const status = () => b.w.document.querySelector('.hm .st-sub').textContent;
+    const keys = ['dashboard', 'multimedia', 'setup', 'telecoding'];
+    try {
+        await b.start();
+        // nothing known yet: every tool is available
+        assert.deepEqual(keys.map(k => tile(k).disabled), [false, false, false, false]);
+        b.state.firmware.offline = true;
+        await b.click('Dashboard');
+        await until(() => /bridge-offline/.test(b.text('dashboard-status')), 'dashboard offline');
+        await b.click('Back');
+        assert.deepEqual(keys.map(k => tile(k).disabled), [false, false, true, true]);
+        assert.match(tile('setup').textContent, /Needs the bridge, which can.t be reached/);
+        assert.match(tile('dashboard').textContent, /Live car state/);
+        assert.match(status(), /Bridge not reachable/);
+        // back: Home asks again (GET nacUrl) and the tools return
+        b.state.firmware.offline = false;
+        const end = Date.now() + 8000;
+        while (tile('setup').disabled && Date.now() < end) { await tick(); }
+        assert.deepEqual(keys.map(k => tile(k).disabled), [false, false, false, false]);
+        assert.equal(status(), 'Choose a tool');
+        assert.ok(b.state.firmware.requests.some(r => r.method === 'GET' && r.path === 'nacUrl'));
     } finally { b.close(); }
 });

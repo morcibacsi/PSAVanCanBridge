@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createSocketBridge} from './src/setup/socketBridge.js';
+import {withBridgeStatus} from './src/setup/bridgeStatus.js';
 
 function fakeSockets() {
     const sockets = [];
@@ -56,4 +57,28 @@ test('Timeouts close the socket; cancel suppresses the callback', async () => {
     await wait(40);
     assert.deepEqual(results, ['The bridge did not answer in time.']);
     assert.equal(sockets[0].readyState, 3);
+});
+
+test('Bridge status follows the replies: up on a reply, down on bridge-offline or no connection', () => {
+    const replies = [];
+    const inner = {endpoint: 'ws://x', request(method, path, data, done) { const r = replies.shift(); done(r[0] ? new Error(r[0]) : null, r[1]); return () => {}; }};
+    const bridge = withBridgeStatus(inner);
+    const seen = [];
+    const off = bridge.onStatus(value => seen.push(value));
+    assert.equal(bridge.online(), null);
+    assert.equal(bridge.endpoint, 'ws://x');
+    const ask = (path, reply) => { replies.push(reply); bridge.request('GET', path, null, () => {}); };
+    ask('config.json', [null, {}]);
+    ask('getVin', ['The bridge refused the request.', null]);  // says nothing about reachability
+    assert.equal(bridge.online(), true);
+    ask('carstate.json', ['bridge-offline', null]);
+    assert.equal(bridge.online(), false);
+    ask('canframes.json', [null, {frames: []}]);               // answered by the NAC, not the bridge
+    assert.equal(bridge.online(), false);
+    ask('time', [null, {}]);
+    ask('time', ['Cannot connect to the bridge.', null]);
+    assert.deepEqual(seen, [true, false, true, false]);
+    off();
+    ask('time', [null, {}]);
+    assert.deepEqual(seen, [true, false, true, false]);
 });

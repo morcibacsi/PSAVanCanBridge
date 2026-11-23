@@ -36,7 +36,10 @@ export default css([
         'border:2px solid #2a9d8f;box-shadow:-14px 10px 0 #fff;'],
     ['.hm-telecoding .hm-icon', 'background:#c9822a;'],
     ['.hm-telecoding .hm-icon:before', shape + 'width:20px;height:20px;margin:-13px 0 0 -13px;border:3px solid #fff;border-radius:3px;'],
-    ['.hm-telecoding .hm-icon:after', shape + 'width:8px;height:8px;margin:-4px 0 0 -4px;background:#fff;']
+    ['.hm-telecoding .hm-icon:after', shape + 'width:8px;height:8px;margin:-4px 0 0 -4px;background:#fff;'],
+    // a tool that needs the bridge while it can't be reached (the button is disabled)
+    ['.st .hm-tile:disabled .hm-icon', 'opacity:.35;'],
+    ['.st .hm-tile:disabled:after', 'display:none;']
 ])) +
 // Phones: one column of four tiles.
 '@media screen and (max-width:560px){' + css([

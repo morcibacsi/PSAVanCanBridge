@@ -16,6 +16,8 @@ const PAGES = {reload: ReloadPage, diagnostics: DiagnosticsPage, carStatus: CarS
 
 // Pages opened from the Reload app page (not listed on Home); back returns there.
 const RELOAD_TOOLS = {carStatus: true, diagnostics: true};
+// While the bridge can't be reached, Home asks it again this often (GET nacUrl).
+export const BRIDGE_RECHECK_MS = 5000;
 
 // Every page owns the whole screen through the shared Frame (top bar, back and scrolling);
 // back returns Home (or Reload app for its tools), which resets the page's state.
@@ -26,6 +28,18 @@ export default function App({platform}) {
     // One bridge per app run, so demo settings survive leaving and reopening Setup.
     // The NAC platform supplies the WebSocket bridge; the PC preview uses the demo bridge.
     const [bridge] = useState(() => platform.bridge || createDemoBridge());
+    // false while the bridge can't be reached (setup/bridgeStatus.js); the demo bridge has no status
+    const [online, setOnline] = useState(() => (bridge.online ? bridge.online() : null));
+    useEffect(() => (bridge.onStatus ? bridge.onStatus(setOnline) : undefined), []);
+    // Offline on Home: ask again now and then, so the tiles come back when the bridge does.
+    useEffect(() => {
+        if (online !== false || page !== 'home') { return undefined; }
+        let cancel = null;
+        const timer = setTimeout(() => {
+            cancel = bridge.request('GET', 'nacUrl', null, () => { cancel = null; });
+        }, BRIDGE_RECHECK_MS);
+        return () => { clearTimeout(timer); if (cancel) { cancel(); } };
+    }, [online, page]);
     // On the NAC, ask the bridge once whether a loader setup is in progress: if so, open Setup
     // and resume the wizard where it left off after the step-1 restart. Otherwise, if the loader
     // this NAC already uses is an older version of ours, update it in place (a cheap native read,
@@ -70,5 +84,5 @@ export default function App({platform}) {
         {Page ? <Page platform={platform} bridge={bridge} onOpen={setPage}
             resume={page === 'setup' ? resume : null}
             onExit={() => { setResume(null); setPage(RELOAD_TOOLS[page] ? 'reload' : 'home'); }} /> :
-        <HomePage open={setPage} preview={platform.preview} />}</div>;
+        <HomePage open={setPage} preview={platform.preview} offline={online === false} />}</div>;
 }
