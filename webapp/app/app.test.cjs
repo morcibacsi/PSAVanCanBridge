@@ -261,6 +261,11 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
                 if (socket.onopen) { socket.onopen({}); }
             } else if (url.endsWith('?report=1')) {
                 if (socket.onopen) { socket.onopen({}); }
+            } else if (url.endsWith('?refresh=1&wait=1')) {
+                // The NAC app service: answers once its check of the bridge has run.
+                state.refreshes = (state.refreshes || 0) + 1;
+                if (socket.onopen) { socket.onopen({}); }
+                setTimeout(() => deliver(socket, 'success', JSON.stringify({ok: true, result: 'app is up to date'})), 300);
             } else if (url.endsWith('?api=1')) {
                 assert.equal(url, endpoint.replace(/[?#].*$/, '') + '?api=1');
                 socket.api = true;
@@ -2746,5 +2751,59 @@ test('Dashboard greys the bridge last slow values once the bridge drops, and sho
         await until(() => !/Grey/.test(b.text('dashboard-status')), 'bridge values again');
         assert.equal(q('[data-testid="dashboard-FuelLevel"]').className, 'db-v');
         assert.equal(q('.st-dot.db-dold'), null);
+    } finally { b.close(); }
+});
+
+test('Setup NAC app served by the NAC itself preselects the bridge from the start page, never 127.0.0.1', async () => {
+    for (const [ip, choice, custom] of [['192.168.1.50', 'Home network', null], ['192.168.100.1', 'Bridge Wi-Fi', null],
+        ['10.1.2.3', 'Custom', '10.1.2.3']]) {
+        // The app loaded from the NAC app service: its connection is to the NAC, not the bridge.
+        const b = browser('ws://127.0.0.1:18300');
+        const s = setup(b);
+        const n = nacHelpers(b, s);
+        b.w.System = {Settings: {SetValue() {}, Remove() {}, Value() { return ''; }, Save() {}}};
+        try {
+            const config = b.state.firmware.config();
+            config.RADIO_TYPE = 5;
+            config.DESTINATION_PROTOCOL = 3;
+            b.state.firmware.nac.current = {kind: 'loader', ip,
+                url: "data:text/html,<body onload=H='0x00000000';eval(System.Settings.Value('L'))>"};
+            await s.start();
+            await s.open('NAC app');
+            await until(() => n.posts().length, 'automatic read');
+            await n.finished('read');
+            await tick();
+            assert.equal(s.buttonIn(s.row('nac.address'), choice).getAttribute('aria-pressed'), 'true', ip);
+            if (custom) { assert.equal(s.row('nac.custom').querySelector('input').value, custom); }
+            assert.doesNotMatch(s.row('nac.address').textContent + (s.row('nac.custom') ? s.row('nac.custom').querySelector('input').value : ''),
+                /127\.0\.0\.1/);
+        } finally { b.close(); }
+    }
+});
+
+test('Reload from the NAC app service first lets it check the bridge for a newer app', async () => {
+    const b = browser('ws://127.0.0.1:18300');
+    try {
+        await b.start();
+        await b.click('Reload app');
+        const before = b.sockets.length;
+        await b.click('Load latest app');
+        assert.match(b.text('reload-status'), /Checking the bridge for a newer app/);
+        assert.equal(b.state.refreshes, 1);
+        // the refresh socket comes first, the app download only after its answer
+        assert.ok(b.sockets[before].url.endsWith('?refresh=1&wait=1'));
+        assert.equal(b.sockets.length, before + 1);
+        await until(() => b.sockets.slice(before).some(socket => /resource=app-bundle/.test(socket.url)), 'download after the check');
+    } finally { b.close(); }
+});
+
+test('Reload from the bridge itself asks for no refresh', async () => {
+    const b = browser();
+    try {
+        await b.start();
+        await b.click('Reload app');
+        await b.click('Load latest app');
+        await until(() => b.sockets.some(socket => /resource=app-bundle/.test(socket.url)), 'download');
+        assert.equal(b.state.refreshes, undefined);
     } finally { b.close(); }
 });

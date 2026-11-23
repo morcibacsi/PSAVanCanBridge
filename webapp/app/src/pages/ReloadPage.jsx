@@ -17,6 +17,9 @@ export default function ReloadPage({platform, onOpen, onExit}) {
             setBusy(false);
             setFailed(!!error);
             setStatus(error ? 'Reload failed: ' + error.message + ' You can retry.' : 'App reloaded.');
+        }, stage => {
+            // served by the NAC app service: it first checks the bridge for a newer app
+            if (stage === 'checking') { setStatus('Checking the bridge for a newer app...'); }
         });
     }
     const rows = platform.preview ? [

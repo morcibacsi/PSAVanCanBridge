@@ -37,14 +37,24 @@ export function useNacApp(call, options) {
         store.current = resolved ? createLoaderStore(resolved) : null;
     }
     const onNac = !!store.current;
-    // On the NAC the default address is the one the app was reached at (step 1 wrote it).
+    // On the NAC the default address is the one the app was reached at (step 1 wrote it), unless
+    // that is the NAC itself: the app served by the NAC app service (127.0.0.1) says nothing about
+    // the bridge's address. Then the bridge named in the current start page is preselected
+    // once it is read (below).
     const startIp = useRef(undefined);
-    if (startIp.current === undefined) { startIp.current = onNac ? endpointIp(opts.endpoint) : null; }
+    if (startIp.current === undefined) {
+        const reached = onNac ? endpointIp(opts.endpoint) : null;
+        startIp.current = reached && !/^127\./.test(reached) ? reached : null;
+    }
 
     const [job, setJob] = useState(null);
     const [info, setInfo] = useState({apIp: null, staIp: null, current: null, offer: false, offerKind: null, restarted: false});
-    const [choice, setChoice] = useState(startIp.current ? 'custom' : 'ap');
-    const [custom, setCustom] = useState(startIp.current || '');
+    const [choice, setChoiceState] = useState(startIp.current ? 'custom' : 'ap');
+    const [custom, setCustomState] = useState(startIp.current || '');
+    // Once the address is chosen (by the user or the wizard), nothing preselects over it.
+    const addressTouched = useRef(false);
+    function setChoice(next) { addressTouched.current = true; setChoiceState(next); }
+    function setCustom(next) { addressTouched.current = true; setCustomState(next); }
     const [modeState, setModeState] = useState('direct');
     const [resumed, setResumed] = useState(false);
     // When the NAC resumes the wizard it completes it hands-off: 'off' | 'running' | 'done' | 'error'.
@@ -140,6 +150,16 @@ export function useNacApp(call, options) {
         });
     }
     const ap = info.apIp || DEFAULT_AP_IP;
+    // No address from the connection: preselect the bridge the current start page names, as the
+    // matching choice when it is one of the bridge's own addresses.
+    useEffect(() => {
+        const current = info.current;
+        if (addressTouched.current || startIp.current || !current || typeof current !== 'object' || !current.ip ||
+            (current.kind !== 'bridge' && current.kind !== 'loader')) { return; }
+        if (info.staIp && current.ip === info.staIp) { setChoiceState('sta'); }
+        else if (current.ip === ap) { setChoiceState('ap'); }
+        else { setChoiceState('custom'); setCustomState(current.ip); }
+    }, [info.current, info.staIp, ap]);
     const picked = choice === 'sta' && !info.staIp ? 'ap' : choice;
     const error = picked === 'custom' ? ipError(custom) : '';
     const ip = picked === 'custom' ? (error ? null : custom.trim()) : picked === 'sta' ? info.staIp : ap;
@@ -301,7 +321,7 @@ export function NacAppView({nac, allowed, reason, busy, onConfirm, onLater}) {
         [{value: 'custom', label: 'Custom'}]);
     const tips = {ap: 'The bridge\'s own Wi-Fi: ' + nac.ap + '.',
         sta: 'Home network: ' + nac.info.staIp + '. Give the bridge a fixed address in the router.',
-        custom: nac.onNac ? 'The address this NAC reached the bridge at.' : 'An address where the NAC reaches the bridge.'};
+        custom: 'An address where the NAC reaches the bridge.'};
     const write = () => onConfirm('Write to NAC', writeText(nac.ip), 'Write', () => nac.start('set', nac.ip));
     const restore = () => onConfirm('Restore factory page', restoreText(), 'Restore', () => nac.start('restore'));
     const restart = () => onConfirm('Restart NAC', restartText(loaderMode && !activeLoader), 'Restart NAC', () => nac.start('restart'));
