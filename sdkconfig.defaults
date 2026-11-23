@@ -38,3 +38,51 @@ CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
 # the Kconfig selection explicit for direct ESP-IDF configuration as well.
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# mbedTLS only for what is used: WPA2-PSK in the Wi-Fi supplicant
+# (SHA-1/HMAC/PBKDF2, MD5, SHA-256, AES key wrap) and the WebSocket handshake
+# (SHA-1, base64). The supplicant reaches mbedTLS through its generic API, which
+# otherwise links every enabled algorithm. No TLS, RSA or curves beyond P-256.
+# Wi-Fi over a co-processor (ESP-Hosted) is not used: the C6 has its own radio. Its
+# own WPA3/Enterprise options would force TLS on.
+# CONFIG_ESP_WIFI_REMOTE_ENABLED is not set
+# Nothing uses ESP-TLS; its mbedTLS backend would force TLS on.
+CONFIG_ESP_TLS_CUSTOM_STACK=y
+# CONFIG_MBEDTLS_TLS_ENABLED is not set
+# CONFIG_MBEDTLS_CERTIFICATE_BUNDLE is not set
+# The supplicant's mbedTLS wrapper always compiles key and certificate parsing
+# (PK, X.509 CRT); the linker drops them when nothing calls them.
+# CONFIG_MBEDTLS_X509_RSASSA_PSS_SUPPORT is not set
+# CONFIG_MBEDTLS_X509_CRL_PARSE_C is not set
+# CONFIG_MBEDTLS_X509_CSR_PARSE_C is not set
+# CONFIG_MBEDTLS_PEM_PARSE_C is not set
+# CONFIG_MBEDTLS_PEM_WRITE_C is not set
+# CONFIG_MBEDTLS_RSA_C is not set
+# CONFIG_MBEDTLS_PKCS1_V15 is not set
+# CONFIG_MBEDTLS_PKCS1_V21 is not set
+# CONFIG_MBEDTLS_PKCS7_C is not set
+# The Wi-Fi supplicant selects ECP/ECDH/ECDSA; keep only the P-256 curve.
+# CONFIG_MBEDTLS_ECP_DP_SECP384R1_ENABLED is not set
+# CONFIG_MBEDTLS_ECP_DP_SECP521R1_ENABLED is not set
+# CONFIG_MBEDTLS_ECP_DP_SECP256K1_ENABLED is not set
+# CONFIG_MBEDTLS_ECP_DP_BP256R1_ENABLED is not set
+# CONFIG_MBEDTLS_ECP_DP_BP384R1_ENABLED is not set
+# CONFIG_MBEDTLS_ECP_DP_BP512R1_ENABLED is not set
+# CONFIG_MBEDTLS_ECP_DP_CURVE25519_ENABLED is not set
+# CONFIG_MBEDTLS_ECP_NIST_OPTIM is not set
+# CONFIG_MBEDTLS_ECC_OTHER_CURVES_SOFT_FALLBACK is not set
+# CONFIG_MBEDTLS_PK_PARSE_EC_EXTENDED is not set
+# CONFIG_MBEDTLS_PK_PARSE_EC_COMPRESSED is not set
+# CONFIG_MBEDTLS_HARDWARE_MPI is not set
+# CONFIG_MBEDTLS_HARDWARE_RSA_DS_PERIPHERAL is not set
+# CONFIG_MBEDTLS_GCM_C is not set
+# CONFIG_MBEDTLS_CCM_C is not set
+# CONFIG_MBEDTLS_CIPHER_MODE_CFB is not set
+# CONFIG_MBEDTLS_CIPHER_MODE_OFB is not set
+# CONFIG_MBEDTLS_CIPHER_MODE_XTS is not set
+# CONFIG_MBEDTLS_SHA384_C is not set
+# CONFIG_MBEDTLS_SHA512_C is not set
+# CONFIG_MBEDTLS_SELF_TEST is not set
+# CONFIG_MBEDTLS_ERROR_STRINGS is not set
+# CONFIG_MBEDTLS_VERSION_C is not set
+# CONFIG_MBEDTLS_FS_IO is not set
