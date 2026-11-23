@@ -39,7 +39,7 @@ union CanDash1_2010_Byte1Struct {
     struct {
         uint8_t engine_status     : 2; // bit 0-1
         uint8_t generator_status  : 1; // bit 2
-        uint8_t key_position      : 1; // bit 3-4
+        uint8_t key_position      : 2; // bit 3-4
         uint8_t factory_mode      : 1; // bit 5
         uint8_t config_mode       : 2; // bit 6-7
     }data;
