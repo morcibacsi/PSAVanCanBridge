@@ -92,13 +92,18 @@ esp_err_t AppWebSocketEndpoint::OnConnected(httpd_req_t *req)
                     static constexpr uint8_t error[] = "{\"ok\":false,\"error\":\"Invalid app resume request.\"}";
                     return WebSocketAppTransfer::Start(req, error, sizeof(error) - 1);
                 }
-                if (offsetResult != ESP_OK || strcmp(bundleId, websocket_app_bundle_id) != 0)
+                if (offsetResult != ESP_OK || strcmp(bundleId, _app->Id()) != 0)
                 {
                     resumeOffset = 0;
                 }
             }
-            return WebSocketAppTransfer::StartGzip(req, websocket_app_bundle_gz, websocket_app_bundle_gz_size,
-                chunks, resumeOffset, websocket_app_bundle_id);
+            if (!_app->Installed())
+            {
+                // The loaders show "not installed" with the way to /update instead of retrying.
+                static constexpr uint8_t missing[] = "{\"ok\":false,\"id\":\"app-bundle\",\"error\":\"app-missing\"}";
+                return WebSocketAppTransfer::Start(req, missing, sizeof(missing) - 1);
+            }
+            return WebSocketAppTransfer::StartFile(req, _app, chunks, resumeOffset, _app->Id());
         }
         case AppResource::AppApi:
             // Wait for the request frame; HandleRequest answers it.

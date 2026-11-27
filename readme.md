@@ -243,7 +243,15 @@ When the ESP32 is connected to your PC it is shown as a COM port in the device m
 esptool.exe --chip esp32c6 --port COM10 --baud 921600 --before default_reset --after hard_reset write_flash -z --flash_mode keep --flash_freq keep --flash_size keep 0x0 bootloader.bin 0x8000 partitions.bin 0xe000 ota_data_initial.bin 0x10000 firmware.bin
 ```
 
-Since firmware version 3.5.0 OTA update is supported from the Setup page: after connecting to the device, you just need to browse the firmware.bin from the releases and the update takes place. You don't need to connect the board to a PC.
+Since firmware version 3.5.0 OTA update is supported from the Setup page, so you don't need to connect the board to a PC.
+
+Newer firmware (>3.9.2) implemented a webapp, which isn't part of the firmware, but is installed on the device's file system. This gives two small inconveniences:
+- When coming from an older firmware, the webapp needs to be installed once after the firmware update.
+- When updating through USB, the webapp needs to be installed after the firmware.
+
+After the webapp is installed, the firmware can be updated with a single step from a release zip file. So the first time you update from an older firmware, you need to do two steps: first install the webapp, then update the firmware. After that, all future updates are a single step as before.
+
+See [update-firmware-from-a-release](wiki/update-firmware-from-a-release.md).
 
 ## Setup
 

@@ -17,7 +17,10 @@ namespace
     {
         { "/carstate.html", "text/html; charset=utf-8", carstate_html, carstate_html_size },
         { "/monitor.html", "text/html; charset=utf-8", monitor_html, monitor_html_size },
-        { "/styles.css", "text/css", styles_css, styles_css_size }
+        { "/styles.css", "text/css", styles_css, styles_css_size },
+        // Installs the web app and the firmware; works without an installed app.
+        { "/update", "text/html; charset=utf-8", update_html, update_html_size },
+        { "/update.js", "text/javascript", update_js, update_js_size }
     };
 }
 
@@ -29,7 +32,9 @@ const HttpRoute* StaticPageEndpoints::GetRoutes(size_t& count) const
         { "/index.html", HTTP_GET, &DispatchToGroup<StaticPageEndpoints, &StaticPageEndpoints::RedirectToApp> },
         { "/carstate.html", HTTP_GET, getPage },
         { "/monitor.html", HTTP_GET, getPage },
-        { "/styles.css", HTTP_GET, getPage }
+        { "/styles.css", HTTP_GET, getPage },
+        { "/update", HTTP_GET, getPage },
+        { "/update.js", HTTP_GET, getPage }
     };
     count = sizeof(routes) / sizeof(routes[0]);
     return routes;

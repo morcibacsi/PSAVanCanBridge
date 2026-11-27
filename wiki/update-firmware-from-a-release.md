@@ -21,8 +21,8 @@ download tool using those addresses. In particular, the bootloader address is
 The remaining addresses are `0x8000` for `partitions.bin`, `0xe000` for
 `ota_data_initial.bin`, and `0x10000` for `firmware.bin`.
 
-For an OTA update of a device that is already running compatible firmware, upload
-only `firmware.bin` from the device setup page.
+`app-bundle.json` in the archive is the web app. It is not flashed: install it
+over Wi-Fi after the USB flash (see [Installing the web app](#installing-the-web-app) below).
 
 ![components](../images/wiki/fw_install_03.png)
 
@@ -31,3 +31,51 @@ only `firmware.bin` from the device setup page.
 When you see the following in the command line, you should press (and hold) the Boot button on your board for 2-3 seconds, until it starts writing the data.
 
 ![components](../images/wiki/fw_install_04.png)
+
+## [Installing the web app](#installing-the-web-app)
+
+The web app is stored on the bridge's file system, not in the firmware. After a
+USB flash (or on a bridge updated from an older firmware) the opening the setup page just shows "The web
+app is not installed on the bridge". To install it:
+
+1. Connect a phone or computer to the bridge's Wi-Fi.
+2. Open `http://<bridge address>/update` (for example `http://192.168.100.1/update`).
+3. Pick the release zip for your board (the same archive you flashed from) or the plain `app-bundle.json` file and press Update. The page installs only the web app; nothing restarts.
+4. Now the webapp is available at `http://<bridge address>/` (for example `http://192.168.100.1/`).
+
+Your settings are kept.
+
+<table>
+    <tr>
+        <td>
+            <img align="left" width="300" src="../images/wiki/ota_update/ota_update_3100_1.jpg"/>
+        </td>
+        <td>
+            <img align="left" width="300" src="../images/wiki/ota_update/ota_update_3100_2.jpg"/>
+        </td>
+    </tr>
+</table>
+
+## [Updating over Wi-Fi on firmware v3.9.2 or newer](#ota-update-v392-or-newer)
+
+* Open Setup > Device > Firmware update on a phone or computer (it opens
+`http://<bridge address>/update`), pick the release zip for your board and
+press Update.
+* The page installs the web app and the firmware at the same time.
+* The bridge restarts once; reconnect to its Wi-Fi if needed.
+* You can also pick a
+plain `firmware.bin` or `app-bundle.json`.
+
+### [Bridges with a firmware v3.9.2 or older](#ota-update-v392-or-older)
+
+* Extract `firmware.bin` from the zip and upload it from the Setup page as before.
+
+<table>
+    <tr>
+        <td>
+            <img align="left" width="300" src="../images/wiki/ota_update/ota_update_392.jpg"/>
+        </td>
+    </tr>
+</table>
+
+* After the restart the setup page says the web app is not installed: follow [Installing the web app](#installing-the-web-app) to install it.

@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {copy, getValue, setValue, sections, options, label, range, itemLabel, vinText, validate, parseDraft, display,
     changes, nacApp} from '../setup/model';
 import {useNacApp, NacAppView, nacSummary} from '../setup/NacApp';
-import {updateUrl, uploadBlocker, uploadFirmware} from '../setup/firmwareUpdate';
+import {updateBlocker, openUpdatePage} from '../setup/firmwareUpdate';
 import {stamp, plural} from '../format';
 import {useWide, Frame, Nav, Dot, Row, Switch, Choice, Options, Stepper, Buttons, Button} from '../components/ui';
 
@@ -32,7 +32,6 @@ export default function SetupPage({bridge, onExit, resume}) {
     const [manual, setManual] = useState('');
     const [wide, root] = useWide();
     const pending = useRef([]);
-    const picker = useRef(null);
     const alive = useRef(true);
 
     // Every bridge request is cancelled when the page closes; late answers are ignored.
@@ -180,30 +179,6 @@ export default function SetupPage({bridge, onExit, resume}) {
             setBusy(''); setNotice({kind: 'ok', text: 'Restart requested. Reload settings when the bridge is back.'});
         });
     }
-    // Firmware update: pick the .bin here, confirm, then post it over HTTP.
-    function pickFirmware(event) {
-        const file = event.target.files && event.target.files[0];
-        event.target.value = '';
-        if (!file) { return; }
-        confirm('Firmware update', 'Upload ' + file.name + ' (' + Math.ceil(file.size / 1024) + ' KB)? The bridge ' +
-            'installs it and restarts; settings are kept. Keep this page open until it finishes.', 'Update',
-            () => updateFirmware(file));
-    }
-    function updateFirmware(file) {
-        setOverlay(null); setNotice(null); setBusy('Uploading firmware...');
-        let cancel = null;
-        cancel = uploadFirmware(window, updateUrl(bridge.endpoint), file, clock && clock.chip, fraction => {
-            if (alive.current) {
-                setBusy(fraction < 1 ? 'Uploading firmware ' + Math.floor(fraction * 100) + '%...' : 'Installing firmware...');
-            }
-        }, error => {
-            pending.current = pending.current.filter(item => item !== cancel);
-            if (!alive.current) { return; }
-            if (error) { fail('Firmware update failed')(error); return; }
-            setBusy(''); setNotice({kind: 'ok', text: 'Firmware installed. The bridge restarts; reload this page when it is back.'});
-        });
-        pending.current.push(cancel);
-    }
     function confirm(title, text, action, run, previous) {
         setOverlay({type: 'confirm', title, text, action, run, back: previous || null});
     }
@@ -275,11 +250,10 @@ export default function SetupPage({bridge, onExit, resume}) {
             '@restart': ['Restart bridge', 'Needed after protocol or RTC changes.',
                 button('Restart', () => confirm('Restart bridge', 'The bridge restarts and is unavailable for a moment.' +
                     (changed.length ? ' Unsaved changes are not included.' : ''), 'Restart', restart))],
-            '@update': ['Firmware update', uploadBlocker(window, bridge) || 'Upload the firmware .bin built for this bridge.',
-                <span><input type="file" ref={picker} accept=".bin,application/octet-stream" className="st-file"
-                    aria-label="Firmware file" onChange={pickFirmware} />
-                    <Button disabled={busy || !!uploadBlocker(window, bridge)}
-                        onClick={() => picker.current && picker.current.click()}>Update</Button></span>],
+            '@update': ['Firmware update', updateBlocker(window, bridge) ||
+                'Opens the update page of the bridge: pick the release zip there (web app and firmware).',
+                <Button disabled={busy || !!updateBlocker(window, bridge)}
+                    onClick={() => openUpdatePage(window, bridge.endpoint)}>Update</Button>],
             '@backup': ['Backup & restore', 'Copy or paste all settings as JSON.',
                 button('Open', () => setOverlay({type: 'json', text: pretty(draft), message: ''}))]
         };

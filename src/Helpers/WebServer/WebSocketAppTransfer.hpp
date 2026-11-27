@@ -10,6 +10,7 @@
 #include <cstring>
 #include <sys/socket.h>
 #include "esp_log.h"
+#include "Helpers/WebApp/WebAppStore.hpp"
 
 // All state and callbacks belong to the HTTP task, never a protocol task.
 class WebSocketAppTransfer
@@ -21,6 +22,9 @@ class WebSocketAppTransfer
 
   private:
     static constexpr size_t CHUNK_SIZE = 64 * 1024;
+    // From a file (the app on littlefs): one read and one frame per HTTP work item. chunks-v1
+    // messages are at most 8 KiB (what the loaders and nac-appserver expect).
+    static constexpr size_t FILE_CHUNK_SIZE = 8 * 1024;
     static constexpr size_t GZIP_HEADER_SIZE = 10;
     static constexpr size_t GZIP_TRAILER_SIZE = 8;
 
@@ -41,6 +45,12 @@ class WebSocketAppTransfer
     size_t length;
     size_t offset = 0;
     Inflater* inflater = nullptr;
+    // File mode: the app on littlefs, read at `offset` up to `fileSize`. A new app (another
+    // generation) ends the transfer rather than mixing two files.
+    const WebAppStore* store = nullptr;
+    unsigned generation = 0;
+    uint8_t* fileBuffer = nullptr;
+    size_t fileSize = 0;
     bool firstFrame = true;
     bool chunkMessages = false;
     size_t resumeOffset = 0;
@@ -60,6 +70,7 @@ class WebSocketAppTransfer
     ~WebSocketAppTransfer()
     {
         delete inflater;
+        delete[] fileBuffer;
         auto** entry = &transfers;
         while (*entry != this)
             entry = &(*entry)->next;
@@ -119,6 +130,24 @@ class WebSocketAppTransfer
         offset += size;
     }
 
+    bool NextFilePayload(const uint8_t*& payload, size_t& size, bool& final)
+    {
+        if (store->Generation() != generation)
+            return false;
+        const size_t remaining = fileSize - offset;
+        const size_t want = remaining > FILE_CHUNK_SIZE ? FILE_CHUNK_SIZE : remaining;
+        const long got = store->Read(offset, fileBuffer, want);
+        if (got != long(want))
+            return false;
+        payload = fileBuffer;
+        size = want;
+        offset += want;
+        final = offset == fileSize;
+        return true;
+    }
+
+    size_t TotalSize() const { return store ? fileSize : inflater ? inflater->expectedSize : length; }
+
     // Inflates until the window wraps or the stream ends.
     bool NextInflatedPayload(const uint8_t*& payload, size_t& size, bool& final)
     {
@@ -157,7 +186,7 @@ class WebSocketAppTransfer
             char metadata[192];
             const int count = snprintf(metadata, sizeof(metadata),
                 "{\"ok\":true,\"id\":\"app-bundle\",\"type\":\"js\",\"transfer\":\"chunks-v1\",\"totalBytes\":%u,\"offset\":%u,\"bundleId\":\"%s\"}",
-                unsigned(transfer->inflater->expectedSize), unsigned(transfer->resumeOffset), transfer->bundleId);
+                unsigned(transfer->TotalSize()), unsigned(transfer->resumeOffset), transfer->bundleId);
             httpd_ws_frame_t frame = {};
             frame.type = HTTPD_WS_TYPE_TEXT;
             frame.payload = reinterpret_cast<uint8_t*>(metadata);
@@ -177,12 +206,18 @@ class WebSocketAppTransfer
             transfer->Release();
             return;
         }
-        if (transfer->inflater == nullptr)
+        if (transfer->store != nullptr)
+        {
+            stage = "read";
+            if (!transfer->NextFilePayload(payload, size, final))
+                result = ESP_FAIL; // Unreadable, or replaced by an upload meanwhile.
+        }
+        else if (transfer->inflater == nullptr)
             transfer->NextPlainPayload(payload, size, final);
         else if (!transfer->NextInflatedPayload(payload, size, final))
             result = ESP_FAIL; // Corrupt asset: close without completing the message.
 
-        if (result == ESP_OK && transfer->resumeOffset > 0)
+        if (result == ESP_OK && transfer->inflater != nullptr && transfer->resumeOffset > 0)
         {
             // Deflate needs its prefix to rebuild the window. Discard one
             // window per HTTP work item, without retransmitting those bytes.
@@ -238,8 +273,8 @@ class WebSocketAppTransfer
         {
             // A failed socket write may have left a frame incomplete, so only
             // send a reason when the stream is still at a message boundary.
-            const char* reason = strcmp(stage, "inflate") == 0 ?
-                "App decompression failed." : "Cannot schedule app transfer.";
+            const char* reason = strcmp(stage, "inflate") == 0 ? "App decompression failed." :
+                strcmp(stage, "read") == 0 ? "App read failed or replaced." : "Cannot schedule app transfer.";
             uint8_t failure[64] = { 0x03, 0xF3 }; // 1011
             const size_t reasonSize = strlen(reason);
             memcpy(failure + 2, reason, reasonSize);
@@ -306,6 +341,44 @@ class WebSocketAppTransfer
     }
 
   public:
+    // The app on littlefs, as stored (an ASCII app-bundle envelope: chunks may end at any
+    // byte). A resume starts at resumeOffset directly.
+    static esp_err_t StartFile(httpd_req_t* req, const WebAppStore* app, bool chunks, size_t resumeOffset,
+        const char* bundleId)
+    {
+        auto* transfer = new (std::nothrow) WebSocketAppTransfer(req, nullptr, 0);
+        if (transfer == nullptr)
+            return ESP_ERR_NO_MEM;
+        transfer->fileBuffer = new (std::nothrow) uint8_t[FILE_CHUNK_SIZE];
+        if (transfer->fileBuffer == nullptr)
+        {
+            delete transfer;
+            return ESP_ERR_NO_MEM;
+        }
+        transfer->store = app;
+        transfer->generation = app->Generation();
+        transfer->fileSize = app->Size();
+        if (chunks && resumeOffset < transfer->fileSize)
+        {
+            transfer->resumeOffset = resumeOffset;
+            transfer->offset = resumeOffset;
+        }
+        transfer->chunkMessages = chunks;
+        transfer->bundleId = bundleId;
+        const esp_err_t sendOverride = httpd_sess_set_send_override(req->handle, transfer->socket, SendAll);
+        if (sendOverride != ESP_OK)
+        {
+            delete transfer;
+            return sendOverride;
+        }
+        req->sess_ctx = transfer;
+        req->free_ctx = OnSessionClosed;
+        const esp_err_t result = httpd_queue_work(req->handle, SendNextChunk, transfer);
+        if (result != ESP_OK)
+            transfer->Release();
+        return result;
+    }
+
     // httpd_stop() joins the HTTP task and frees session contexts, but can
     // discard queued work behind its shutdown message. Release those owners
     // only after the task has stopped, when no callback can still use them.

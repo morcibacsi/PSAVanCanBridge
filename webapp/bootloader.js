@@ -45,6 +45,35 @@
         window.NacBoot = controller;
     }
 
+    // The firmware runs, but no web app is installed (new board, or updated from a
+    // firmware that still had the app built in). Not a transfer problem to retry.
+    function appMissing() {
+        var host = endpoint.replace(/^wss?:\/\//, '').replace(/\/.*$/, '');
+        var error = new Error('The web app is not installed on the bridge.');
+        error.appMissing = true;
+        error.updateUrl = 'http://' + host + '/update';
+        return error;
+    }
+
+    // On the NAC (window.Device) the address is text to type on a phone; elsewhere
+    // it is a link that opens the update page in a new tab.
+    function showAppMissing(error) {
+        var link;
+        status.textContent = error.message + ' On a phone or computer connected to the Wi-Fi of the bridge, open ';
+        if (window.Device) {
+            status.appendChild(document.createTextNode(error.updateUrl));
+        } else {
+            link = document.createElement('a');
+            link.href = error.updateUrl;
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.style.color = '#9fd0ff';
+            link.textContent = error.updateUrl;
+            status.appendChild(link);
+        }
+        status.appendChild(document.createTextNode(' and install the release zip, then tap Retry.'));
+    }
+
     function dispose() {
         disposed = true;
         if (pending) { pending(); }
@@ -130,8 +159,12 @@
             if (disposed) { return; }
             if (error) {
                 retry.disabled = false;
-                status.textContent = 'App loading failed while ' + phase + ': ' +
-                    (error.message || String(error)) + (total ? ' Received ' + progress() + '.' : '') + ' You can retry.';
+                if (error.appMissing) {
+                    showAppMissing(error);
+                } else {
+                    status.textContent = 'App loading failed while ' + phase + ': ' + (error.message || String(error)) +
+                        (total ? ' Received ' + progress() + '.' : '') + ' You can retry.';
+                }
             }
             if (typeof callback === 'function') { callback(error || null); }
         }
@@ -236,6 +269,7 @@
                     phase = 'checking the app';
                     if (!reply || reply.ok !== true || reply.id !== 'app-bundle' || reply.type !== 'js' ||
                             typeof reply.content !== 'string') {
+                        if (reply && reply.error === 'app-missing') { throw appMissing(); }
                         throw new Error(reply && reply.error || 'Invalid app response.');
                     }
                     phase = 'starting the app';

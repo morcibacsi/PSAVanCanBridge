@@ -21,6 +21,22 @@ export const BRIDGE_RECHECK_MS = 5000;
 
 // Every page owns the whole screen through the shared Frame (top bar, back and scrolling);
 // back returns Home (or Reload app for its tools), which resets the page's state.
+// A notice that needs an answer (a newer app, the loader update): a dialog in the middle of the
+// screen over a dimmed app, large enough to read and tap while driving. buttons: [label, onClick,
+// primary, disabled].
+function Popup({id, title, text, buttons}) {
+    return <div className="app-popup">
+        <div className="app-popup-cell">
+            <div className="app-popup-box" role="dialog" aria-modal="true" aria-label={title} data-testid={id}>
+                <div className="app-popup-title">{title}</div>
+                <div className="app-popup-text">{text}</div>
+                <div className="app-popup-btns">{buttons.map(item => <button type="button" key={item[0]}
+                    className={item[2] ? 'app-popup-primary' : ''} disabled={!!item[3]} onClick={item[1]}>{item[0]}</button>)}</div>
+            </div>
+        </div>
+    </div>;
+}
+
 export default function App({platform}) {
     const [page, setPage] = useState('home');
     const [resume, setResume] = useState(null);
@@ -102,15 +118,14 @@ export default function App({platform}) {
     }, []);
     const Page = PAGES[page];
     return <div className="app-shell">
-        {newerApp && loaderUpdated === null ? <div className="app-toast" role="status" data-testid="newer-app">
-            {reloading ? 'Loading the newer app...' : 'A newer app has arrived from the bridge.'}
-            <button type="button" disabled={reloading} onClick={reloadNewer}>Reload now</button>
-            <button type="button" disabled={reloading} onClick={() => setNewerApp(false)}>Later</button>
-        </div> : null}
-        {loaderUpdated !== null ? <div className="app-toast" role="status" data-testid="loader-updated">
-            NAC loader updated to v{loaderUpdated}. It takes effect after the next NAC restart.
-            <button type="button" onClick={() => setLoaderUpdated(null)}>Dismiss</button>
-        </div> : null}
+        {newerApp && loaderUpdated === null ? <Popup id="newer-app"
+            title={reloading ? 'Loading the newer app...' : 'A newer app has arrived from the bridge.'}
+            text="Reload now to start it, or keep this one until the next start."
+            buttons={[['Reload now', reloadNewer, true, reloading], ['Later', () => setNewerApp(false), false, reloading]]} /> : null}
+        {loaderUpdated !== null ? <Popup id="loader-updated"
+            title={'NAC loader updated to v' + loaderUpdated + '.'}
+            text="It takes effect after the next NAC restart."
+            buttons={[['Dismiss', () => setLoaderUpdated(null), true]]} /> : null}
         {Page ? <Page platform={platform} bridge={bridge} onOpen={setPage}
             resume={page === 'setup' ? resume : null}
             onExit={() => { setResume(null); setPage(RELOAD_TOOLS[page] ? 'reload' : 'home'); }} /> :

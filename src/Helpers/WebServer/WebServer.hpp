@@ -13,6 +13,8 @@
 #include "Platform/Esp/Helpers/WebServer/Endpoints/NacUrlEndpoints.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/OtaUpdateEndpoint.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/StaticPageEndpoints.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/WebAppEndpoints.hpp"
+#include "Helpers/WebApp/WebAppStore.hpp"
 #include "../CarState.hpp"
 #include "../FuelRefillTracker.hpp"
 #include "../PSADiag/PsaDiagLib.h"
@@ -23,6 +25,8 @@
 class WebServer {
   private:
     WifiManager* _wifiManager = nullptr;
+    // The web app on littlefs (mounted before the server is created).
+    WebAppStore _webApp{"/littlefs/www"};
 
     DeviceApiEndpoints _deviceApiEndpoints;
     CarStateEndpoints _carStateEndpoints;
@@ -42,14 +46,16 @@ class WebServer {
     AppWebSocketEndpoint _appWebSocket;
     StaticPageEndpoints _staticPages;
     OtaUpdateEndpoint _otaUpdate;
+    WebAppEndpoints _webAppEndpoints;
 
-    HttpEndpointGroup* const _groups[7] =
+    HttpEndpointGroup* const _groups[8] =
     {
         &_diagWebSocket,
         &_appWebSocket,
         &_staticPages,
         &_deviceApiEndpoints,
         &_otaUpdate,
+        &_webAppEndpoints,
         &_carStateEndpoints,
         &_fuelTrackerEndpoints
     };
@@ -79,8 +85,10 @@ class WebServer {
         _fuelTrackerEndpoints(fuelRefillTracker),
         _nacUrlEndpoints(carState),
         _diagWebSocket(carState, webSocketSerial),
-        _appWebSocket(_apiCommandGroups, sizeof(_apiCommandGroups) / sizeof(_apiCommandGroups[0]))
+        _appWebSocket(_apiCommandGroups, sizeof(_apiCommandGroups) / sizeof(_apiCommandGroups[0]), &_webApp),
+        _webAppEndpoints(carState, &_webApp)
     {
+        _webApp.Load();
     }
 
     void CreateWebServer();

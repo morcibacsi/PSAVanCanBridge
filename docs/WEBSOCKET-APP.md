@@ -10,6 +10,9 @@ The existing web server exposes the application at `192.168.100.1` in AP mode:
 - The bootloader connects to `ws://192.168.100.1/?resource=app-bundle&transfer=chunks-v1`.
   This receives transfer metadata followed by chunks of a JSON envelope with
   `ok: true`, `id: "app-bundle"`, `type: "js"`, and `content` containing `data/app.js`.
+  The bridge reads it from `/littlefs/www/app-bundle.json`. Without an installed
+  app it answers `{"ok":false,"id":"app-bundle","error":"app-missing"}` instead,
+  and the bootloader shows the address of the update page, `/update`.
 
 The bootloader requests `?resource=app-bundle&transfer=chunks-v1`. The server
 first sends a text metadata message with `ok: true`, `id: "app-bundle"`,
@@ -28,7 +31,8 @@ keeps complete received chunks in browser RAM, and reconnects with
 `&offset=<received bytes>&bundleId=<fingerprint>`. Only complete messages count
 toward the offset; an interrupted message is requested again. The server accepts
 the offset only for the same bundle. The ID is the first 32 lowercase hex digits
-of SHA-256 of the exact ASCII JSON envelope, calculated during the firmware build.
+of SHA-256 of the exact ASCII JSON envelope, calculated by the bridge when it
+loads the app file.
 For a different ID or an offset outside the envelope, it returns `offset: 0` and
 the current ID; the loader discards its old chunks and starts the new app cleanly.
 Malformed resume query parameters are refused. The browser checks the returned
@@ -42,9 +46,10 @@ and mount errors, or an explicit server close with code 1011, stop without autom
 retry. Closing the page or disposing the bootloader drops the in-memory progress.
 No app code is executed until the complete envelope is received and validated.
 
-The ESP rebuilds its deflate window by inflating and discarding the prefix,
-one 8 KiB window per queued HTTP work item, then sends only the requested suffix.
-It needs no retained server session, additional full-app RAM buffer or bus-task work.
+The ESP seeks to the requested offset in the app file and sends only the
+suffix, reading 8 KiB per queued HTTP work item. It needs no retained server
+session, full-app RAM buffer or bus-task work. If the app is replaced during a
+transfer, the transfer ends with 1011 ("App read failed or replaced.").
 
 Requests without `transfer=chunks-v1` retain the original single-message format,
 fragmented into frames of at most 65,536 bytes (8,192 bytes for the app bundle).
@@ -58,21 +63,21 @@ Transfer sockets install a send override that completes partial writes and
 retries interrupted writes before sending another header or payload. Socket
 errors stop the transfer; serial logs include the stage and byte offsets.
 
-`scripts/prebuild_script.py` embeds the bootloader uncompressed and the app bundle
-as gzip compressed with an 8 KiB deflate window (`APP_BUNDLE_WINDOW_BITS`). The
-firmware inflates the bundle with the ROM `tinfl_decompress` while streaming, so
-the browser still receives plain JSON text. Each transfer allocates about 19 KiB
-(the 11 KiB inflater plus the 8 KiB window, which is also the frame payload) only
-while it runs. The window must not exceed `WebSocketAppTransfer::WINDOW_SIZE`.
-ASCII JSON escaping is performed at build time. A normal PlatformIO firmware build
-regenerates `gzipped_webpage_data.h`; no filesystem upload is needed for these
-assets. Open `http://192.168.100.1/` in a browser to start the loader.
+`scripts/prebuild_script.py` embeds the bootloader uncompressed; the app is not
+embedded. `scripts/package_firmware.py` wraps `data/app.js` in the ASCII JSON
+envelope as `app-bundle.json` in the release zip, and the bridge's `/update` page
+installs it (`POST /api/webapp?sha256=`, checked and swapped in by rename, no
+restart). The bridge stores and sends the envelope uncompressed. Each transfer
+allocates an 8 KiB read buffer (the frame payload) only while it runs. Open
+`http://192.168.100.1/` in a browser to start the loader, and
+`http://192.168.100.1/update` to install the app.
 
 ## NAC app source
 
 The app's source lives in `webapp/` (see `webapp/AGENTS.md`). The firmware embeds
-the committed `data/bootloader.js` and `data/app.js`, so firmware builds need no
-Node. After changing the app, run
+the committed `data/bootloader.js`, and the release zip carries `data/app.js`. A
+local PlatformIO build runs the step below itself when `webapp/` changed (and only
+warns without Node); CI builds use the committed files. To run it on its own:
 
 ```powershell
 python scripts/update_webapp.py
@@ -84,14 +89,17 @@ app change. `python scripts/update_webapp.py --check` fails when `data/` does no
 match a fresh build. The prebuild
 script picks them up through its normal `data` directory scan, along with
 `data/wsloader.html`. It does not look outside `data` or impose file-size limits.
-The build fails if `app.js`, `bootloader.js` or `wsloader.html` is missing.
+It skips `app.js`. The build fails if `bootloader.js`, `wsloader.html`,
+`update.html` or `update.js` is missing.
 
 `data/` holds exactly the assets the firmware serves:
 
 | File | Served as |
 |---|---|
 | `wsloader.html` | `GET /`, gzip; opens the app WebSocket |
-| `bootloader.js`, `app.js` | over the `/` WebSocket (see above) |
+| `bootloader.js` | over the `/` WebSocket (see above) |
+| `app.js` | not compiled in: the release zip's `app-bundle.json`, installed on littlefs and sent over the `/` WebSocket |
+| `update.html`, `update.js` | `GET /update` and `/update.js`, gzip: installs the app and the firmware |
 | `carstate.html`, `monitor.html`, `styles.css` | plain HTTP pages (`StaticPageEndpoints`), gzip |
 
 Every other `.html`, `.css` or `.js` file in `data/` is also embedded gzip-compressed
@@ -104,9 +112,10 @@ bootloader. The NAC browser receives both WebSocket payloads uncompressed; HTTP 
 the original gzip generation. Only the exact `app-bundle` identifier is
 accepted; unknown resources receive an `ok: false` JSON response.
 
-The ESP32 serves the artifacts embedded in its firmware. Unlike the PC server,
-it cannot read current PC files on each request. Rebuild and flash firmware to
-deploy updated artifacts; Reload app then retrieves that embedded version.
+The ESP32 serves the bootloader from its firmware and the app from littlefs.
+Unlike the PC server, it cannot read current PC files on each request. Install a
+new `app-bundle.json` through `/update` to deploy an app change (a firmware
+build only for bootloader changes); Reload app then retrieves it.
 
 Application sockets use their own handshake callback and transfer state. They
 never become diagnostics clients, change `DiagConnected`, or feed `PsaDiagLib`.
@@ -123,8 +132,8 @@ no transfer work runs in the protocol tasks or allocates a 64 KiB RAM buffer.
 ## App API (`/?api=1`)
 
 The Setup and Dashboard pages send device commands over WebSocket because the NAC
-browser cannot use XHR (the firmware update, which only phones and computers can
-run, posts the image to the HTTP route `POST /api/update` instead). Each command opens its own socket at `/?api=1`, sends one
+browser cannot use XHR (firmware and app uploads run only on the bridge's
+`/update` page, from a phone or computer, over HTTP). Each command opens its own socket at `/?api=1`, sends one
 JSON text message `{"method", "path", "data"}` (up to 16 KiB) and receives one
 reply, `{"ok": true, "data": ...}` or `{"ok": false, "error": "..."}`, followed
 by a normal close. `AppApiWebSocket` looks the command up in the `ApiCommandGroup`s

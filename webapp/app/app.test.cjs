@@ -282,7 +282,8 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
                 deliver(socket, state.startup, loader);
             } else {
                 assert.ok(url.startsWith(endpoint.replace(/[?#].*$/, '') + '?resource=app-bundle&transfer=chunks-v1'));
-                deliver(socket, state.resource, JSON.stringify({ok: true, id: 'app-bundle', type: 'js', content: state.source}));
+                deliver(socket, state.resource, JSON.stringify(state.bundleReply ||
+                    {ok: true, id: 'app-bundle', type: 'js', content: state.source}));
             }
         }, 0);
     };
@@ -1196,9 +1197,9 @@ test('Setup clock, VIN and restart actions confirm first and use the bridge comm
         await s.press(s.buttonIn(s.q('.st-main'), 'Restart'));
         await s.idle();
         assert.match(s.status(), /Restart requested/);
-        // A phone or computer browser can update the firmware.
+        // A phone or computer browser can open the update page.
         assert.equal(s.buttonIn(s.row('@update'), 'Update').disabled, false);
-        assert.match(s.row('@update').textContent, /Upload the firmware \.bin/);
+        assert.match(s.row('@update').textContent, /update page of the bridge: pick the release zip/);
     } finally { b.close(); }
 });
 
@@ -1233,68 +1234,17 @@ test('Setup learns manual gear ratios from one car state read per tap', async ()
     } finally { b.close(); }
 });
 
-test('Firmware update posts the chosen image to the bridge over HTTP and reports progress', async () => {
+test('Firmware update opens the bridge update page on the bridge host', async () => {
     const b = browser('ws://0xc0a86401/');
     const s = setup(b);
-    const requests = [];
-    b.w.XMLHttpRequest = function () { this.upload = {}; requests.push(this); };
-    b.w.XMLHttpRequest.prototype.open = function (method, url) { this.method = method; this.url = url; };
-    b.w.XMLHttpRequest.prototype.send = function (body) { this.body = body; };
-    b.w.XMLHttpRequest.prototype.abort = function () { this.aborted = true; };
+    const opened = [];
+    b.w.open = (url, target) => { opened.push([url, target]); return {}; };
     try {
         await s.start();
         await s.open('Device');
-        const input = s.row('@update').querySelector('input[type="file"]');
-        let opened = 0;
-        input.click = () => { opened += 1; };
         await s.press(s.buttonIn(s.row('@update'), 'Update'));
-        assert.equal(opened, 1);
-        const choose = async bytes => {
-            const image = new b.w.File([new b.w.Uint8Array(bytes)], 'firmware.bin');
-            Object.defineProperty(input, 'files', {value: [image], configurable: true});
-            input.dispatchEvent(new b.w.Event('change', {bubbles: true})); await tick();
-            return image;
-        };
-        // ESP32 image header: magic, then the chip ID in bytes 12-13.
-        const header = chip => [0xE9, 0x05, 0x02, 0x20, 0, 0, 0, 0, 0xEE, 0, 0, 0, chip, 0, 0, 0, 1, 2, 3];
-        assert.match(s.row('@firmware').textContent, /Chip: ESP32-C6/);
-        // Not an ESP32 image, or one for another chip: refused without a request.
-        await choose([0x7B, 0x22, 0x6F]);
-        assert.match(s.q('.st-main .st-msg').textContent, /firmware\.bin \(1 KB\)/);
-        await s.press(s.buttonIn(s.q('.st-main'), 'Update'));
-        await until(() => /Firmware update failed/.test(s.status()), 'image check');
-        assert.match(s.status(), /This file is not a firmware image\./);
-        await choose(header(0));
-        await s.press(s.buttonIn(s.q('.st-main'), 'Update'));
-        await until(() => /for ESP32,/.test(s.status()), 'chip check');
-        assert.match(s.status(), /Firmware update failed: This firmware is for ESP32, but this bridge is ESP32-C6\./);
-        assert.equal(requests.length, 0);
-
-        const image = await choose(header(13));
-        await s.press(s.buttonIn(s.q('.st-main'), 'Update'));
-        await until(() => requests.length === 1, 'upload request');
-        const xhr = requests[0];
-        assert.equal(xhr.method, 'POST');
-        assert.equal(xhr.url, 'http://0xc0a86401/api/update');
-        assert.equal(xhr.body, image);
-        assert.equal(s.buttonIn(s.row('@update'), 'Update').disabled, true);
-        xhr.upload.onprogress({lengthComputable: true, loaded: 1, total: 4}); await tick();
-        assert.match(s.status(), /Uploading firmware 25%/);
-        xhr.upload.onprogress({lengthComputable: true, loaded: 4, total: 4}); await tick();
-        assert.match(s.status(), /Installing firmware/);
-        // The bridge's own refusal is shown as it is.
-        xhr.status = 400; xhr.responseText = 'This firmware is for ESP32-C3, but this bridge is ESP32-C6.';
-        xhr.onload(); await tick();
-        assert.match(s.status(), /Firmware update failed: This firmware is for ESP32-C3, but this bridge is ESP32-C6\./);
-
-        await choose(header(13));
-        await s.press(s.buttonIn(s.q('.st-main'), 'Update'));
-        await until(() => requests.length === 2, 'second upload');
-        requests[1].status = 200; requests[1].responseText = 'Update successful, rebooting...';
-        requests[1].onload(); await tick();
-        assert.match(s.status(), /Firmware installed\. The bridge restarts/);
-        // Firmware update is the only HTTP request; the rest stays on WebSocket.
-        assert.ok(b.sockets.every(socket => /^ws:/.test(socket.url)));
+        assert.deepEqual(opened, [['http://192.168.100.1/update', '_blank']]);
+        assert.equal(s.row('@update').querySelector('input[type="file"]'), null);
     } finally { b.close(); }
 });
 
@@ -1306,7 +1256,7 @@ test('On the NAC the firmware update stays unavailable', async () => {
         await s.start();
         await s.open('Device');
         assert.equal(s.buttonIn(s.row('@update'), 'Update').disabled, true);
-        assert.match(s.row('@update').textContent, /the NAC cannot upload files/);
+        assert.match(s.row('@update').textContent, /The NAC cannot pick files\. On a phone or computer .* open http:\/\/.*\/update\./);
     } finally { b.close(); }
 });
 
@@ -2443,6 +2393,31 @@ failures.forEach(([mode, source], index) => {
             assert.equal(b.timers.size, 0);
         } finally { b.close(); }
     });
+});
+
+test('Without an installed app the loader points to /update: a link in a browser, text on the NAC', async () => {
+    for (const nac of [false, true]) {
+        const b = browser('ws://0xc0a8640f/');
+        if (nac) { b.w.Device = {}; }
+        try {
+            b.state.bundleReply = {ok: false, id: 'app-bundle', error: 'app-missing'};
+            await b.start(); await tick();
+            const text = b.w.document.body.textContent;
+            assert.match(text, /The web app is not installed on the bridge\. On a phone or computer connected to the Wi-Fi of the bridge, open http:\/\/0xc0a8640f\/update and install the release zip, then tap Retry\./);
+            assert.doesNotMatch(text, /App loading failed/);
+            const link = b.w.document.querySelector('a');
+            if (nac) {
+                assert.equal(link, null);
+            } else {
+                assert.equal(link.getAttribute('href'), 'http://0xc0a8640f/update');
+                assert.equal(link.target, '_blank');
+            }
+            // Not retried on its own; Retry loads the app once it is installed.
+            assert.equal(b.reconnectTimers.size, 0);
+            b.state.bundleReply = null;
+            await b.click('Retry'); b.button('Dashboard');
+        } finally { b.close(); }
+    }
 });
 
 test('Initial load failure displays Retry and recovers', async () => {

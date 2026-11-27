@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update the bridge</title>
+<style>
+    body{margin:0;background:#17212b;color:#eef3f7;font:16px/1.45 sans-serif}
+    main{max-width:640px;margin:0 auto;padding:20px}
+    h1{font-size:22px;margin:0 0 12px}
+    p{margin:0 0 12px;color:#cfe0ee}
+    .card{background:#1e2c39;border:1px solid #2c3e4f;border-radius:8px;padding:14px;margin:0 0 14px}
+    input[type=file]{display:block;margin:0 0 12px;color:#eef3f7}
+    button{min-height:44px;padding:0 22px;border:1px solid #3b5368;border-radius:6px;background:#2f7fc4;color:#fff;font-size:16px}
+    button:disabled{background:#24435f;color:#9fb2c3}
+    .track{height:10px;background:#344454;border-radius:5px;margin:14px 0 10px;overflow:hidden}
+    #update-bar{height:10px;width:0;background:#4aa3f0}
+    #update-status.bad{color:#ff8a80}
+    #update-status.ok{color:#8bd88f}
+    small{color:#9fb2c3}
+</style>
+<main>
+    <h1>Update the bridge</h1>
+    <div class="card" id="update-state">Reading the bridge's version...</div>
+    <div class="card">
+        <p>Pick the release zip for this board (or a <code>firmware.bin</code>, or a web app file). The web
+            app is installed first, then the firmware; the bridge restarts once at the end.</p>
+        <input type="file" id="update-file" accept=".zip,.bin,.json">
+        <button type="button" id="update-start">Update</button>
+        <div class="track"><div id="update-bar"></div></div>
+        <div id="update-status">Use a phone or computer on the bridge's network: the NAC cannot pick files.</div>
+    </div>
+    <small><a href="/" style="color:#9fd0ff">Back to the app</a></small>
+</main>
+<script src="/update.js"></script>

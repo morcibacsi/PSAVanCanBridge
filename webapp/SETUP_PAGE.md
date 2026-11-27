@@ -65,7 +65,7 @@ The page talks to a *bridge* object: `request(method, path, data, done) → canc
 | Restart | `GET reboot` | – | – |
 | Read VIN from radio | `GET getVin` | `{radioType}` (query parameter in HTTP) | – |
 | Learn a gear | `GET carstate.json` | – | car state; `ManualGearRatio` is the steady km/h per 1000 rpm ×10, 0 when not steady |
-| Firmware update | `POST /api/update` over HTTP (XHR), not WebSocket | raw `.bin` body | text; the bridge restarts after 200 |
+| Firmware update | none: opens `http://<bridge>/update` in a new tab | – | – |
 | Start NAC app job | `POST nacUrl` | `{action: 'read'\|'set'\|'restore'\|'restart'\|'wizardClear', ip?, mode?, wizard?}` (`mode` for `set`: `'direct'` default or `'loader'`; `wizard: true` on a step-1 `set` records the loader wizard; `wizardClear` forgets it, no job) | – (starts the job and answers at once) |
 | NAC app job status | `GET nacUrl` | – | `{state, action, step, steps, error?, result?, apIp, staIp?, wizard?}` (`result.kind` may be `'loader'`; `wizard: {ip}` when a loader setup is in progress) |
 
@@ -73,7 +73,7 @@ The page never retries automatically: reboot, VIN reads and NAC jobs have side e
 
 ### WebSocket transport
 
-**Firmware update** is the exception: the firmware accepts the image only as a raw HTTP body, so `app/src/setup/firmwareUpdate.js` posts the chosen `.bin` with XMLHttpRequest to `http(s)://<bridge host>/api/update`, the host of the app's WebSocket endpoint. Before uploading it checks the image header: the magic byte (0xE9) and the chip the image was built for (bytes 12-13) against the `chip` the bridge reports in `GET time`, so a wrong file is refused at once with, for example, "This firmware is for ESP32, but this bridge is ESP32-C6." It shows upload progress and reports the bridge's own refusal text. It is disabled with a reason on the NAC (`window.Device` present), in the demo preview and in browsers without XHR or FileReader. The bridge checks the header too; it reads the rest of a refused upload before answering 400, so the browser receives the message instead of a reset connection.
+**Firmware update** opens the bridge's own update page, `http(s)://<bridge host>/update` (`app/src/setup/firmwareUpdate.js`), in a new tab. That page is compiled into the firmware and works even without an installed app: it reads the release zip, checks the firmware's chip, and uploads the web app (`POST /api/webapp`) first and the firmware (`POST /api/update`) last, so the bridge restarts once. The bridge host is the host of the app's WebSocket endpoint, shown dotted; when the app was served by the NAC app service (`ws://127.0.0.1:18300`), it is the loader's `H` instead. On the NAC (`window.Device` present), which cannot pick files, the row shows the address to open on a phone or computer; in the demo preview it is disabled.
 
 The NAC has no working XHR, so the commands travel over WebSocket. `app/src/setup/socketBridge.js` (`createSocketBridge(endpoint)`, supplied as `platform.bridge`) opens one short-lived socket per command at the app's own endpoint plus `?api=1` (for example `ws://<bridge>/a?api=1`), sends one text message and waits for one reply (15 s timeout), after which the server closes the socket:
 

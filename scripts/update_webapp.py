@@ -3,9 +3,11 @@
   python scripts/update_webapp.py           build, then copy app.js and bootloader.js into data/
   python scripts/update_webapp.py --check   build, then fail if data/ differs from the build
 
-The firmware embeds data/app.js and data/bootloader.js (see scripts/prebuild_script.py),
-so firmware builds never need Node. Run this after changing the app and commit the
-updated data/ files together with the app sources. Requires Node.js and npm.
+The firmware embeds data/bootloader.js (see scripts/prebuild_script.py); data/app.js goes
+into the release zip as app-bundle.json (scripts/package_firmware.py) and is installed on
+the bridge through /update. A PlatformIO build runs this itself when webapp/ changed
+(scripts/build_webapp_if_changed.py); release builds on GitHub use the committed files.
+Commit the updated data/ files together with the app sources. Requires Node.js and npm.
 """
 import os
 from pathlib import Path
