@@ -40,7 +40,7 @@ In order to build the patch lead for AEE2001 -> AEE2004 you are going to need th
 
 Take note that I left out the quadlock socket (only the plug is there) as it has straight wires, except the CAN wires, which I drawn. For this I just bought a quadlock extension cable and removed the CAN wires.
 
-![matt_quadlock_bridge](../images/matt_quadlock_bridge.png)
+![matt_quadlock_bridge](../images/matt_quadlock_bridge.inkscape.svg)
 
 ![matt_quadlock_bridge_patch_lead](../images/matt_quadlock_bridge_patch.jpg)
 
