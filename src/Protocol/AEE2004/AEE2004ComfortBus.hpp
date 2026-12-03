@@ -69,6 +69,9 @@
 #include "Handlers/KML/MessageHandler_1A3_2004.hpp"
 #include "Handlers/KML/MessageHandler_223_2004.hpp"
 
+// The long press logic of the AEE2001 display emulation, shared with this bus
+#include "../AEE2001/Handlers/EMF/TripComputerResetHelper.hpp"
+
 class AEE2004ComfortBus : public IProtocolHandler
 {
     private:
@@ -78,6 +81,8 @@ class AEE2004ComfortBus : public IProtocolHandler
     MessageScheduler* _scheduler;  // Message scheduler injected via constructor.
 
     IConfigStore* _configFile;
+
+    TripComputerResetHelper _tripComputerResetHelper;
 
     ImmediateSignalCallback _immediateSignalCallback;
     FeedbackSignalCallback _feedbackSignalCallback;

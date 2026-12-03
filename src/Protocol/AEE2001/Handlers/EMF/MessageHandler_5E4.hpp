@@ -8,6 +8,7 @@
 
 #include "../../Structs/VAN_5E4.h"
 #include "../../../IMessageHandler.hpp"
+#include "../../../../Helpers/TripResetRequest.hpp"
 
 const uint8_t VAN_COMFORT_STATE_IDLE = 0;
 const uint8_t VAN_COMFORT_SEND_ALIVE = 1;
@@ -69,8 +70,8 @@ class MessageHandler_5E4 : public IMessageHandler<MessageHandler_5E4>
         {
             VanEmfStatusByte0Struct field1{};
             field1.data.keep_alive_van_comfort = GetVanComfortState(carState);
-            field1.data.cumulative_trip_reset  = carState->Ignition && carState->ResetCumulative;
-            field1.data.reset_course_totals    = carState->Ignition && carState->ResetTotals;
+            field1.data.cumulative_trip_reset  = carState->Ignition && TripResetRequest::Trip2(carState);
+            field1.data.reset_course_totals    = carState->Ignition && TripResetRequest::Trip1(carState);
 
             bool emulateDisplay = carState->EMULATE_DISPLAY_ON_SOURCE;
             bool reverseNotEngaged = (carState->IsReverseEngaged == 0);
@@ -104,10 +105,12 @@ class MessageHandler_5E4 : public IMessageHandler<MessageHandler_5E4>
                 if (packet.Status.data.reset_course_totals)
                 {
                     carState->ResetTotals = 0;
+                    carState->HeadUnitResetTrip1Time = 0;
                 }
                 if (packet.Status.data.cumulative_trip_reset)
                 {
                     carState->ResetCumulative = 0;
+                    carState->HeadUnitResetTrip2Time = 0;
                 }
             }
         }

@@ -34,7 +34,7 @@ export function visible(config, path) {
         QUERY_AC_STATUS: source2001 && dest2004,
         SEND_AC_FAN_CHANGES_TO_DISPLAY: dest2004,
         SEND_AC_CHANGES_TO_DISPLAY: dest2004,
-        EMULATE_DISPLAY_ON_SOURCE: source2001,
+        EMULATE_DISPLAY_ON_SOURCE: source2001 || source2004,
         EMULATE_DISPLAY_ON_DESTINATION: false,
         GENERATE_POPUP_FOR_DOOR_STATUS: dest2010,
         MANUAL_GEAR_RATIOS: config.ENABLE_MANUAL_GEARBOX_DISPLAY === true,

@@ -123,6 +123,9 @@ struct CarState
     uint8_t CurrentEmfMode = 7;
     uint8_t ResetTotals = 0;
     uint8_t ResetCumulative = 0;
+    // when the head unit last asked for a trip reset (AEE2010 0x1A9), 0 if it never did
+    uint64_t HeadUnitResetTrip1Time = 0;
+    uint64_t HeadUnitResetTrip2Time = 0;
 
     //168 AEE2010
     CarIndicatorLightsStruct CarIndicatorLights{};

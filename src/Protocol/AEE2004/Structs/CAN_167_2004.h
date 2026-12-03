@@ -15,6 +15,12 @@ const uint8_t ODOMETER_TRIP_INFO_TRIP1 = 2;
 const uint8_t ODOMETER_TRIP_INFO_TRIP2 = 4;
 const uint8_t ODOMETER_TRIP_INFO_NOT_MANAGED_BY_EMF = 7;
 
+// reset_maintenance is inverted: 0 asks the BSI to reset the maintenance counter
+const uint8_t MAINTENANCE_RESET_NOT_REQUESTED = 1;
+
+// Byte 2 with no requests: preconditioning delay at its default (6 x 5 minutes)
+const uint8_t CAN2004_167_GENERAL_REQUEST_IDLE = 0x06;
+
 union Can2004_167Byte1 {
     struct {
         uint8_t trip_data_on_odometer      : 3; // bit 0-2

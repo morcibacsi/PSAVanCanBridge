@@ -13,6 +13,7 @@ AEE2004ComfortBus::AEE2004ComfortBus(
         MessageScheduler* scheduler,
         IConfigStore* configFile
         )
+        : _tripComputerResetHelper(carState)
 {
     _instance = this;
     _carState = carState;
@@ -34,6 +35,7 @@ void AEE2004ComfortBus::RegisterMessageHandlers(ImmediateSignalCallback immediat
     std::get<MessageHandler_168>(handlers).SetImmediateSignalCallback(_immediateSignalCallback);
     std::get<MessageHandler_220>(handlers).SetImmediateSignalCallback(_immediateSignalCallback);
     std::get<MessageHandler_221>(handlers).SetImmediateSignalCallback(_immediateSignalCallback);
+    std::get<MessageHandler_221>(handlers).SetFeedbackSignalCallback(_feedbackSignalCallback);
 
     std::get<MessageHandler_217>(handlers).SetImmediateSignalCallback(_immediateSignalCallback);
     std::get<MessageHandler_217>(handlers).SetFeedbackSignalCallback(_feedbackSignalCallback);
@@ -82,6 +84,15 @@ void AEE2004ComfortBus::GenerateMessages(MessageDirection direction)
         _transportLayer->SendMessage(msg_0f6);
         //*/
 
+        // the bridge answers for the car's removed display, see the 167 handler for when it is sent
+        BusMessage emfMessage = std::get<MessageHandler_167>(handlers).Generate(_carState);
+        _scheduler->AddOrUpdateMessage(emfMessage, _carState->CurrenTime);
+
+        if (_carState->EMULATE_DISPLAY_ON_SOURCE)
+        {
+            _tripComputerResetHelper.Process();
+        }
+
         return;
     }
 
@@ -123,6 +134,11 @@ void AEE2004ComfortBus::HandleFeedbackSignal(FeedbackSignal signal)
                 _configFile->Write();
                 _carState->SAVE_CONFIG = false;
             }
+            break;
+        }
+        case FeedbackSignal::TripComputerDataReceived:
+        {
+            _tripComputerResetHelper.OnTripComputerData();
             break;
         }
         default:

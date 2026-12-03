@@ -9,6 +9,7 @@
 #include "../../Structs/CAN_221_2004.h"
 #include "../../../IMessageHandler.hpp"
 #include "../../../ImmediateSignal.hpp"
+#include "../../../FeedbackSignal.hpp"
 
 class MessageHandler_221 : public IMessageHandler<MessageHandler_221>
 {
@@ -26,6 +27,7 @@ class MessageHandler_221 : public IMessageHandler<MessageHandler_221>
         };
 
         ImmediateSignalCallback _immediateSignalCallback = nullptr;
+        FeedbackSignalCallback _feedbackSignalCallback = nullptr;
 
     public:
         static constexpr uint32_t MessageId = 0x221;
@@ -35,6 +37,7 @@ class MessageHandler_221 : public IMessageHandler<MessageHandler_221>
         }
 
         void SetImmediateSignalCallback(ImmediateSignalCallback immediateSignalCallback) { _immediateSignalCallback = immediateSignalCallback; }
+        void SetFeedbackSignalCallback(FeedbackSignalCallback feedbackSignalCallback) { _feedbackSignalCallback = feedbackSignalCallback; }
 
         BusMessage Generate(CarState* carState)
         {
@@ -70,6 +73,12 @@ class MessageHandler_221 : public IMessageHandler<MessageHandler_221>
 
             carState->RightStickButtonPushed = packet.Field1.data.right_stick_button_pushed;
             carState->LeftStickButtonPushed  = packet.Field1.data.left_stick_button_pushed;
+
+            // the trip reset needs to know how old the button state is
+            if (_feedbackSignalCallback != nullptr)
+            {
+                _feedbackSignalCallback(FeedbackSignal::TripComputerDataReceived);
+            }
 
             carState->InvalidRemainingRange  = packet.Field1.data.remaining_range_invalid;
             carState->InvalidConsumption     = packet.Field1.data.consumption_invalid;

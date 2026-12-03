@@ -171,8 +171,12 @@ void AEE2001ComfortBus::HandleFeedbackSignal(FeedbackSignal signal)
         }
         case FeedbackSignal::ResetTripComputer:
         {
-            BusMessage msgToSend = std::get<MessageHandler_5E4>(handlers).Generate(_carState);
-            _transportLayer->SendMessage(msgToSend, true);
+            // 5E4 is the display's frame, sent only when the bridge emulates the display
+            if (_carState->EMULATE_DISPLAY_ON_SOURCE)
+            {
+                BusMessage msgToSend = std::get<MessageHandler_5E4>(handlers).Generate(_carState);
+                _transportLayer->SendMessage(msgToSend, true);
+            }
             break;
         }
         case FeedbackSignal::TripComputerDataReceived:

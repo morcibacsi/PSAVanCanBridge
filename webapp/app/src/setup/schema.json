@@ -211,7 +211,7 @@
         ],
         "EMULATE_DISPLAY_ON_SOURCE": [
             "Emulate display on source bus",
-            "Enable if you want to emulate the display on the source bus (like AEE2004)"
+            "For cars without the original display. Enables trip reset"
         ],
         "EMULATE_DISPLAY_ON_DESTINATION": [
             "Emulate display on destination bus",

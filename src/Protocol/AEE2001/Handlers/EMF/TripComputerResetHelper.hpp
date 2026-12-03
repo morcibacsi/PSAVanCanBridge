@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "../../../../Helpers/CarState.hpp"
+#include "../../../../Helpers/TripResetRequest.hpp"
 #include "../../../FeedbackSignal.hpp"
 
 class TripComputerResetHelper
@@ -94,7 +95,8 @@ class TripComputerResetHelper
                 _carState->ResetCumulative = 0;
             }
 
-            if (_carState->ResetCumulative || _carState->ResetTotals)
+            // also for a request of the head unit
+            if (TripResetRequest::Trip1(_carState) || TripResetRequest::Trip2(_carState))
             {
                 if (_feedbackSignalCallback)
                 {

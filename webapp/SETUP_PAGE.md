@@ -41,7 +41,7 @@ Changed rows get a blue edge. Invalid values show their message in red in place 
 | Other settings | Any setting the firmware reports that has no section yet | |
 | Device | Firmware version | About (project URL and author; a link on phones and computers, plain text on the NAC), reload, restart, firmware update (phones and computers, not the NAC), backup & restore |
 
-Visibility follows `updateConditionalSections()` in the firmware page. Hidden settings keep their values and are still saved. `SUPPORTED_*_PROTOCOLS`, `MILEAGE_AT_CMB_TRIP_RESET` and `DATETIME` are kept but never edited.
+Visibility follows `updateConditionalSections()` in the firmware page, except that **Emulate display on source bus** also shows for an AEE2004 source, where it enables the trip computer reset. Hidden settings keep their values and are still saved. `SUPPORTED_*_PROTOCOLS`, `MILEAGE_AT_CMB_TRIP_RESET` and `DATETIME` are kept but never edited.
 
 ## Saving
 
