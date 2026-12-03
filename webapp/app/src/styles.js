@@ -29,4 +29,7 @@ export default '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
     'border:1px solid #3b5368;border-radius:8px;background:#24435f;}' +
     '.nac-app .app-popup-btns .app-popup-primary{background:#2f7fc4;border-color:#4aa3f0;}' +
     '.nac-app .app-popup-btns button:disabled{opacity:0.5;}' +
+    // The NAC settings page (nac/NacFrame.jsx) covers the whole screen, past the app's padding.
+    '.nac-app .app-nacpage{position:fixed;top:0;left:0;width:100%;height:100%;border:0;margin:0;z-index:60;' +
+    'background:#17212b;}' +
     setup + dashboard + telecoding + multimedia + home;

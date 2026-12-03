@@ -8,11 +8,12 @@ import {readTheme, watchTheme, themeCss, previewTheme} from './theme';
 
 // Root with the ambience-themed stylesheet. The NAC theme is read once while mounting (two
 // read-only Device getters, so the first frame already has the right colours) and again on
-// HMI.Settings "themeSet".
+// HMI.Settings "themeSet". A function child gets the theme (App passes it to the NAC page).
 function Themed({initial, native, children}) {
     const [theme, setTheme] = useState(initial);
     useEffect(() => native ? watchTheme(() => setTheme(readTheme())) : undefined, []);
-    return <div className="nac-app" data-theme={theme.key}><style type="text/css">{themeCss(css, theme)}</style>{children}</div>;
+    return <div className="nac-app" data-theme={theme.key}><style type="text/css">{themeCss(css, theme)}</style>
+        {typeof children === 'function' ? children(theme) : children}</div>;
 }
 
 function mountContent(container, content, cleanup, preview) {
@@ -33,7 +34,7 @@ function mountContent(container, content, cleanup, preview) {
 // Application entry point called by the WebSocket bootloader.
 export function mount(container, boot) {
     const platform = createPlatform(boot);
-    return mountContent(container, <App platform={platform} />, platform.dispose);
+    return mountContent(container, theme => <App platform={platform} theme={theme} />, platform.dispose);
 }
 
 // Direct page entry point for carstate.html; no bootloader or transport needed.

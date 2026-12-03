@@ -139,6 +139,11 @@ function fakeFirmware() {
     function handle(request) {
         requests.push(request);
         const data = request.data;
+        // The NAC app service answers this itself, also while the bridge is offline (state
+        // firmware.nacPage: {info, text}; info null: no page).
+        if (request.method === 'GET' && request.path === 'nacpage.json' && firmware.nacPage) {
+            return firmware.nacPage.info ? {ok: true, data: firmware.nacPage.info} : {ok: false, error: 'no NAC page'};
+        }
         // As the NAC app service answers while it can't reach the bridge.
         if (firmware.offline) { return {ok: false, error: 'bridge-offline'}; }
         switch (request.method + ' ' + request.path) {
@@ -262,6 +267,26 @@ function browser(endpoint = 'ws://0xc0a86403/a', page) {
                 if (socket.onopen) { socket.onopen({}); }
             } else if (url.endsWith('?report=1')) {
                 if (socket.onopen) { socket.onopen({}); }
+            } else if (/\?nacpage=1(&|$)/.test(url)) {
+                // The NAC app service's page transfer: chunks-v1 metadata, 8192-byte chunks, close.
+                // nacPage.cut: the first transfer breaks off after that many bytes; nacPage.meta
+                // replaces the metadata.
+                const nac = state.firmware.nacPage;
+                const resume = /&offset=(\d+)&bundleId=([0-9a-f]{32})$/.exec(url);
+                const offset = resume ? Number(resume[1]) : 0;
+                nac.urls = (nac.urls || []).concat(url);
+                if (socket.onopen) { socket.onopen({}); }
+                setTimeout(() => {
+                    deliver(socket, 'success', JSON.stringify(nac.meta || {ok: true, id: 'nac-page', type: 'js',
+                        transfer: 'chunks-v1', totalBytes: nac.text.length, offset, bundleId: nac.info.id}));
+                    let sent = 0;
+                    for (let at = offset; at < nac.text.length; at += 8192) {
+                        if (nac.cut && nac.urls.length === 1 && sent >= nac.cut) { break; }
+                        deliver(socket, 'success', nac.text.slice(at, at + 8192));
+                        sent += Math.min(8192, nac.text.length - at);
+                    }
+                    deliver(socket, 'close');
+                }, 0);
             } else if (url.endsWith('?status=1')) {
                 state.statuses = (state.statuses || 0) + 1;
                 if (socket.onopen) { socket.onopen({}); }
@@ -2813,7 +2838,9 @@ test('Served by the NAC app service: a newer app from the bridge is offered once
     const arrives = browser('ws://127.0.0.1:18300');
     try {
         await arrives.start();
-        await until(() => arrives.state.refreshes === 1 && arrives.timers.size > 0, 'start-up check, status timer');
+        // answered (its socket closed), so the status timer is set; Home's nacpage.json has a timer too
+        await until(() => arrives.state.refreshes === 1 && arrives.sockets.some(socket => /refresh=1/.test(socket.url) &&
+            socket.readyState === 3) && arrives.timers.size > 0, 'start-up check, status timer');
         assert.equal(arrives.w.document.querySelector('[data-testid="newer-app"]'), null);
         arrives.state.refreshReply = {ok: true, result: 'downloaded app b2', copy: 'b2', served: 'a1'};
         await arrives.expire();
@@ -2837,4 +2864,118 @@ test('Served by the NAC app service: a newer app from the bridge is offered once
         later.button('Later').click(); await tick();
         assert.equal(later.w.document.querySelector('[data-testid="newer-app"]'), null);
     } finally { later.close(); }
+});
+
+// The NAC settings page (src/nac/): a stand-in for nac-uart-manager's page that records what the
+// app posts to it and whose Back posts 'nac-close' like the real one. Padded past two chunks, and
+// ending in a comment, so a page cut short would not run.
+const NAC_PAGE_TEXT = 'document.body.innerHTML = "<button id=np-back>Back</button>";' +
+    'var got = [];' +
+    'window.addEventListener("message", function (e) { got.push(e.data); document.body.setAttribute("data-got", JSON.stringify(got)); });' +
+    'document.getElementById("np-back").onclick = function () { parent.postMessage("nac-close", "*"); };' +
+    '/*' + 'x'.repeat(20000) + '*/';
+function nacPageOf(text) {
+    const id = require('node:crypto').createHash('sha256').update(text).digest('hex').slice(0, 32);
+    return {info: {title: 'NAC', api: 1, size: text.length, id}, text};
+}
+const hasButton = (b, label) => Array.from(b.w.document.querySelectorAll('button')).some(el => buttonLabel(el) === label);
+const nacFrame = b => b.w.document.querySelector('[data-testid="nac-page"]');
+const nacGot = b => JSON.parse(nacFrame(b).contentDocument.body.getAttribute('data-got') || '[]');
+const plainPalette = theme => JSON.parse(JSON.stringify(theme.palette));
+
+test('Served by the NAC app service, Home offers the NAC settings page; it opens over the app and Back returns', async () => {
+    // scripts on, so the page written into the iframe runs
+    const b = browser('ws://127.0.0.1:18300', '<body></body>');
+    b.state.firmware.nacPage = nacPageOf(NAC_PAGE_TEXT);
+    const themes = loadSource('src/theme.js');
+    let themeId = 2;
+    const listeners = [];
+    b.w.Device = {GetCarBrand() { return 0; }, GetHMITheme() { return themeId; }};
+    b.w.HMI = {Settings: {addEventListener(name, fn) { listeners.push(fn); }, removeEventListener() {}}};
+    try {
+        await b.start();
+        await until(() => hasButton(b, 'NAC'), 'NAC button');
+        assert.ok(b.state.firmware.requests.some(r => r.method === 'GET' && r.path === 'nacpage.json'));
+        await b.click('NAC');
+        await until(() => nacFrame(b) && nacGot(b).length === 1, 'the page, told to open');
+        assert.deepEqual(b.state.firmware.nacPage.urls, ['ws://127.0.0.1:18300?nacpage=1']);
+        // the page has the ambience colours, and the app below isn't rendered meanwhile
+        assert.deepEqual(nacGot(b)[0], {type: 'nac-open', theme: plainPalette(themes.themeFor('AP', 2))});
+        assert.equal(b.w.document.querySelector('.hm-tiles'), null);
+        // the driver changes the ambience while the page is open
+        themeId = 9;
+        listeners.forEach(fn => fn());
+        await until(() => nacGot(b).length === 2, 'the new colours');
+        assert.deepEqual(nacGot(b)[1], {type: 'nac-theme', theme: plainPalette(themes.themeFor('AP', 9))});
+        // its Back removes it, and Home is back (and asks for the page again)
+        const asked = b.state.firmware.requests.filter(r => r.path === 'nacpage.json').length;
+        nacFrame(b).contentDocument.getElementById('np-back').click();
+        await until(() => !nacFrame(b) && b.w.document.querySelector('.hm-tiles'), 'Home again');
+        await until(() => b.state.firmware.requests.filter(r => r.path === 'nacpage.json').length === asked + 1, 'asked again');
+        assert.ok(hasButton(b, 'NAC'));
+    } finally { b.close(); }
+});
+
+test('The NAC page transfer resumes where it broke off; the button needs only the NAC app service', async () => {
+    const b = browser('ws://127.0.0.1:18300', '<body></body>');
+    const nac = b.state.firmware.nacPage = nacPageOf(NAC_PAGE_TEXT);
+    nac.cut = 8192;
+    b.state.firmware.offline = true;
+    try {
+        await b.start();
+        await until(() => hasButton(b, 'NAC'), 'NAC button while the bridge is offline');
+        await b.click('NAC');
+        await until(() => nacFrame(b) && nacFrame(b).contentDocument.getElementById('np-back'), 'the whole page, run');
+        assert.deepEqual(nac.urls, ['ws://127.0.0.1:18300?nacpage=1',
+            'ws://127.0.0.1:18300?nacpage=1&offset=8192&bundleId=' + nac.info.id]);
+    } finally { b.close(); }
+});
+
+test('No NAC button without a NAC page or off the NAC app service; a failed load shows on Home', async () => {
+    // the service has no page; an older service relays nacpage.json to the bridge, which refuses it
+    for (const nac of [{info: null}, undefined]) {
+        const b = browser('ws://127.0.0.1:18300');
+        b.state.firmware.nacPage = nac;
+        try {
+            await b.start();
+            await until(() => b.state.firmware.requests.some(r => r.path === 'nacpage.json'), 'the question');
+            await tick();
+            assert.ok(!hasButton(b, 'NAC'));
+        } finally { b.close(); }
+    }
+    // loaded from the bridge itself: there is no NAC app service to ask
+    const fromBridge = browser();
+    fromBridge.state.firmware.nacPage = nacPageOf(NAC_PAGE_TEXT);
+    try {
+        await fromBridge.start();
+        await pause(400);
+        assert.ok(!fromBridge.state.firmware.requests.some(r => r.path === 'nacpage.json'));
+        assert.ok(!hasButton(fromBridge, 'NAC'));
+    } finally { fromBridge.close(); }
+    // the page went away between the question and the tap
+    const b = browser('ws://127.0.0.1:18300');
+    b.state.firmware.nacPage = Object.assign(nacPageOf(NAC_PAGE_TEXT), {meta: {ok: false, error: 'no NAC page'}});
+    try {
+        await b.start();
+        await until(() => hasButton(b, 'NAC'), 'NAC button');
+        await b.click('NAC');
+        await until(() => /The NAC page is not available: no NAC page/.test(b.w.document.querySelector('.st-sub').textContent),
+            'the problem in the status line');
+        assert.equal(nacFrame(b), null);
+        assert.ok(hasButton(b, 'NAC'));
+    } finally { b.close(); }
+});
+
+test('NAC page info and document are checked', () => {
+    const m = loadSourceWith('src/nac/nacPage.js', {'../setup/socketBridge': {createSocketBridge: () => ({})}});
+    const id = 'b96224b6be01eb81ad6790236da1103d';
+    assert.deepEqual(JSON.parse(JSON.stringify(m.readPageInfo({title: 'NAC', api: 1, size: 43268, id}))),
+        {title: 'NAC', id, size: 43268});
+    assert.equal(m.readPageInfo({title: 'NAC', api: 2, size: 10, id}), null);
+    assert.equal(m.readPageInfo({api: 1, size: 131073, id}), null);
+    assert.equal(m.readPageInfo({api: 1, size: 10, id: 'B96224B6BE01EB81AD6790236DA1103D'}), null);
+    assert.equal(m.readPageInfo(null), null);
+    assert.equal(m.readPageInfo({api: 1, size: 10, id, title: '<b>' + 'x'.repeat(30)}).title, 'NAC');
+    assert.match(m.pageDocument('var a = 1;'), /<body[^>]*><script>var a = 1;<\/script><\/body>/);
+    assert.throws(() => m.pageDocument('x = "</SCRIPT>";'), /cannot be shown/);
 });

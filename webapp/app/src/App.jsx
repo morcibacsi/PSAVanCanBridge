@@ -10,6 +10,8 @@ import DashboardPage from './pages/DashboardPage';
 import TelecodingPage from './pages/TelecodingPage';
 import MultimediaPage from './pages/MultimediaPage';
 import {createDemoBridge} from './setup/bridge';
+import NacFrame from './nac/NacFrame';
+import {DEFAULT_THEME} from './theme';
 
 const PAGES = {reload: ReloadPage, diagnostics: DiagnosticsPage, carStatus: CarStatusPage, setup: SetupPage,
     dashboard: DashboardPage, telecoding: TelecodingPage, multimedia: MultimediaPage};
@@ -37,8 +39,37 @@ function Popup({id, title, text, buttons}) {
     </div>;
 }
 
-export default function App({platform}) {
+export default function App({platform, theme}) {
     const [page, setPage] = useState('home');
+    // The NAC settings page (nac/nacPage.js; only from the NAC app service): asked for each time
+    // Home opens (null: no button), loaded on a tap, then shown over the app until its Back.
+    const [nacInfo, setNacInfo] = useState(null);
+    const [nacLoading, setNacLoading] = useState(false);
+    const [nacText, setNacText] = useState(null);
+    const [nacProblem, setNacProblem] = useState('');
+    const nacLoad = useRef(null);
+    useEffect(() => {
+        if (!platform.nacPage || page !== 'home' || nacText !== null) { return undefined; }
+        const cancel = platform.nacPage.check(info => setNacInfo(info));
+        return () => {
+            cancel();
+            if (nacLoad.current) { nacLoad.current(); nacLoad.current = null; setNacLoading(false); }
+        };
+    }, [page, nacText]);
+    function openNac() {
+        if (nacLoad.current) { return; }
+        setNacProblem('');
+        setNacLoading(true);
+        nacLoad.current = platform.nacPage.load((error, text) => {
+            nacLoad.current = null;
+            setNacLoading(false);
+            if (error) { setNacProblem(error.message); } else { setNacText(text); }
+        });
+    }
+    function closeNac(error) {
+        setNacText(null);
+        if (error) { setNacProblem(error.message); }
+    }
     const [resume, setResume] = useState(null);
     const [loaderUpdated, setLoaderUpdated] = useState(null);
     // A newer app arrived from the bridge after this one was loaded (platform.checkForUpdate).
@@ -117,6 +148,11 @@ export default function App({platform}) {
         return () => { alive.current = false; if (cancel) { cancel(); } if (updateCancel) { updateCancel(); } };
     }, []);
     const Page = PAGES[page];
+    // While the NAC page is open the app below is not rendered (one Preact app at a time on the
+    // NAC); Back brings Home back as it was, notices included.
+    if (nacText !== null) {
+        return <div className="app-shell"><NacFrame page={nacText} theme={theme || DEFAULT_THEME} onClose={closeNac} /></div>;
+    }
     return <div className="app-shell">
         {newerApp && loaderUpdated === null ? <Popup id="newer-app"
             title={reloading ? 'Loading the newer app...' : 'A newer app has arrived from the bridge.'}
@@ -129,5 +165,7 @@ export default function App({platform}) {
         {Page ? <Page platform={platform} bridge={bridge} onOpen={setPage}
             resume={page === 'setup' ? resume : null}
             onExit={() => { setResume(null); setPage(RELOAD_TOOLS[page] ? 'reload' : 'home'); }} /> :
-        <HomePage open={setPage} preview={platform.preview} offline={online === false} />}</div>;
+        <HomePage open={setPage} preview={platform.preview} offline={online === false}
+            nac={nacInfo || nacProblem ? {title: nacInfo ? nacInfo.title : 'NAC', busy: nacLoading, problem: nacProblem,
+                onOpen: openNac} : null} />}</div>;
 }

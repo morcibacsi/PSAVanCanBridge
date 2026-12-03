@@ -2,6 +2,7 @@ import {createSocketBridge} from './setup/socketBridge';
 import {withNacCarState} from './car/nacCarState';
 import {withBridgeStatus} from './setup/bridgeStatus';
 import {LOCAL_HOST} from './setup/loader';
+import {createNacPage} from './nac/nacPage';
 
 // How long Reload waits for the NAC app service to check the bridge for a newer app.
 export const REFRESH_TIMEOUT = 65000;
@@ -105,6 +106,8 @@ export function createPlatform(boot) {
         // whether the bridge can be reached, from the replies (setup/bridgeStatus.js).
         // (the NAC's own frames only from the NAC app service: a NAC without it has none to give)
         bridge: withNacCarState(withBridgeStatus(createSocketBridge(boot.endpoint)), {frames: local}),
+        // The NAC settings page, which only the NAC app service serves (nac/nacPage.js).
+        nacPage: local ? createNacPage(boot.endpoint) : null,
         sendReport: sendReport,
         // stage(name), when given, hears 'checking' while the NAC app service checks the bridge.
         reload: function (callback, stage) {

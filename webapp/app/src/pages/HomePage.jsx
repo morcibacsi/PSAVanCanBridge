@@ -13,11 +13,18 @@ export const NEEDS_BRIDGE = 'Needs the bridge, which can\'t be reached.';
 // Home: the four tools as large tiles filling the screen (2 × 2, one column on phones; see
 // home/styles.js). Reload app sits in the top bar; Car status and Diagnostics open from it.
 // offline: the bridge can't be reached, so the tools that need it are disabled.
-export default function HomePage({open, preview, offline}) {
-    const status = preview ? 'PC preview · no device connection' :
+// nac: {title, busy, problem, onOpen} when the NAC app service has a NAC settings page (App.jsx):
+// a button next to Reload app; it needs only the NAC, so it stays while the bridge is offline.
+export default function HomePage({open, preview, offline, nac}) {
+    const status = nac && nac.problem ? nac.problem : preview ? 'PC preview · no device connection' :
         offline ? 'Bridge not reachable · Setup and Telecoding need it' : 'Choose a tool';
+    const actions = [<Button key="reload" onClick={() => open('reload')}>Reload app</Button>];
+    if (nac) {
+        actions.unshift(<Button key="nac" disabled={nac.busy} onClick={nac.onOpen}>
+            {nac.busy ? 'Opening...' : nac.title}</Button>);
+    }
     return <Frame mods="hm" label="Home" title="PSA VAN-CAN Bridge tools" status={status}
-        actions={<Button onClick={() => open('reload')}>Reload app</Button>}>
+        kind={nac && nac.problem ? 'error' : ''} actions={actions}>
         <nav className="hm-tiles" aria-label="Tools">{TOOLS.map((tool, index) =>
             <div key={tool[0]} className={'hm-cell hm-c' + index}>
                 <button type="button" className={'hm-tile hm-' + tool[0]} data-key={tool[0]}
