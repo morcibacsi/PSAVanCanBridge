@@ -325,7 +325,7 @@ flowchart LR
 
 - **Configuration**: `ConfigFile` reads/writes JSON on LittleFS into `CarState` fields. Protocol choice, emulation flags and head-unit options are all here. Handlers set `CarState::SAVE_CONFIG` and raise `CarSettingsChanged` / `VinReadComplete` to persist changes.
 - **NAC web app**: served through an HTML loader and a bootloader that pulls `app.js` over the WebSocket (`docs/WEBSOCKET-APP.md`); all API traffic is WebSocket JSON, except firmware upload.
-- **Bus log**: both transports call a logger; when the web console selects a network and direction (`CarState::LogNetwork`/`LogDirection`), frames are streamed as text through `WebSocketSerial`.
+- **Bus log**: both transports call a logger; when the web console selects a network and direction (`CarState::LogNetwork`/`LogDirection`), frames are streamed as text through `WebSocketSerial`. Direction 3 streams both directions of the network, each line prefixed with `<` (received by the bridge) or `>` (sent by it); a single direction keeps the plain `ID data` line.
 - **Diagnostics**: two users share the destination bus.
   - `PsaDiagLib` is the interactive console behind `/ws`. While `CarState::DiagConnected` is set, destination frames are passed to it through the diagnostic hook.
   - `UdsChannel` (ISO-TP) is used by automated jobs (`NacUrlJob`, `HeadUnitVinJob`). A job takes `UdsJobLock`; while held, the `destinationClaim` hook routes matching reply frames only to the job, and `PsaDiagLib` sees the bus as busy.

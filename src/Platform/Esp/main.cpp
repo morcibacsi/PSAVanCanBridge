@@ -163,15 +163,23 @@ void PrintMessage(const BusMessage& message)
 
 void PrintMessageToWebSocket(const uint8_t network, const uint8_t direction, const BusMessage& message)
 {
-    if (network == 0 || direction == 0 || network != carState->LogNetwork || direction != carState->LogDirection)
+    // LogDirection: 1 incoming, 2 outgoing, 3 both (a bit mask)
+    if (network == 0 || direction == 0 || network != carState->LogNetwork || (direction & carState->LogDirection) == 0)
     {
         return;
     }
 
     const size_t safeDataLength = (message.dataLength > sizeof(message.data)) ? sizeof(message.data) : message.dataLength;
     char buffer[256];
+    int offset = 0;
+    if (carState->LogDirection == 3)
+    {
+        // Both directions: "<" for a frame the bridge received, ">" for one it sent.
+        // One direction alone keeps the plain "ID data" line.
+        offset = sprintf(buffer, "%c ", direction == 1 ? '<' : '>');
+    }
     //int offset = sprintf(buffer, "<< Id: %03X ", (unsigned int)(message.id));
-    int offset = sprintf(buffer, "%03X ", (unsigned int)(message.id));
+    offset += sprintf(buffer + offset, "%03X ", (unsigned int)(message.id));
     for (size_t i = 0; i < safeDataLength; i++)
     {
         offset += sprintf(buffer + offset, "%02X ", message.data[i]);

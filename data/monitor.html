@@ -36,6 +36,7 @@
         <option value="0">None</option>
         <option value="1">Incoming</option>
         <option value="2">Outgoing</option>
+        <option value="3">Both</option>
     </select>
 
     <input
@@ -267,8 +268,11 @@ function connectWs() {
     socket.onmessage = (e) => {
         if (ws !== socket) return;
         // The bridge batches several frames, one per line, into a message.
+        // Stamped on arrival: drawing pauses while the tab is hidden, and the
+        // saved log must keep the real times.
+        const received = new Date();
         for (const line of String(e.data).split("\n")) {
-            if (line.trim()) pendingFrames.push(line);
+            if (line.trim()) pendingFrames.push({ line, received });
         }
     };
 }
@@ -300,9 +304,9 @@ function processPendingFrames() {
         pendingFrames.length &&
         processed < CONFIG.maxFramesPerRender
     ) {
-        const raw = pendingFrames.shift();
+        const { line: raw, received } = pendingFrames.shift();
         try {
-            handleFrame(raw);
+            handleFrame(raw, received);
         }
         catch (error) {
             console.error("Monitor render failed", error, raw);
@@ -344,7 +348,11 @@ function parse(raw) {
         const p =
             raw.trim().split(/\s+/);
 
+        // "Both" directions: "< ID data" received, "> ID data" sent by the bridge
+        const dir = p[0] === "<" || p[0] === ">" ? p.shift() : "";
+
         return {
+            dir,
             id: p[0],
             data: p.slice(1)
         };
@@ -375,13 +383,13 @@ function buildAscii(data) {
 
 /* ================= HANDLE FRAME ================= */
 
-function handleFrame(raw) {
+function handleFrame(raw, received = new Date()) {
 
     // "# dropped <count>": the bridge could not queue that many frames for this page.
     const dropped = /^# dropped (\d+)/.exec(raw);
     if (dropped) {
         droppedFrames += Number(dropped[1]);
-        log.push(`[${timestamp(new Date())}] # dropped ${dropped[1]}`);
+        log.push(`[${timestamp(received)}] # dropped ${dropped[1]}`);
         setStatus(`Connected · ${droppedFrames} frames dropped by the bridge`, "#ff9800");
         return;
     }
@@ -401,12 +409,15 @@ function handleFrame(raw) {
     const data =
         frame.data || [];
 
-    const ts = timestamp(new Date());
+    const ts = timestamp(received);
+
+    // "< 229" / "> 0F6" with both directions: one row per direction
+    const key = frame.dir ? `${frame.dir} ${id}` : id;
 
     /* ===== LOG ===== */
 
     log.push(
-        `[${ts}] ${id} ${data.join(" ")}`
+        `[${ts}] ${key} ${data.join(" ")}`
     );
 
     if (
@@ -420,7 +431,7 @@ function handleFrame(raw) {
     /* ===== STATE ===== */
 
     let state =
-        frames.get(id);
+        frames.get(key);
 
     if (!state) {
 
@@ -433,11 +444,11 @@ function handleFrame(raw) {
             lastSeen: Date.now()
         };
 
-        frames.set(id, state);
+        frames.set(key, state);
 
-        createDesktopRow(id);
+        createDesktopRow(key);
 
-        createMobileCard(id);
+        createMobileCard(key);
     }
 
     state.count++;
@@ -445,7 +456,7 @@ function handleFrame(raw) {
     state.lastSeen = Date.now();
 
     updateDesktopRow(
-        id,
+        key,
         ts,
         state.count,
         data,
@@ -453,7 +464,7 @@ function handleFrame(raw) {
     );
 
     updateMobileCard(
-        id,
+        key,
         ts,
         state.count,
         data,
