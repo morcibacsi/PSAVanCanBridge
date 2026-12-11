@@ -507,6 +507,20 @@ body.monitor-page .mobile {
     display: none;
 }
 
+/* Phone capture bar: Clear and Save at the bottom, shown below 769 px */
+body.monitor-page .monitor-capture-bar {
+    display: none;
+}
+
+body.monitor-page .monitor-capture-info {
+    flex: 0 0 auto;
+    min-width: 96px;
+    text-align: center;
+    color: #aaa;
+    font-size: 14px;
+    line-height: 1.3;
+}
+
 body.monitor-page .card {
     border-bottom: 1px solid #222;
     padding: 10px;
@@ -851,6 +865,38 @@ body.setup-page #confirmButtons .btn-secondary {
 
     body.monitor-page header .monitor-button {
         width: 100%;
+    }
+
+    /* the capture bar has them */
+    body.monitor-page header .monitor-capture-button {
+        display: none;
+    }
+
+    body.monitor-page .monitor-capture-bar {
+        display: flex;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 10;
+        gap: 16px;
+        align-items: center;
+        padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+        background: #1a1a1a;
+        border-top: 1px solid #333;
+    }
+
+    body.monitor-page .monitor-capture-bar .btn {
+        flex: 1 1 0;
+        min-height: 72px;
+        font-size: 22px;
+        font-weight: bold;
+        touch-action: manipulation;
+    }
+
+    /* the last frames stay above the bar */
+    body.monitor-page #container {
+        padding-bottom: calc(100px + env(safe-area-inset-bottom));
     }
 
     body.monitor-page .desktop {

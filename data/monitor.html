@@ -46,19 +46,15 @@
         title="Space or comma-separated hex IDs to show. Empty = show all."
     >
 
-    <button class="btn btn-success monitor-button" onclick="connectWs()">
+    <button id="connectButton" class="btn btn-success monitor-button" onclick="toggleConnection()">
         Connect
     </button>
 
-    <button class="btn btn-secondary monitor-button" onclick="disconnectWs()">
-        Disconnect
-    </button>
-
-    <button class="btn btn-primary monitor-button" onclick="clearData()">
+    <button class="btn btn-primary monitor-button monitor-capture-button" onclick="clearData()">
         Clear
     </button>
 
-    <button class="btn btn-warning monitor-button" onclick="saveLog()">
+    <button class="btn btn-warning monitor-button monitor-capture-button" onclick="saveLog()">
         Save
     </button>
 
@@ -115,6 +111,19 @@
         id="cardContainer"
     ></div>
 
+</div>
+
+<!-- Phone: Clear and Save in reach of a thumb, far enough apart not to hit the wrong one -->
+<div id="captureBar" class="monitor-capture-bar">
+    <button class="btn btn-primary" onclick="clearData()">
+        Clear
+    </button>
+    <div id="captureInfo" class="monitor-capture-info">
+        0 frames<br>0:00
+    </div>
+    <button class="btn btn-warning" onclick="saveLog()">
+        Save
+    </button>
 </div>
 
 <script>
@@ -231,6 +240,7 @@ function connectWs() {
     monitorUrl.searchParams.set("monitor", "1");
     const socket = new WebSocket(monitorUrl.href);
     ws = socket;
+    setStatus("Connecting", "#ff9800");
 
     socket.onopen = async () => {
         if (ws !== socket) return;
@@ -287,12 +297,29 @@ function disconnectWs() {
     setStatus("Disconnected", "#f44336");
 }
 
+// One button: Connect while there is no socket, Disconnect while it connects or is open
+function toggleConnection() {
+    if (ws)
+        disconnectWs();
+    else
+        connectWs();
+}
+
+function updateConnectButton() {
+    const button = document.getElementById("connectButton");
+    const connected = ws !== null;
+    button.textContent = connected ? "Disconnect" : "Connect";
+    button.classList.toggle("btn-success", !connected);
+    button.classList.toggle("btn-secondary", connected);
+}
+
 function setStatus(text, color) {
     const el =
         document.getElementById("status");
 
     el.textContent = text;
     el.style.color = color;
+    updateConnectButton();
 }
 
 /* ================= FRAME QUEUE ================= */
@@ -802,7 +829,41 @@ function clearData() {
     cardContainer.innerHTML = "";
     log.length = 0;
     pendingFrames.length = 0;
+    captureStart = Date.now();
+    showCaptureNote("Cleared");
 }
+
+/* ================= CAPTURE BAR ================= */
+
+// The log's lines and the time since the last Clear, so a glance shows the capture runs
+let captureStart = Date.now();
+let captureNote = "";
+let captureNoteTimer = null;
+
+function updateCaptureInfo() {
+    const el = document.getElementById("captureInfo");
+    if (!el) return;
+    if (captureNote) {
+        el.textContent = captureNote;
+        return;
+    }
+    const seconds = Math.floor((Date.now() - captureStart) / 1000);
+    const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const count = log.length + pendingFrames.length;
+    el.innerHTML = `${count.toLocaleString()} frames<br>${time}`;
+}
+
+function showCaptureNote(text) {
+    captureNote = text;
+    updateCaptureInfo();
+    clearTimeout(captureNoteTimer);
+    captureNoteTimer = setTimeout(() => {
+        captureNote = "";
+        updateCaptureInfo();
+    }, 1500);
+}
+
+setInterval(updateCaptureInfo, 500);
 
 function getLogFilename(config, network, direction, date = new Date()) {
     const protocolNames = {
@@ -815,7 +876,7 @@ function getLogFilename(config, network, direction, date = new Date()) {
         : network === 2 ? config.DESTINATION_PROTOCOL : undefined;
     const protocolName = protocolNames[protocol] || "unknown";
     const networkName = network === 1 ? "src" : network === 2 ? "dest" : "none";
-    const directionName = direction === 1 ? "in" : direction === 2 ? "out" : "none";
+    const directionName = direction === 1 ? "in" : direction === 2 ? "out" : direction === 3 ? "both" : "none";
     const timestamp = [
         date.getFullYear(),
         date.getMonth() + 1,
@@ -833,6 +894,18 @@ async function saveLog() {
     const network = getSelectedNetwork();
     const direction = getSelectedDirection();
     const config = await protocolConfigPromise;
+
+    // Frames that arrived but aren't drawn yet belong in the file too
+    while (pendingFrames.length) {
+        const { line, received } = pendingFrames.shift();
+        try {
+            handleFrame(line, received);
+        }
+        catch (error) {
+            console.error("Monitor render failed", error, line);
+        }
+    }
+    const lines = log.length;
 
     const blob =
         new Blob(
@@ -854,7 +927,10 @@ async function saveLog() {
 
     a.click();
 
-    URL.revokeObjectURL(a.href);
+    // Some phone browsers read the file after click() returns
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+
+    showCaptureNote(`Saved ${lines.toLocaleString()} frames`);
 }
 
 document.addEventListener(
