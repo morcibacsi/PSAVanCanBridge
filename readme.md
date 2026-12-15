@@ -212,7 +212,7 @@ I made two short videos to see the project in action. Click on the images to sta
 
 ### NAC app
 
-Since firmware version 3.9.3 the bridge's app can run on the NAC itself, in place of Connected Apps: live car data, trips, fuel history and the bridge's settings, right on the car's touchscreen. See [Installing the NAC app](wiki/install-nac-app.md) for the setup.
+Since firmware version 3.10.0 the bridge's app can run on the NAC itself, in place of Connected Apps: live car data, trips, fuel history and the bridge's settings, right on the car's touchscreen. See [Installing the NAC app](wiki/install-nac-app.md) for the setup.
 
 ![NAC app dashboard](./images/wiki/nac-app/11.png)
 

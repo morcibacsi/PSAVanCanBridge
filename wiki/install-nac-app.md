@@ -1,12 +1,12 @@
 ## Installing the NAC App
 
-From version 3.9.3 the setup page was rewritten to be more like a web application. When set up properly, the NAC shows it in place of the likely never-used "Connected Apps".
+From version 3.10.0 the setup page was rewritten to be more like a web application. When set up properly, the NAC shows it in place of the likely never-used "Connected Apps".
 
 [![Connected Apps on the NAC](../images/wiki/nac-app/00.png)](../images/wiki/nac-app/00.png)
 
 ### Before you start
 
-- Firmware 3.9.3 or newer, with the web app installed (installing a release zip through the bridge's `/update` page installs both).
+- Firmware 3.10.0 or newer, with the web app installed (installing a release zip through the bridge's `/update` page installs both).
 - The destination protocol is AEE2010 (the NAC's CAN bus). With any other destination, the NAC app section is shown but its buttons stay disabled.
 - The ignition is on for the whole setup: the bridge changes a setting in the NAC through diagnostics.
 - No diagnostic tool is connected to the bridge at the same time.
