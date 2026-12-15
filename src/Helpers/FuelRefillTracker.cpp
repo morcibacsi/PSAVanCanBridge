@@ -607,12 +607,13 @@ void FuelRefillTracker::Process(uint64_t currentTime)
     {
         return;
     }
-*/
     printf(
         "Processing fuel refill tracker: currentTime = %llu, lastSampleTime = %llu, sampleInterval = %llu\n",
         currentTime,
         _lastSampleTime,
         SampleIntervalMs);
+*/
+
     _lastSampleTime = currentTime;
     //_lastFuelUpdateTime = _carState->FuelLevelLastUpdateTime;
     AddSample(_carState->FuelLevel);

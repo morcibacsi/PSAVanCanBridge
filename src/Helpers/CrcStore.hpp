@@ -23,7 +23,7 @@ public:
     bool IsCrcSameAsPrevious(uint16_t vanId, uint8_t command, uint16_t crc, uint64_t currentTime);
 
 private:
-    const uint8_t CRC_TIMEOUT = 800; // 1 second
+    const uint64_t CRC_TIMEOUT = 800; // 800 ms
     struct CrcKey {
         uint16_t VanId;
         uint8_t Command;
