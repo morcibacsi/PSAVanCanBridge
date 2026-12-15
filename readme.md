@@ -210,6 +210,12 @@ I made two short videos to see the project in action. Click on the images to sta
 
  [![WATCH IT ON YOUTUBE](https://img.youtube.com/vi/REh-MzDdc30/0.jpg)](https://www.youtube.com/watch?v=REh-MzDdc30 "Watch it on YouTube")
 
+### NAC app
+
+Since firmware version 3.9.3 the bridge's app can run on the NAC itself, in place of Connected Apps: live car data, trips, fuel history and the bridge's settings, right on the car's touchscreen. See [Installing the NAC app](wiki/install-nac-app.md) for the setup.
+
+![NAC app dashboard](./images/wiki/nac-app/11.png)
+
 ### Compatibility
 
 The software was tested on a Peugeot 5008 made in 2012 however most probably it is compatible with all of the cars with a AEE2004/2007 protocol made by the PSA group. Here is a short list about the cars which should be compatible:

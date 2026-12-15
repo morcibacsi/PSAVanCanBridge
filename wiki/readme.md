@@ -5,4 +5,5 @@ Here you can read about the history of the project, and you can find the descrip
 * [History](history.md)
 * [Pinouts and patch lead](pinouts-and-patch-lead.md)
 * [Update firmware from a release](update-firmware-from-a-release.md)
+* [Installing the NAC app](install-nac-app.md)
 * [Debugging](debugging.md)
