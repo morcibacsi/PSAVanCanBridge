@@ -30,11 +30,13 @@
 
 #include "Protocol/CANTransportLayer.hpp"
 #include "Protocol/CANTransportLayerOnSerial.hpp"
+#include "Protocol/MutableTransportLayer.hpp"
 #include "Protocol/AEE2004/AEE2004ComfortBus.hpp"
 
 #include "Protocol/AEE2010/AEE2010ComfortBus.hpp"
 
 #include "Protocol/WebSocketSerial.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/LawicelWebSocketEndpoint.hpp"
 
 #include "RgbLed.hpp"
 #include "Platform/Esp/Helpers/TimeProvider.hpp"
@@ -60,6 +62,9 @@ ICanMessageSender* destinationCanMessageSender = nullptr;
 
 ITransportLayer* sourceTransportLayer = nullptr;
 ITransportLayer* destinationTransportLayer = nullptr;
+// The CAN transports, wrapped so Lawicel (mute=1) can pause the bridge's own sending.
+MutableTransportLayer* sourceCanOutput = nullptr;
+MutableTransportLayer* destinationCanOutput = nullptr;
 
 IProtocolHandler* sourceProtocolHandler = nullptr;
 IProtocolHandler* destinationProtocolHandler = nullptr;
@@ -88,6 +93,7 @@ WifiManager* wifiManager = nullptr;
 DeviceApi* deviceApi = nullptr;
 WebServer* webServer = nullptr;
 WebSocketSerial* webSocketSerial = nullptr;
+LawicelWebSocketEndpoint* lawicelWebSocket = nullptr;
 FuelRefillTracker* fuelRefillTracker = nullptr;
 BridgeRuntime* bridgeRuntime = nullptr;
 CanTransceiverControl* canTransceiverControl = nullptr;
@@ -227,6 +233,8 @@ void SendToDestinationFunction(void * parameter)
 {
     do
     {
+        // Right after the wake-up, so client frames of one ID leave one tick (10 ms) apart.
+        lawicelWebSocket->ProcessTransmit(LawicelWebSocketEndpoint::DestinationNetwork);
         bridgeRuntime->ProcessDestinationOutputOnce();
         vTaskDelay(pdMS_TO_TICKS(10));
     } while (1);
@@ -236,6 +244,7 @@ void SendToSourceFunction(void * parameter)
 {
     do
     {
+        lawicelWebSocket->ProcessTransmit(LawicelWebSocketEndpoint::SourceNetwork);
         bridgeRuntime->ProcessSourceOutputOnce();
         vTaskDelay(pdMS_TO_TICKS(10));
     } while (1);
@@ -289,11 +298,18 @@ void RuntimeSourceMessageHook(void*, const BusMessage& message)
 
 void LogSourceTransportMessage(const uint8_t network, const uint8_t direction, const BusMessage& message)
 {
+    lawicelWebSocket->OnBusFrame(network, direction, message);
     // Incoming source frames are already logged by RuntimeSourceMessageHook.
     if (direction == 2)
     {
         PrintMessageToWebSocket(network, direction, message);
     }
+}
+
+void LogDestinationTransportMessage(const uint8_t network, const uint8_t direction, const BusMessage& message)
+{
+    lawicelWebSocket->OnBusFrame(network, direction, message);
+    PrintMessageToWebSocket(network, direction, message);
 }
 
 extern "C" void app_main(void)
@@ -330,10 +346,11 @@ extern "C" void app_main(void)
 
     printf("Create webserver\n");
     webSocketSerial = new WebSocketSerial(carState);
+    lawicelWebSocket = new LawicelWebSocketEndpoint();
     wifiManager = new WifiManager(carState);
     wifiManager->Start();
     deviceApi = new DeviceApi(carState, configFile, timeProvider, SendImmediateSignalToDestination);
-    webServer = new WebServer(carState, wifiManager, deviceApi, fuelRefillTracker, webSocketSerial);
+    webServer = new WebServer(carState, wifiManager, deviceApi, fuelRefillTracker, webSocketSerial, lawicelWebSocket);
     webServer->CreateWebServer();
     printf("Webserver created\n");
 
@@ -436,7 +453,8 @@ extern "C" void app_main(void)
             sourceCanMessageSender = new CanMessageSenderMcp2515Idf(BOARD_MISO_PIN, BOARD_MOSI_PIN, BOARD_SCK_PIN, BOARD_CS_PIN, BOARD_SPI_INSTANCE);
         #endif
 
-        sourceTransportLayer = new CANTransportLayer(sourceCanMessageSender);
+        sourceCanOutput = new MutableTransportLayer(new CANTransportLayer(sourceCanMessageSender));
+        sourceTransportLayer = sourceCanOutput;
         //sourceTransportLayer = new CANTransportLayerOnSerial();
         sourceProtocolHandler = new AEE2004ComfortBus(
             carState,
@@ -450,7 +468,8 @@ extern "C" void app_main(void)
     {
         printf("Destination AEE2004\n");
         destinationCanMessageSender = new CanMessageSenderEsp32Idf(CAN1_RX_PIN, CAN1_TX_PIN, 0);
-        destinationTransportLayer = new CANTransportLayer(destinationCanMessageSender);
+        destinationCanOutput = new MutableTransportLayer(new CANTransportLayer(destinationCanMessageSender));
+        destinationTransportLayer = destinationCanOutput;
 
         destinationProtocolHandler = new AEE2004ComfortBus(
             carState,
@@ -464,7 +483,8 @@ extern "C" void app_main(void)
     {
         printf("Destination AEE2010\n");
         destinationCanMessageSender = new CanMessageSenderEsp32Idf(CAN1_RX_PIN, CAN1_TX_PIN, 0);
-        destinationTransportLayer = new CANTransportLayer(destinationCanMessageSender);
+        destinationCanOutput = new MutableTransportLayer(new CANTransportLayer(destinationCanMessageSender));
+        destinationTransportLayer = destinationCanOutput;
 
         destinationProtocolHandler = new AEE2010ComfortBus(
             carState,
@@ -482,7 +502,9 @@ extern "C" void app_main(void)
     }
 
     sourceTransportLayer->SetLoggerFunction(1, LogSourceTransportMessage);
-    destinationTransportLayer->SetLoggerFunction(2, PrintMessageToWebSocket);
+    destinationTransportLayer->SetLoggerFunction(2, LogDestinationTransportMessage);
+    lawicelWebSocket->SetTransport(LawicelWebSocketEndpoint::SourceNetwork, sourceTransportLayer, sourceCanOutput);
+    lawicelWebSocket->SetTransport(LawicelWebSocketEndpoint::DestinationNetwork, destinationTransportLayer, destinationCanOutput);
 
     psaDiagLib = new PsaDiagLib(destinationTransportLayer, webSocketSerial, isoTpDelayProvider);
     webServer->SetPsaDiagLib(psaDiagLib);

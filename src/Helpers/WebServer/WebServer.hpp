@@ -10,6 +10,7 @@
 #include "Platform/Esp/Helpers/WebServer/Endpoints/DeviceApiEndpoints.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/DiagWebSocketEndpoint.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/FuelTrackerEndpoints.hpp"
+#include "Platform/Esp/Helpers/WebServer/Endpoints/LawicelWebSocketEndpoint.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/NacUrlEndpoints.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/OtaUpdateEndpoint.hpp"
 #include "Platform/Esp/Helpers/WebServer/Endpoints/StaticPageEndpoints.hpp"
@@ -48,17 +49,7 @@ class WebServer {
     OtaUpdateEndpoint _otaUpdate;
     WebAppEndpoints _webAppEndpoints;
 
-    HttpEndpointGroup* const _groups[8] =
-    {
-        &_diagWebSocket,
-        &_appWebSocket,
-        &_staticPages,
-        &_deviceApiEndpoints,
-        &_otaUpdate,
-        &_webAppEndpoints,
-        &_carStateEndpoints,
-        &_fuelTrackerEndpoints
-    };
+    HttpEndpointGroup* const _groups[9];
 
     bool _isRunning = false;
 
@@ -78,7 +69,9 @@ class WebServer {
         WifiManager* wifiManager,
         DeviceApi* deviceApi,
         FuelRefillTracker* fuelRefillTracker,
-        WebSocketSerial* webSocketSerial
+        WebSocketSerial* webSocketSerial,
+        // Owned by the application: the bus tasks feed it frames.
+        LawicelWebSocketEndpoint* lawicelWebSocket
     ) : _wifiManager(wifiManager),
         _deviceApiEndpoints(deviceApi),
         _carStateEndpoints(carState),
@@ -86,7 +79,19 @@ class WebServer {
         _nacUrlEndpoints(carState),
         _diagWebSocket(carState, webSocketSerial),
         _appWebSocket(_apiCommandGroups, sizeof(_apiCommandGroups) / sizeof(_apiCommandGroups[0]), &_webApp),
-        _webAppEndpoints(carState, &_webApp)
+        _webAppEndpoints(carState, &_webApp),
+        _groups
+        {
+            &_diagWebSocket,
+            lawicelWebSocket,
+            &_appWebSocket,
+            &_staticPages,
+            &_deviceApiEndpoints,
+            &_otaUpdate,
+            &_webAppEndpoints,
+            &_carStateEndpoints,
+            &_fuelTrackerEndpoints
+        }
     {
         _webApp.Load();
     }
